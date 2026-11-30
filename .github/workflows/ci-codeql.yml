@@ -217,6 +217,8 @@ jobs:
         env:
             # ccache/sccache can hide compiler invocations from CodeQL's C/C++ tracer.
             CCACHE_DISABLE: '1'
+            # CodeQL's Windows C++ tracer does not extract MSVC 19.52 from Visual Studio 18.
+            INFINIFRAME_VISUAL_STUDIO_GENERATOR: Visual Studio 17 2022
         if: >
             (
               github.event_name == 'workflow_dispatch' &&
@@ -229,6 +231,9 @@ jobs:
             fail-fast: false
             matrix:
                 include:
+                    -   os: windows-latest
+                        arch: x64
+
                     -   os: macos-latest
                         arch: arm64
 
