@@ -154,6 +154,7 @@
         <ItemGroup>
             <_PackageFiles Include="@(_NativeArtifactForPack)"
                            Condition="Exists('%(_NativeArtifactForPack.Identity)')">
+                <Pack>true</Pack>
                 <PackagePath>runtimes/%(_NativeArtifactForPack.RuntimeRid)/native/%(_NativeArtifactForPack.LinkName)</PackagePath>
                 <BuildAction>Content</BuildAction>
             </_PackageFiles>
