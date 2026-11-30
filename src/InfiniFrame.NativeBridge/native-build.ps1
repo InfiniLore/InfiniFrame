@@ -232,15 +232,7 @@ try
             }
         }
 
-        $requestedGenerator = $env:INFINIFRAME_VISUAL_STUDIO_GENERATOR
-        $generatorCandidates = if ([string]::IsNullOrWhiteSpace($requestedGenerator))
-        {
-            @("Visual Studio 18 2026", "Visual Studio 17 2022")
-        }
-        else
-        {
-            @($requestedGenerator)
-        }
+        $generatorCandidates = @("Visual Studio 18 2026", "Visual Studio 17 2022")
         $selectedGenerator = $null
 
         foreach ($candidate in $generatorCandidates)
@@ -254,11 +246,6 @@ try
 
         if ( [string]::IsNullOrWhiteSpace($selectedGenerator))
         {
-            if (-not [string]::IsNullOrWhiteSpace($requestedGenerator))
-            {
-                throw "Requested Visual Studio generator '$requestedGenerator' is not available."
-            }
-
             $visualStudioDiagnostic = Get-VisualStudioInstallationDiagnostic
             if ($null -ne $visualStudioDiagnostic)
             {
