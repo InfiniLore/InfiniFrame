@@ -27,7 +27,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     nodejs \
     build-essential \
     clang \
-    binutils-mingw-w64-x86-64 \
+    llvm \
     ninja-build \
     pkg-config \
     tar \
