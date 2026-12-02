@@ -30,7 +30,9 @@ runs:
             uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
             with:
                 node-version: ${{ steps.versions.outputs.node }}
-                cache: npm
+                # workflow_dispatch can intentionally check out a PR merge ref.
+                # Do not let code from that ref populate a default-branch cache.
+                cache: ${{ github.event_name != 'workflow_dispatch' }}
                 cache-dependency-path: |
                     package-lock.json
                     **/package-lock.json
@@ -45,7 +47,7 @@ runs:
             uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
             with:
                 dotnet-version: ${{ steps.versions.outputs.dotnet }}
-                cache: ${{ inputs['cache-dotnet'] }}
+                cache: ${{ inputs['cache-dotnet'] && github.event_name != 'workflow_dispatch' }}
                 cache-dependency-path: |
                     **/*.csproj
                     **/*.props
@@ -57,7 +59,7 @@ runs:
                 cmakeVersion: ${{ steps.versions.outputs.cmake }}
 
         -   name: Cache Homebrew
-            if: runner.os == 'macOS'
+            if: runner.os == 'macOS' && github.event_name != 'workflow_dispatch'
             uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
             with:
                 path: |
