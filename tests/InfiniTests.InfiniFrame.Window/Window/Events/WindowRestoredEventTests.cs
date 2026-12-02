@@ -25,7 +25,12 @@ public class WindowRestoredEventTests {
         }), ct);
 
         windowUtility.Window.SetMaximized();
-        await Task.Delay(100, ct);
+        bool maximized = await PollUtility.WaitForValueAsync(
+            () => windowUtility.Window.Features.State.IsMaximized,
+            true,
+            TimeSpan.FromSeconds(5),
+            ct);
+        await Assert.That(maximized).IsTrue();
         baseline = Volatile.Read(ref restoredEventCount);
 
         // Act

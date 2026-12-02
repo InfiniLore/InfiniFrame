@@ -20,9 +20,10 @@ as cross references without creating a relationship.
 
 - The workflow runs on `pull_request_target`, so the workflow definition always comes from the base branch and a pull
   request cannot remove or weaken the check it has to pass. The action does not check out or execute any pull request
-  code, which keeps the writable token of the workflow safe for forks.
-- The workflow needs the `pull-requests: write` permission to write the explanatory comment on a pull request without a
-  linked issue. The comment is updated in place on later runs instead of being posted again.
+  code. It passes a repository-scoped HelperBot installation token, with only `pull-requests: write`, to the pinned
+  verifier action.
+- If no linked issue exists, the verifier writes an explanatory comment as `infinilore-helperbot[bot]`. It updates that
+  comment on later runs instead of posting duplicates.
 - The action exits with `0` when at least one linked issue exists, with `1` when no linked issue exists and with `2`
   when the check itself could not be performed (API error, rate limit, missing permission). Only the exit code `1` is
   reported as a missing link.
@@ -38,9 +39,8 @@ closing keyword. A pull request is exempt when one of the following applies:
   `dependencies`.
 
 The label is what exempts the pull requests of the `CI: Update Native Vendor Deps` workflow: those are opened with the
-`INFINI_BOT_TOKEN` secret, so they are authored by the account behind that secret instead of a bot account. Dependabot
-applies the same label automatically. Hand written pull requests carry no label and therefore always have to be linked
-to an issue.
+HelperBot's GitHub App installation token, so they are authored by `infinilore-helperbot[bot]`. Dependabot applies the
+same label automatically. Hand written pull requests carry no label and therefore always have to be linked to an issue.
 
 Applying a label requires triage permission, so an outside contributor cannot use a label to skip the check.
 

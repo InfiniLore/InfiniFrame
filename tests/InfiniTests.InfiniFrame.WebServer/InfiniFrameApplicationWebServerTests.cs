@@ -125,12 +125,21 @@ public sealed class InfiniFrameApplicationWebServerTests {
             for (int attempt = 0; attempt < 100; attempt++) {
                 if (runTask.IsFaulted) await runTask;
 
-                Uri? currentUri = application.TryGetWindow("server")?.Features.PageNavigation.GetCurrentUri();
-                if (currentUri?.Port == port) break;
+                IInfiniFrameWindow? window = application.TryGetWindow("server");
+                Uri? currentUri = window?.Features.PageNavigation.GetCurrentUri();
+                if (window is not null && currentUri?.Port == port) {
+                    // The URL is published before WebKit has finished its initial startup.
+                    // Wait for the ready milestone before shutting down to avoid closing
+                    // while native initialization/teardown callbacks are still in flight.
+                    await window.Features.Lifecycle.WaitForReadyAsync(ct);
+                    break;
+                }
 
                 await Task.Delay(100, ct);
             }
 
+            await Assert.That(application.TryGetWindow("server")?.Features.Lifecycle.State)
+                .IsEqualTo(InfiniFrameWindowLifecycleState.Ready);
             application.Shutdown();
             await runTask.WaitAsync(TimeSpan.FromSeconds(30), ct);
         }
