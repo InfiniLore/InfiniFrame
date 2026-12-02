@@ -25,6 +25,7 @@
         <InfiniFrameEnableTestExports Condition="'$(InfiniFrameEnableTestExports)'=='' and '$(Configuration)'=='Debug'">true</InfiniFrameEnableTestExports>
         <InfiniFrameEnableTestExports Condition="'$(InfiniFrameEnableTestExports)'==''">false</InfiniFrameEnableTestExports>
         <NativeStamp>$(NativeOutputRoot)/$(NativePlatform)/$(NativeArch)/$(Configuration)/.build.$(InfiniFrameEnableTestExports).stamp</NativeStamp>
+        <NativeModeStamp>$(NativeOutputRoot)/$(NativePlatform)/$(NativeArch)/$(Configuration)/.build-mode.stamp</NativeModeStamp>
         <BeforePack>IncludeNativeArtifactsForPack;IncludeCurrentNativeArtifactsForCopyAndPack;$(BeforePack)</BeforePack>
 
         <WindowsX64>$(NativeOutputRoot)/windows/x64/$(Configuration)</WindowsX64>
@@ -131,7 +132,19 @@
         </_NativeArtifactForPack>
     </ItemGroup>
 
+    <Target Name="ValidateNativeBuildMode">
+        <PropertyGroup>
+            <_RecordedNativeBuildMode></_RecordedNativeBuildMode>
+        </PropertyGroup>
+        <ReadLinesFromFile File="$(NativeModeStamp)" Condition="Exists('$(NativeModeStamp)')">
+            <Output TaskParameter="Lines" PropertyName="_RecordedNativeBuildMode"/>
+        </ReadLinesFromFile>
+        <Delete Files="$(NativeStamp)"
+                Condition="'$(_RecordedNativeBuildMode)' != '$(InfiniFrameEnableTestExports)'"/>
+    </Target>
+
     <Target Name="BuildNative"
+            DependsOnTargets="ValidateNativeBuildMode"
             BeforeTargets="DispatchToInnerBuilds;PrepareForBuild"
             Condition="'$(InfiniFrameSkipNativeBuild)' != 'true' and ('$(IsCrossTargetingBuild)' == 'true' or '$(TargetFramework)' != '')"
             Inputs="@(NativeBuildInput)"
@@ -141,6 +154,9 @@
         </PropertyGroup>
         <Exec Command="pwsh -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)native-build.ps1&quot; $(Configuration) $(NativeArch) $(InfiniFrameEnableTestExports) None $(InfiniFrameNativeCompilerCache)"/>
         <Touch Files="$(NativeStamp)" AlwaysCreate="true"/>
+        <WriteLinesToFile File="$(NativeModeStamp)"
+                          Lines="$(InfiniFrameEnableTestExports)"
+                          Overwrite="true"/>
     </Target>
 
     <!--
