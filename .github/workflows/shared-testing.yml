@@ -49,6 +49,16 @@ on:
                 type: boolean
                 required: false
                 default: true
+            linux_image_x64:
+                description: 'Resolved Linux x64 CI image reference (optional)'
+                type: string
+                required: false
+                default: ''
+            linux_image_arm64:
+                description: 'Resolved Linux arm64 CI image reference (optional)'
+                type: string
+                required: false
+                default: ''
 
 jobs:
 
@@ -84,6 +94,8 @@ jobs:
             checkout_ref: ${{ inputs.checkout_ref }}
             target_sha: ${{ github.sha }}
             enable_test_exports: ${{ inputs.enable_test_exports }}
+            linux_image_x64: ${{ inputs.linux_image_x64 }}
+            linux_image_arm64: ${{ inputs.linux_image_arm64 }}
 
     dotnetpack-validation:
         name: "CI: linux-x64/dotnet-pack"
@@ -93,6 +105,7 @@ jobs:
             checkout_ref: ${{ inputs.checkout_ref }}
             target_sha: ${{ github.sha }}
             enable_test_exports: ${{ inputs.enable_test_exports }}
+            linux_image_x64: ${{ inputs.linux_image_x64 }}
 
     linux:
         name: "CI: linux"
@@ -106,6 +119,8 @@ jobs:
             workflow_url: ${{ format('https://github.com/{0}/actions/runs/{1}', github.repository, github.run_id) }}
             enable_test_exports: ${{ inputs.enable_test_exports }}
             enable_coverage: ${{ inputs.enable_coverage }}
+            linux_image_x64: ${{ inputs.linux_image_x64 }}
+            linux_image_arm64: ${{ inputs.linux_image_arm64 }}
         secrets: inherit
 
     macos:
@@ -165,6 +180,8 @@ jobs:
             checkout_ref: ${{ inputs.checkout_ref }}
             target_sha: ${{ github.sha }}
             workflow_url: ${{ format('https://github.com/{0}/actions/runs/{1}', github.repository, github.run_id) }}
+            linux_image_x64: ${{ inputs.linux_image_x64 }}
+            linux_image_arm64: ${{ inputs.linux_image_arm64 }}
 
     windows-trim-aot:
         name: "CI: win/trim-aot"
