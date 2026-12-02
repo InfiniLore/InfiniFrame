@@ -57,7 +57,10 @@ jobs:
             -   name: Checkout
                 uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
                 with:
-                    ref: ${{ inputs.checkout_ref != '' && inputs.checkout_ref || (inputs.pr_number != '' && inputs.pr_number != null && format('refs/pull/{0}/merge', inputs.pr_number) || github.ref) }}
+                    # Keep local actions/scripts on a trusted event ref. Manual
+                    # dispatches must not select arbitrary PR code before running
+                    # the composite actions below.
+                    ref: ${{ github.ref }}
                     fetch-depth: 1
 
             -   name: Setup dependencies
