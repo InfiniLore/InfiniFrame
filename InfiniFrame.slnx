@@ -51,6 +51,7 @@
     <File Path=".github/workflows/ci-update-native-vendor-deps.yml" />
     <File Path=".github/workflows/ci-release.yml" />
     <File Path=".github/workflows/ci-todo.yml" />
+    <File Path=".github/workflows/ci-build-linux-images.yml" />
     <File Path=".github/workflows/ci-codeql.yml" />
   </Folder>
   <Folder Name="/.dev-tools/github/actions/" />
