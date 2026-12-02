@@ -4,6 +4,9 @@ outputs:
     node:
         description: Node.js major version
         value: ${{ steps.read.outputs.node }}
+    python:
+        description: Python version
+        value: ${{ steps.read.outputs.python }}
     cmake:
         description: CMake version
         value: ${{ steps.read.outputs.cmake }}
@@ -25,6 +28,7 @@ runs:
               const versions = JSON.parse(fs.readFileSync('tool-versions.json', 'utf8'));
               const output = process.env.GITHUB_OUTPUT;
               fs.appendFileSync(output, `node=${versions.nodeMajor}\n`);
+              fs.appendFileSync(output, `python=${versions.python}\n`);
               fs.appendFileSync(output, `cmake=${versions.cmake}\n`);
               fs.appendFileSync(output, `powershell=${versions.powershell}\n`);
               fs.appendFileSync(output, `dotnet<<VERSION_EOF\n${versions.dotnet.join('\n')}\nVERSION_EOF\n`);

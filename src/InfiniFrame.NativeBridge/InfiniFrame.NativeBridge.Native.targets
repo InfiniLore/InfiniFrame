@@ -136,7 +136,10 @@
             Condition="'$(InfiniFrameSkipNativeBuild)' != 'true' and ('$(IsCrossTargetingBuild)' == 'true' or '$(TargetFramework)' != '')"
             Inputs="@(NativeBuildInput)"
             Outputs="$(NativeStamp);$(CurrentNativeArtifact)">
-        <Exec Command="pwsh -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)native-build.ps1&quot; $(Configuration) $(NativeArch) $(InfiniFrameEnableTestExports)"/>
+        <PropertyGroup>
+            <InfiniFrameNativeCompilerCache Condition="'$(InfiniFrameNativeCompilerCache)' == ''">AUTO</InfiniFrameNativeCompilerCache>
+        </PropertyGroup>
+        <Exec Command="pwsh -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)native-build.ps1&quot; $(Configuration) $(NativeArch) $(InfiniFrameEnableTestExports) None $(InfiniFrameNativeCompilerCache)"/>
         <Touch Files="$(NativeStamp)" AlwaysCreate="true"/>
     </Target>
 
@@ -151,6 +154,7 @@
         <ItemGroup>
             <_PackageFiles Include="@(_NativeArtifactForPack)"
                            Condition="Exists('%(_NativeArtifactForPack.Identity)')">
+                <Pack>true</Pack>
                 <PackagePath>runtimes/%(_NativeArtifactForPack.RuntimeRid)/native/%(_NativeArtifactForPack.LinkName)</PackagePath>
                 <BuildAction>Content</BuildAction>
             </_PackageFiles>
