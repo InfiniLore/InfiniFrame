@@ -471,13 +471,13 @@ jobs:
 
                         let codeql;
                         for (let attempt = 0; attempt < 6 && !codeql; attempt++) {
-                          const { data: checkRuns } = await github.rest.checks.listForRef({
+                          const { data } = await github.rest.checks.listForRef({
                             owner,
                             repo,
                             ref: pullRequest.head.sha,
                             per_page: 100,
                           });
-                          codeql = checkRuns.find(
+                          codeql = data.check_runs.find(
                             check => check.app?.slug === 'github-advanced-security' && check.name === 'CodeQL'
                           );
                           if (!codeql && attempt < 5)
