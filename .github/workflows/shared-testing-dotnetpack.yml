@@ -189,7 +189,7 @@ jobs:
                     FOUND=0
 
                     for export_name in "${FORBIDDEN_EXPORTS[@]}"; do
-                      if x86_64-w64-mingw32-nm -g --defined-only "$DLL" | awk '{print $3}' | grep -Fxq "$export_name"; then
+                      if llvm-readobj --coff-exports "$DLL" | grep -Fq "Name: $export_name"; then
                         echo "❌ Forbidden test export found: $export_name"
                         FOUND=$((FOUND+1))
                       else
@@ -233,7 +233,7 @@ jobs:
                     unzip -p "$PACKAGE" "$DLL_PATH" > ./tmp/native-test-export-check/InfiniFrame.Native.dll
                     DLL=./tmp/native-test-export-check/InfiniFrame.Native.dll
 
-                    if ! x86_64-w64-mingw32-nm -g --defined-only "$DLL" | awk '{print $3}' | grep -Fxq "InfiniFrameNativeTests_BuildHeaders"; then
+                    if ! llvm-readobj --coff-exports "$DLL" | grep -Fq "Name: InfiniFrameNativeTests_BuildHeaders"; then
                       echo "❌ Test export missing from packaged win-x64 native library: InfiniFrameNativeTests_BuildHeaders"
                       exit 1
                     fi
