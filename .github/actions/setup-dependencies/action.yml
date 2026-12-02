@@ -32,7 +32,7 @@ runs:
                 node-version: ${{ steps.versions.outputs.node }}
                 # workflow_dispatch can intentionally check out a PR merge ref.
                 # Do not let code from that ref populate a default-branch cache.
-                cache: ${{ github.event_name != 'workflow_dispatch' }}
+                cache: ${{ github.event_name != 'workflow_dispatch' && 'npm' || '' }}
                 cache-dependency-path: |
                     package-lock.json
                     **/package-lock.json
