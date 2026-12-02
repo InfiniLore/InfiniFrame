@@ -77,10 +77,11 @@ jobs:
                 run: |
                     set -euo pipefail
                     host_arch="$(uname -m)"
-                    case "${{ matrix.arch }}:$host_arch" in
-                      x64:x86_64|arm64:arm64) ;;
-                      *) echo "Unexpected host architecture for ${{ matrix.arch }}: $host_arch"; exit 1 ;;
-                    esac
+                    if ! { [ "${{ matrix.arch }}" = "x64" ] && [ "$host_arch" = "x86_64" ]; } &&
+                       ! { [ "${{ matrix.arch }}" = "arm64" ] && [ "$host_arch" = "arm64" ]; }; then
+                      echo "Unexpected host architecture for ${{ matrix.arch }}: $host_arch"
+                      exit 1
+                    fi
                     native_artifact="src/InfiniFrame.NativeBridge/artifacts/native/${{ matrix.libName }}/${{ matrix.arch }}/Release/InfiniFrame.Native.dylib"
                     [ -f "$native_artifact" ] || { echo "Missing native artifact: $native_artifact"; exit 1; }
                     file "$native_artifact"
