@@ -328,9 +328,8 @@ jobs:
             -   name: Perform CodeQL Analysis
                 uses: github/codeql-action/analyze@bf58c2ac1f8060aa73f1225f461c80391348076 # v4
                 with:
-                    # Preserve the existing category so GitHub doesn't treat the Linux
-                    # scan as a new configuration and report the previous one as missing.
-                    category: "/language:c-cpp/ubuntu-latest-${{ matrix.arch }}"
+                    # Keep the category stable; GitHub matches existing scans by category.
+                    category: "/language:c-cpp/linux-${{ matrix.arch }}"
     
     analyze-javascript-typescript:
         name: Analyze JavaScript / TypeScript
@@ -449,3 +448,95 @@ jobs:
                     done
 
                     echo "CodeQL analysis passed or was intentionally skipped."
+
+    comment-results:
+        name: Comment CodeQL results
+        needs: codeql-result
+        if: >
+            always() &&
+            github.event_name == 'pull_request' &&
+            github.event.pull_request.head.repo.full_name == github.repository
+        runs-on: ubuntu-26.04
+        permissions:
+            checks: read
+            issues: write
+        steps:
+            -   name: Post or update CodeQL summary comment
+                uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+                with:
+                    script: |
+                        const { owner, repo } = context.repo;
+                        const pullRequest = context.payload.pull_request;
+                        const marker = '<!-- codeql-pr-summary -->';
+
+                        let codeql;
+                        for (let attempt = 0; attempt < 6 && !codeql; attempt++) {
+                          const { data: checkRuns } = await github.rest.checks.listForRef({
+                            owner,
+                            repo,
+                            ref: pullRequest.head.sha,
+                            per_page: 100,
+                          });
+                          codeql = checkRuns.find(
+                            check => check.app?.slug === 'github-advanced-security' && check.name === 'CodeQL'
+                          );
+                          if (!codeql && attempt < 5)
+                            await new Promise(resolve => setTimeout(resolve, 2000));
+                        }
+
+                        if (!codeql) {
+                          core.warning('The GitHub Advanced Security CodeQL check was not available to summarize.');
+                          return;
+                        }
+
+                        const { data: annotations } = await github.rest.checks.listAnnotations({
+                          owner,
+                          repo,
+                          check_run_id: codeql.id,
+                          per_page: 100,
+                        });
+                        const findingLines = annotations.slice(0, 20).map(annotation => {
+                          const location = annotation.path
+                            ? `\`${annotation.path}${annotation.start_line ? `:${annotation.start_line}` : ''}\``
+                            : 'Location unavailable';
+                          return `- ${location}: **${annotation.title || annotation.annotation_level}** — ${annotation.message}`;
+                        });
+                        const body = [
+                          marker,
+                          '## CodeQL scan',
+                          `**${codeql.output?.title || codeql.conclusion || 'Completed'}**`,
+                          '',
+                          `[View the CodeQL check](${codeql.html_url})`,
+                          '',
+                          codeql.output?.summary || 'No scan summary was provided.',
+                          ...(findingLines.length
+                            ? ['', '### Findings annotated by the check', ...findingLines]
+                            : []),
+                          ...(annotations.length > findingLines.length
+                            ? ['', `…and ${annotations.length - findingLines.length} more annotations.`]
+                            : []),
+                        ].join('\n');
+
+                        const { data: comments } = await github.rest.issues.listComments({
+                          owner,
+                          repo,
+                          issue_number: pullRequest.number,
+                          per_page: 100,
+                        });
+                        const existing = comments.find(comment => comment.body?.includes(marker));
+
+                        if (existing) {
+                          await github.rest.issues.updateComment({
+                            owner,
+                            repo,
+                            comment_id: existing.id,
+                            body,
+                          });
+                        } else {
+                          await github.rest.issues.createComment({
+                            owner,
+                            repo,
+                            issue_number: pullRequest.number,
+                            body,
+                          });
+                        }
