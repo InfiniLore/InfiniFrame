@@ -8,10 +8,6 @@ permissions:
 on:
     workflow_dispatch:
         inputs:
-            pr_number:
-                description: 'PR number to test. Leave empty to test the current branch commit.'
-                required: false
-                type: string
             enable_coverage:
                 description: 'Enable code coverage'
                 type: boolean
@@ -50,8 +46,11 @@ jobs:
         name: "CI: tests"
         uses: ./.github/workflows/shared-testing.yml
         with:
-            pr_number: ${{ inputs.pr_number }}
-            checkout_ref: ${{ inputs.pr_number != '' && format('refs/pull/{0}/merge', inputs.pr_number) || '' }}
+            # Manual runs intentionally test the workflow's default-branch commit.
+            # Do not accept an arbitrary PR ref here: local actions and scripts
+            # execute after checkout and must not be sourced from untrusted input.
+            pr_number: ''
+            checkout_ref: ''
 
             run_windows: ${{ inputs.run_windows == true }}
             run_windows_playwright: ${{ inputs.run_windows_playwright == true }}
@@ -70,7 +69,7 @@ jobs:
         if: ${{ inputs.enable_coverage == true }}
         uses: ./.github/workflows/shared-coverage.yml
         with:
-            pr_number: ${{ inputs.pr_number }}
+            pr_number: ''
         permissions:
             contents: write
         secrets: inherit
