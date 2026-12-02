@@ -328,7 +328,9 @@ jobs:
             -   name: Perform CodeQL Analysis
                 uses: github/codeql-action/analyze@bf58c2ac1f8060aa73f1225f461c80391348076 # v4
                 with:
-                    category: "/language:c-cpp/linux-${{ matrix.arch }}"
+                    # Preserve the existing category so GitHub doesn't treat the Linux
+                    # scan as a new configuration and report the previous one as missing.
+                    category: "/language:c-cpp/ubuntu-latest-${{ matrix.arch }}"
     
     analyze-javascript-typescript:
         name: Analyze JavaScript / TypeScript
