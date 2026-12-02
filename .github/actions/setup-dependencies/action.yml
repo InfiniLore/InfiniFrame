@@ -47,7 +47,7 @@ runs:
             uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
             with:
                 dotnet-version: ${{ steps.versions.outputs.dotnet }}
-                cache: ${{ inputs['cache-dotnet'] && github.event_name != 'workflow_dispatch' }}
+                cache: ${{ inputs['cache-dotnet'] == 'true' && github.event_name != 'workflow_dispatch' }}
                 cache-dependency-path: |
                     **/*.csproj
                     **/*.props
