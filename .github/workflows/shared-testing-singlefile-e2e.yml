@@ -56,9 +56,6 @@ jobs:
                     -   os: macos-15-intel
                         arch: x64
                         rid: osx-x64
-                    -   os: macos-latest
-                        arch: arm64
-                        rid: osx-arm64
                     -   os: windows-latest
                         arch: x64
                         rid: win-x64

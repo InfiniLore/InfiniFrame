@@ -61,7 +61,9 @@ jobs:
                     -   os: macos-26-intel
                         arch: x64
                         libName: osx
-                    -   os: macos-latest
+                    # This is a build-only target; keep it off the capacity-constrained
+                    # Apple Silicon pool.
+                    -   os: macos-15-intel
                         arch: arm64
                         libName: osx
         steps:
@@ -77,6 +79,15 @@ jobs:
                     brew-cache-key: ${{ matrix.os }}-${{ matrix.arch }}-brew-native-${{ hashFiles('.github/actions/setup-dependencies/action.yml', '.github/workflows/shared-release-build.yml') }}
                     brew-restore-key: ${{ matrix.os }}-${{ matrix.arch }}-brew-native-
                     restore-nativebridge-packages: "true"
+            -   name: Verify cross-compilation host
+                if: matrix.os == 'macos-15-intel' && matrix.arch == 'arm64'
+                shell: bash
+                run: |
+                    set -euo pipefail
+                    [ "$(uname -m)" = "x86_64" ] || {
+                      echo "Expected Intel macOS build host, got $(uname -m)"
+                      exit 1
+                    }
             -   name: Build Native
                 shell: pwsh
                 run: ./src/InfiniFrame.NativeBridge/native-build.ps1 "Release" "${{ matrix.arch }}" "false"

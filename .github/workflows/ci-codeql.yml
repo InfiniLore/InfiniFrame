@@ -233,7 +233,9 @@ jobs:
                         arch: x64
                         build_mode: none
 
-                    -   os: macos-latest
+                    # CodeQL analyzes the cross-compiled object code and does not
+                    # need an Apple Silicon execution host.
+                    -   os: macos-15-intel
                         arch: arm64
                         build_mode: manual
 
@@ -255,6 +257,16 @@ jobs:
                     brew-cache-key: ${{ matrix.os }}-${{ matrix.arch }}-brew-codeql-${{ hashFiles('.github/actions/setup-dependencies/action.yml', '.github/workflows/ci-codeql.yml') }}
                     brew-restore-key: ${{ matrix.os }}-${{ matrix.arch }}-brew-codeql-
                     restore-nativebridge-packages: 'true'
+
+            -   name: Verify cross-compilation host
+                if: matrix.os == 'macos-15-intel' && matrix.arch == 'arm64'
+                shell: bash
+                run: |
+                    set -euo pipefail
+                    [ "$(uname -m)" = "x86_64" ] || {
+                      echo "Expected Intel macOS CodeQL build host, got $(uname -m)"
+                      exit 1
+                    }
 
             -   name: Restore NativeBridge
                 if: matrix.build_mode == 'manual'

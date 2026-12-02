@@ -29,7 +29,10 @@ jobs:
     macos:
         name: "CI: osx-${{ matrix.arch }}"
         runs-on: ${{ matrix.os }}
-        timeout-minutes: 120
+        # This lane now owns the regular arm64 suite, sanitizers, and the
+        # arm64 single-file E2E, so keep one allocation instead of queueing
+        # three independent Apple Silicon jobs.
+        timeout-minutes: 240
         env:
             TARGET_SHA: ${{ inputs.target_sha }}
             WORKFLOW_URL: ${{ inputs.workflow_url }}
@@ -68,6 +71,24 @@ jobs:
                 uses: ./.github/actions/download-native-binaries
                 with:
                     artifact-type: testing
+
+            -   name: Verify runtime architecture
+                shell: bash
+                run: |
+                    set -euo pipefail
+                    host_arch="$(uname -m)"
+                    case "${{ matrix.arch }}:$host_arch" in
+                      x64:x86_64|arm64:arm64) ;;
+                      *) echo "Unexpected host architecture for ${{ matrix.arch }}: $host_arch"; exit 1 ;;
+                    esac
+                    native_artifact="src/InfiniFrame.NativeBridge/artifacts/native/${{ matrix.libName }}/${{ matrix.arch }}/Release/InfiniFrame.Native.dylib"
+                    [ -f "$native_artifact" ] || { echo "Missing native artifact: $native_artifact"; exit 1; }
+                    file "$native_artifact"
+                    expected_file_arch="${{ matrix.arch == 'arm64' && 'arm64' || 'x86_64' }}"
+                    file "$native_artifact" | grep -q "$expected_file_arch" || {
+                      echo "Native artifact architecture does not match $expected_file_arch"
+                      exit 1
+                    }
 
             -   name: Restore
                 run: dotnet restore InfiniFrame.GitHubActions.Testing.slnf /p:WarningsAsErrors=NU1503 /p:NativeArch=${{ matrix.arch }}
@@ -175,6 +196,77 @@ jobs:
 
                     exit $exit_code
 
+            -   name: Build instrumented native bridge
+                if: ${{ always() && matrix.arch == 'arm64' }}
+                shell: pwsh
+                env:
+                    INFINIFRAME_NATIVE_DIAGNOSTICS: '0'
+                    ASAN_OPTIONS: abort_on_error=1:detect_leaks=0:strict_string_checks=1
+                    UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+                run: |
+                    ./src/InfiniFrame.NativeBridge/native-build.ps1 `
+                      -Configuration Debug `
+                      -Arch arm64 `
+                      -EnableTestExports true `
+                      -Sanitizer AddressUndefined `
+                      -Clean
+
+            -   name: Build instrumented native bridge tests
+                if: ${{ always() && matrix.arch == 'arm64' }}
+                shell: bash
+                run: |
+                    set -euo pipefail
+                    coverage_framework="net$(jq -r '.dotnet[-1]' tool-versions.json)"
+                    dotnet restore tests/InfiniTests.InfiniFrame.NativeBridge/InfiniTests.InfiniFrame.NativeBridge.csproj -p:NativeArch=arm64
+                    dotnet build tests/InfiniTests.InfiniFrame.NativeBridge/InfiniTests.InfiniFrame.NativeBridge.csproj \
+                      --configuration Debug --no-restore --framework "$coverage_framework" \
+                      -p:NativeArch=arm64 -p:InfiniFrameSkipNativeBuild=true -p:InfiniFrameEnableTestExports=true
+
+            -   name: Run instrumented native bridge tests
+                if: ${{ always() && matrix.arch == 'arm64' }}
+                shell: bash
+                env:
+                    INFINIFRAME_NATIVE_DIAGNOSTICS: '0'
+                    ASAN_OPTIONS: abort_on_error=1:detect_leaks=0:strict_string_checks=1
+                    UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+                run: |
+                    set -euo pipefail
+                    coverage_framework="net$(jq -r '.dotnet[-1]' tool-versions.json)"
+                    mkdir -p artifacts/sanitizers artifacts/testresults/sanitizers
+                    asan_runtime="$(clang -print-file-name=libclang_rt.asan_osx_dynamic.dylib)"
+                    [ -f "$asan_runtime" ] || { echo "AddressSanitizer runtime not found: $asan_runtime"; exit 1; }
+                    # WebKit is Apple's uninstrumented system framework. Loading WebKit's UI
+                    # tests under DYLD-injected ASan can abort inside WebKit's DisplayLink
+                    # observer implementation, so this lane exercises the instrumented
+                    # InfiniFrame.Native bridge while the regular lane covers WKWebView.
+                    test_app="tests/InfiniTests.InfiniFrame.NativeBridge/bin/Debug/$coverage_framework/InfiniTests.InfiniFrame.NativeBridge"
+                    [ -x "$test_app" ] || { echo "TUnit test application is missing or not executable: $test_app"; exit 1; }
+                    DYLD_INSERT_LIBRARIES="$asan_runtime" "$test_app" \
+                      --minimum-expected-tests 1 \
+                      --results-directory artifacts/testresults/sanitizers --no-ansi \
+                      2>&1 | tee artifacts/sanitizers/asan-ubsan.log
+
+            -   name: Run arm64 single-file E2E
+                if: ${{ always() && matrix.arch == 'arm64' }}
+                uses: ./.github/actions/run-singlefile-e2e
+                with:
+                    arch: arm64
+                    rid: osx-arm64
+                    target-sha: ${{ inputs.target_sha }}
+                    workflow-url: ${{ inputs.workflow_url }}
+                    github-token: ${{ secrets.GITHUB_TOKEN }}
+
+            -   name: Upload sanitizer diagnostics
+                if: ${{ always() && matrix.arch == 'arm64' }}
+                uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+                with:
+                    name: macos-asan-ubsan
+                    if-no-files-found: warn
+                    retention-days: 14
+                    path: |
+                        artifacts/sanitizers/**
+                        artifacts/testresults/sanitizers/**
+
             -   name: Upload macOS Test Diagnostics
                 if: always()
                 uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -196,87 +288,3 @@ jobs:
                     path: artifacts/testresults/**/*.cobertura.xml
                     if-no-files-found: warn
                     retention-days: 1
-
-    macos-sanitizers:
-        name: "CI: osx-arm64/sanitizers"
-        runs-on: macos-latest
-        timeout-minutes: 90
-        permissions:
-            contents: read
-        env:
-            # ASan must own fatal-signal handling. LeakSanitizer is unavailable on GitHub's
-            # Apple Silicon runtime and aborts before test discovery when enabled.
-            INFINIFRAME_NATIVE_DIAGNOSTICS: '0'
-            ASAN_OPTIONS: abort_on_error=1:detect_leaks=0:strict_string_checks=1
-            UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
-
-        steps:
-            -   name: Checkout
-                uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-                with:
-                    ref: ${{ inputs.checkout_ref != '' && inputs.checkout_ref || (inputs.pr_number != '' && inputs.pr_number != null && format('refs/pull/{0}/merge', inputs.pr_number) || github.ref) }}
-                    fetch-depth: 1
-
-            -   name: Setup dependencies
-                uses: ./.github/actions/setup-dependencies
-                with:
-                    cache-dotnet: false
-                    brew-cache-key: macos-sanitizers-arm64-brew-native-${{ hashFiles('.github/actions/setup-dependencies/action.yml', '.github/workflows/shared-testing-macos.yml') }}
-                    brew-restore-key: macos-sanitizers-arm64-brew-native-
-                    restore-nativebridge-packages: 'true'
-
-            -   name: Build instrumented native bridge
-                shell: pwsh
-                run: |
-                    ./src/InfiniFrame.NativeBridge/native-build.ps1 `
-                      -Configuration Debug `
-                      -Arch arm64 `
-                      -EnableTestExports true `
-                      -Sanitizer AddressUndefined `
-                      -Clean
-
-            -   name: Build instrumented native bridge tests
-                run: |
-                    coverage_framework="net$(jq -r '.dotnet[-1]' tool-versions.json)"
-                    dotnet restore tests/InfiniTests.InfiniFrame.NativeBridge/InfiniTests.InfiniFrame.NativeBridge.csproj -p:NativeArch=arm64
-                    dotnet build tests/InfiniTests.InfiniFrame.NativeBridge/InfiniTests.InfiniFrame.NativeBridge.csproj \
-                      --configuration Debug --no-restore --framework "$coverage_framework" \
-                      -p:NativeArch=arm64 -p:InfiniFrameSkipNativeBuild=true -p:InfiniFrameEnableTestExports=true
-
-            -   name: Run instrumented native bridge tests
-                run: |
-                    coverage_framework="net$(jq -r '.dotnet[-1]' tool-versions.json)"
-                    set -o pipefail
-                    mkdir -p artifacts/sanitizers artifacts/testresults/sanitizers
-                    asan_runtime="$(clang -print-file-name=libclang_rt.asan_osx_dynamic.dylib)"
-                    if [ ! -f "$asan_runtime" ]; then
-                      echo "AddressSanitizer runtime not found: $asan_runtime"
-                      exit 1
-                    fi
-
-                    # WebKit is Apple's uninstrumented system framework. Loading its UI tests
-                    # under DYLD-injected ASan can abort inside WebKit's DisplayLink observer
-                    # implementation, which cannot diagnose our native code. WKWebView remains
-                    # covered by the regular macOS integration lane; this lane exercises the
-                    # Address/UBSan-instrumented InfiniFrame.Native bridge itself.
-                    test_app="tests/InfiniTests.InfiniFrame.NativeBridge/bin/Debug/$coverage_framework/InfiniTests.InfiniFrame.NativeBridge"
-                    if [ ! -x "$test_app" ]; then
-                      echo "TUnit test application is missing or not executable: $test_app"
-                      exit 1
-                    fi
-
-                    DYLD_INSERT_LIBRARIES="$asan_runtime" "$test_app" \
-                      --minimum-expected-tests 1 \
-                      --results-directory artifacts/testresults/sanitizers --no-ansi \
-                      2>&1 | tee artifacts/sanitizers/asan-ubsan.log
-
-            -   name: Upload sanitizer diagnostics
-                if: always()
-                uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-                with:
-                    name: macos-asan-ubsan
-                    if-no-files-found: warn
-                    retention-days: 14
-                    path: |
-                        artifacts/sanitizers/**
-                        artifacts/testresults/sanitizers/**
