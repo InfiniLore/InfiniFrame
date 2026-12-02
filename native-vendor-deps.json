@@ -25,7 +25,7 @@
     {
       "name": "simdutf",
       "repo": "simdutf/simdutf",
-      "tag": "v9.4.0",
+      "tag": "v9.5.1",
       "assets": [
         {
           "asset": "simdutf.h",
