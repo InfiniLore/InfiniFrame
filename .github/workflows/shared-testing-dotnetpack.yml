@@ -183,12 +183,13 @@ jobs:
                     FORBIDDEN_EXPORTS=(
                       "InfiniFrameNativeTests_NativeParametersReturnAsIs"
                       "InfiniFrameNativeTests_FreeInitParams"
+                      "InfiniFrameNativeTests_BuildHeaders"
                     )
 
                     FOUND=0
 
                     for export_name in "${FORBIDDEN_EXPORTS[@]}"; do
-                      if x86_64-w64-mingw32-nm -g --defined-only "$DLL" | awk '{print $3}' | grep -Fxq "$export_name"; then
+                      if llvm-readobj --coff-exports "$DLL" | grep -Fq "Name: $export_name"; then
                         echo "❌ Forbidden test export found: $export_name"
                         FOUND=$((FOUND+1))
                       else
@@ -202,3 +203,39 @@ jobs:
                     fi
 
                     echo "✅ No forbidden test exports found"
+
+            -   name: Verify NativeBridge Test Exports
+                if: ${{ inputs.enable_test_exports == true }}
+                shell: bash
+                run: |
+                    set -euo pipefail
+
+                    PACKAGE=""
+                    for candidate in ./release/InfiniLore.InfiniFrame.NativeBridge.*.nupkg; do
+                      if [[ -f "$candidate" && "$candidate" != *.symbols.nupkg ]]; then
+                        PACKAGE="$candidate"
+                        break
+                      fi
+                    done
+
+                    if [ -z "$PACKAGE" ]; then
+                      echo "❌ No InfiniFrame.NativeBridge package found in ./release"
+                      exit 1
+                    fi
+
+                    DLL_PATH="runtimes/win-x64/native/InfiniFrame.Native.dll"
+                    if ! unzip -l "$PACKAGE" | grep -q "$DLL_PATH"; then
+                      echo "❌ Missing $DLL_PATH in package"
+                      exit 1
+                    fi
+
+                    mkdir -p ./tmp/native-test-export-check
+                    unzip -p "$PACKAGE" "$DLL_PATH" > ./tmp/native-test-export-check/InfiniFrame.Native.dll
+                    DLL=./tmp/native-test-export-check/InfiniFrame.Native.dll
+
+                    if ! llvm-readobj --coff-exports "$DLL" | grep -Fq "Name: InfiniFrameNativeTests_BuildHeaders"; then
+                      echo "❌ Test export missing from packaged win-x64 native library: InfiniFrameNativeTests_BuildHeaders"
+                      exit 1
+                    fi
+
+                    echo "✅ Test export present in packaged win-x64 native library"
