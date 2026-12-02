@@ -22,7 +22,6 @@ on:
 
 permissions:
     contents: write
-    pull-requests: write
 
 jobs:
     coverage:
@@ -61,6 +60,17 @@ jobs:
                     git fetch origin "$BADGE_BRANCH"
                     git branch --set-upstream-to="origin/$BADGE_BRANCH" "$BADGE_BRANCH" || true
 
+            -   name: Create HelperBot installation token
+                if: inputs.pr_number != ''
+                id: helperbot-token
+                uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+                with:
+                    client-id: Iv23liIs80Go8P0qd5Ad
+                    private-key: ${{ secrets.INFINILORE_HELPERBOT_PRIVATE_KEY }}
+                    owner: ${{ github.repository_owner }}
+                    repositories: ${{ github.event.repository.name }}
+                    permission-pull-requests: write
+
             -   name: Generate Coverage Report
                 shell: pwsh
                 run: |
@@ -70,4 +80,4 @@ jobs:
                         --repo "${{ github.repository }}" `
                         --ref-name "${{ github.ref_name }}"
                 env:
-                    GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                    GH_TOKEN: ${{ steps.helperbot-token.outputs.token || github.token }}

@@ -3,16 +3,16 @@ name: "CI: Verify Linked Issue"
 
 # The check runs on `pull_request_target` so that the workflow definition always comes from the
 # base branch: a pull request cannot remove or weaken the check it has to pass.
-# This privileged event is intentional: the action needs pull-request write permission to report
-# the result. The workflow neither checks out nor executes pull-request code, so the writable token
-# remains safe for forks. Keep the repository Actions policy explicitly allowlisted for this event;
-# GitHub's public-repository default policy is scheduled to block it on 2026-12-02.
+# This privileged event is intentional: the verifier needs to report the result on the PR. It uses
+# a repository-scoped HelperBot token with pull-request write permission. The workflow neither
+# checks out nor executes pull-request code, and passes the token only to the pinned verifier.
+# Keep the repository Actions policy explicitly allowlisted for this event; GitHub's
+# public-repository default policy is scheduled to block it on 2026-12-02.
 on:
     pull_request_target:
 
 permissions:
     contents: read
-    pull-requests: write
 
 jobs:
     verify-linked-issue:
@@ -73,12 +73,23 @@ jobs:
                     echo "exempt=$exempt" >> "$GITHUB_OUTPUT"
                     echo "reason=$reason" >> "$GITHUB_OUTPUT"
 
+            -   name: Create HelperBot installation token
+                if: steps.exemption.outputs.exempt != 'true'
+                id: helperbot-token
+                uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+                with:
+                    client-id: Iv23liIs80Go8P0qd5Ad
+                    private-key: ${{ secrets.INFINILORE_HELPERBOT_PRIVATE_KEY }}
+                    owner: ${{ github.repository_owner }}
+                    repositories: ${{ github.event.repository.name }}
+                    permission-pull-requests: write
+
             -   name: Verify linked issue
                 if: steps.exemption.outputs.exempt != 'true'
                 # Immutable pin for the v1 release currently used by this workflow.
                 uses: Code-Of-Chaos/action-verify-linked-issue@dbc22bb5b922bcf798bcab78ea3ab17c00730542 # v1
                 with:
-                    token: ${{ secrets.GITHUB_TOKEN }}
+                    token: ${{ steps.helperbot-token.outputs.token }}
 
             -   name: Skip the linked issue check
                 if: steps.exemption.outputs.exempt == 'true'
