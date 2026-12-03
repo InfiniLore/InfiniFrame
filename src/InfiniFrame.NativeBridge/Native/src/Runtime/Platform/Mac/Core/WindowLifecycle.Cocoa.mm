@@ -101,13 +101,27 @@ void InfiniFrameWindow::CloseWebView()
     }
     if (m_impl->_navigationDelegate != nil) { m_impl->_navigationDelegate->infiniFrame = nullptr; m_impl->_navigationDelegate->window = nil; }
     if (m_impl->_windowDelegate != nil) m_impl->_windowDelegate->infiniFrame = nullptr;
+    m_impl->_focusAfterDeminiaturize = false;
     if (m_impl->_parentWillCloseObserver != nil) {
         [[NSNotificationCenter defaultCenter] removeObserver:m_impl->_parentWillCloseObserver];
         m_impl->_parentWillCloseObserver = nil;
     }
     if (m_impl->_nativeParentWindow != nil) [m_impl->_nativeParentWindow removeChildWindow:m_impl->_window];
     m_impl->_nativeParentWindow = nil;
-    if ([m_impl->_window isMiniaturized]) [m_impl->_window deminiaturize:nil];
+    FinishCloseWebView();
+}
+
+void InfiniFrameWindow::FinishCloseWebView()
+{
+    // A fullscreen window is not reusable even after its transition callback has fired:
+    // AppKit still owns the window's fullscreen Space until it is explicitly exited.
+    // Returning it as reusable lets the next logical session inherit stale fullscreen state.
+    bool fullscreenNeedsQuarantine =
+        m_impl->_fullScreenTransitionInProgress ||
+        (([m_impl->_window styleMask] & NSWindowStyleMaskFullScreen) != 0);
+    bool canReuseHost = ![m_impl->_window isMiniaturized] && !fullscreenNeedsQuarantine;
+    if (m_impl->_windowDelegate != nil)
+        m_impl->_windowDelegate->infiniFrame = nullptr;
     m_impl->_preMaximizedWidth = m_impl->_preMaximizedHeight = 0;
     m_impl->_preMaximizedXPosition = m_impl->_preMaximizedYPosition = 0;
     [m_impl->_window setLevel:NSNormalWindowLevel];
@@ -116,7 +130,7 @@ void InfiniFrameWindow::CloseWebView()
     // removeDataOfTypes: its completion can be indefinitely delayed by WebKit while a view is
     // hidden, which would deadlock WaitForExit.  The old document, scripts, handlers, and all
     // native callback routes have already been synchronously detached above.
-    m_impl->ReturnPooledMacHost();
+    m_impl->ReturnPooledMacHost(canReuseHost, m_impl->_fullScreenTransitionInProgress);
     CompleteCloseAfterWebKitTeardown();
 }
 

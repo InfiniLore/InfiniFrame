@@ -18,6 +18,10 @@ on:
                 type: boolean
                 required: false
                 default: false
+            linux_image_x64:
+                type: string
+                required: false
+                default: ''
 
 permissions:
     contents: read
@@ -28,7 +32,7 @@ jobs:
         name: "CI: linux-x64/dotnet-pack"
         runs-on: ubuntu-26.04
         container:
-            image: ghcr.io/infinilore/infiniframe-ci:x64-${{ vars.LINUX_CI_IMAGE_VERSION }}@${{ vars.LINUX_CI_IMAGE_DIGEST_X64 }}
+            image: ${{ inputs.linux_image_x64 != '' && inputs.linux_image_x64 || format('ghcr.io/infinilore/infiniframe-ci:x64-{0}@{1}', vars.LINUX_CI_IMAGE_VERSION, vars.LINUX_CI_IMAGE_DIGEST_X64) }}
             credentials:
                 username: ${{ github.actor }}
                 password: ${{ secrets.GITHUB_TOKEN }}
@@ -105,6 +109,8 @@ jobs:
             -   name: Verify NativeBridge Package Natives
                 shell: bash
                 run: |
+                    set -euo pipefail
+
                     PACKAGE=""
                     for candidate in ./release/InfiniLore.InfiniFrame.NativeBridge.*.nupkg; do
                       if [[ -f "$candidate" && "$candidate" != *.symbols.nupkg ]]; then
@@ -119,6 +125,7 @@ jobs:
                     fi
 
                     echo "Inspecting package: $PACKAGE"
+                    CONTENTS="$(unzip -Z1 "$PACKAGE")"
 
                     EXPECTED=(
                       "runtimes/win-x64/native/InfiniFrame.Native.dll"
@@ -133,7 +140,7 @@ jobs:
 
                     MISSING=0
                     for f in "${EXPECTED[@]}"; do
-                      if ! unzip -l "$PACKAGE" | grep -q "$f"; then
+                      if ! grep -Fqx -- "$f" <<< "$CONTENTS"; then
                         echo "❌ Missing $f in $PACKAGE"
                         MISSING=$((MISSING+1))
                       else

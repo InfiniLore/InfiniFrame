@@ -26,7 +26,7 @@
         <InfiniFrameEnableTestExports Condition="'$(InfiniFrameEnableTestExports)'==''">false</InfiniFrameEnableTestExports>
         <NativeStamp>$(NativeOutputRoot)/$(NativePlatform)/$(NativeArch)/$(Configuration)/.build.$(InfiniFrameEnableTestExports).stamp</NativeStamp>
         <NativeModeStamp>$(NativeOutputRoot)/$(NativePlatform)/$(NativeArch)/$(Configuration)/.build-mode.stamp</NativeModeStamp>
-        <BeforePack>IncludeNativeArtifactsForPack;IncludeCurrentNativeArtifactsForCopyAndPack;$(BeforePack)</BeforePack>
+        <BeforePack>IncludeCurrentNativeArtifactsForCopyAndPack;$(BeforePack)</BeforePack>
 
         <WindowsX64>$(NativeOutputRoot)/windows/x64/$(Configuration)</WindowsX64>
         <WindowsArm64>$(NativeOutputRoot)/windows/arm64/$(Configuration)</WindowsArm64>
@@ -166,7 +166,8 @@
         was evaluated is still picked up.
     -->
     <Target Name="IncludeNativeArtifactsForPack"
-            BeforeTargets="_GetPackageFiles">
+            AfterTargets="_GetPackageFiles"
+            Condition="'$(_NativeArtifactsIncludedInPack)' != 'true'">
         <ItemGroup>
             <_PackageFiles Include="@(_NativeArtifactForPack)"
                            Condition="Exists('%(_NativeArtifactForPack.Identity)')">
@@ -175,6 +176,9 @@
                 <BuildAction>Content</BuildAction>
             </_PackageFiles>
         </ItemGroup>
+        <PropertyGroup>
+            <_NativeArtifactsIncludedInPack>true</_NativeArtifactsIncludedInPack>
+        </PropertyGroup>
     </Target>
 
     <Target Name="IncludeCurrentNativeArtifactsForCopyAndPack"

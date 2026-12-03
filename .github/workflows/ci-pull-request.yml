@@ -18,8 +18,58 @@ concurrency:
     cancel-in-progress: true
 
 jobs:
+    resolve-linux-image:
+        name: Resolve Linux CI image
+        runs-on: ubuntu-26.04
+        outputs:
+            image_x64: ${{ steps.resolve.outputs.image_x64 }}
+            image_arm64: ${{ steps.resolve.outputs.image_arm64 }}
+        steps:
+            -   name: Resolve image
+                id: resolve
+                shell: bash
+                env:
+                    GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                    PR_NUMBER: ${{ github.event.pull_request.number }}
+                    PR_SHA: ${{ github.event.pull_request.head.sha }}
+                    CORE_IMAGE_X64: ghcr.io/infinilore/infiniframe-ci:x64-${{ vars.LINUX_CI_IMAGE_VERSION }}@${{ vars.LINUX_CI_IMAGE_DIGEST_X64 }}
+                    CORE_IMAGE_ARM64: ghcr.io/infinilore/infiniframe-ci:arm64-${{ vars.LINUX_CI_IMAGE_VERSION }}@${{ vars.LINUX_CI_IMAGE_DIGEST_ARM64 }}
+                run: |
+                    set -euo pipefail
+
+                    registry="ghcr.io"
+                    image="infinilore/infiniframe-ci"
+                    pr_tag="pr-${PR_NUMBER}-${PR_SHA}"
+                    pr_image="${registry}/${image}:${pr_tag}"
+                    source="core"
+                    image_x64="$CORE_IMAGE_X64"
+                    image_arm64="$CORE_IMAGE_ARM64"
+
+                    if printf '%s' "$GH_TOKEN" | docker login "$registry" --username "$GITHUB_ACTOR" --password-stdin >/dev/null 2>&1 &&
+                       digest="$(docker buildx imagetools inspect "$pr_image" 2>/dev/null | awk '$1 == "Digest:" { print $2; exit }')" &&
+                       [ -n "$digest" ]; then
+                      image_x64="${pr_image}@${digest}"
+                      image_arm64="${pr_image}@${digest}"
+                      source="pr"
+                    fi
+
+                    {
+                      echo "image_x64=$image_x64"
+                      echo "image_arm64=$image_arm64"
+                      echo "source=$source"
+                    } >> "$GITHUB_OUTPUT"
+
+                    {
+                      echo "### Linux CI image"
+                      echo
+                      echo "- Source: **$source**"
+                      echo "- x64: \`$image_x64\`"
+                      echo "- arm64: \`$image_arm64\`"
+                    } >> "$GITHUB_STEP_SUMMARY"
+
     run:
         name: "CI: tests"
+        needs: resolve-linux-image
         uses: ./.github/workflows/shared-testing.yml
         with:
             pr_number: ''
@@ -31,3 +81,5 @@ jobs:
             run_trim_aot: true
             enable_test_exports: true
             enable_coverage: false
+            linux_image_x64: ${{ needs.resolve-linux-image.outputs.image_x64 }}
+            linux_image_arm64: ${{ needs.resolve-linux-image.outputs.image_arm64 }}

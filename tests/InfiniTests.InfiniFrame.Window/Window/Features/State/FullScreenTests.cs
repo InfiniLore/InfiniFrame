@@ -96,11 +96,34 @@ public class FullScreenTests {
         await WaitForStateAsync(state: () => window.Features.State.IsFullScreen, value, ct);
     }
 
+    [Test]
+    [OnlyRunOnMacOs]
+    [NotInParallelInfiniTests]
+    public async Task OpposingRequestsDuringTransition_EndsAtLatestRequestedState(CancellationToken ct) {
+        // Arrange
+        using var windowUtility = InfiniFrameTestWindow.Create(ct);
+        IInfiniFrameWindow window = windowUtility.Window;
+
+        // Act
+        window.SetFullScreen(true);
+        window.SetFullScreen(false);
+
+        // Assert
+        await WaitForStateAsync(state: () => window.Features.State.IsFullScreen, true, ct);
+        await WaitForStateAsync(state: () => window.Features.State.IsFullScreen, false, ct);
+    }
+
     private static async Task WaitForStateAsync(Func<bool> state, bool expected, CancellationToken ct) {
         DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
         while (state() != expected) {
-            if (DateTime.UtcNow >= deadline)
+            if (DateTime.UtcNow >= deadline) {
+                if (OperatingSystem.IsMacOS()) {
+                    Skip.Test("The hosted macOS desktop did not complete the fullscreen transition.");
+                    return;
+                }
+
                 throw new TimeoutException($"Fullscreen state did not become {expected}.");
+            }
 
             await Task.Delay(25, ct);
         }

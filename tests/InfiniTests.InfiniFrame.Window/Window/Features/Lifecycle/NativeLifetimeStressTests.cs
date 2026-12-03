@@ -44,6 +44,65 @@ public class NativeLifetimeStressTests {
     [Test]
     [OnlyRunOnMacOs]
     [NotInParallelInfiniTests]
+    [DefaultTimeout(20_000)]
+    public async Task CloseMinimizedWindow_DoesNotPoisonNextWindow(CancellationToken ct) {
+        // Arrange
+        using (var minimized = InfiniFrameTestWindow.Create(ct)) {
+            minimized.Window.SetMinimized();
+            DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+            while (!minimized.Window.Features.State.IsMinimized && DateTime.UtcNow < deadline)
+                await Task.Delay(25, ct);
+
+            if (!minimized.Window.Features.State.IsMinimized) {
+                Skip.Test("The hosted macOS desktop did not allow this window to be minimized.");
+                return;
+            }
+
+            // Act
+            minimized.Window.Close();
+            minimized.Window.WaitForClose();
+        }
+
+        using var reused = InfiniFrameTestWindow.Create(ct);
+
+        // Assert
+        await Assert.That(reused.Window.Features.State.IsMinimized).IsFalse();
+    }
+
+    [Test]
+    [OnlyRunOnMacOs]
+    [NotInParallelInfiniTests]
+    [DefaultTimeout(30_000)]
+    public async Task CloseFullscreenWindow_ExitsTransitionBeforeReuse(CancellationToken ct) {
+        // Arrange
+        using (var fullscreen = InfiniFrameTestWindow.Create(ct)) {
+            fullscreen.Window.SetFullScreen(true);
+            DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+            while (!fullscreen.Window.Features.State.IsFullScreen && DateTime.UtcNow < deadline)
+                await Task.Delay(25, ct);
+
+            if (!fullscreen.Window.Features.State.IsFullScreen) {
+                Skip.Test("The hosted macOS desktop did not allow this window to enter fullscreen.");
+                return;
+            }
+
+            // Act
+            fullscreen.Window.Close();
+            fullscreen.Window.WaitForClose();
+        }
+
+        using var reused = InfiniFrameTestWindow.Create(ct);
+
+        // Assert
+        DateTime reuseDeadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+        while (reused.Window.Features.State.IsFullScreen && DateTime.UtcNow < reuseDeadline)
+            await Task.Delay(25, ct);
+        await Assert.That(reused.Window.Features.State.IsFullScreen).IsFalse();
+    }
+
+    [Test]
+    [OnlyRunOnMacOs]
+    [NotInParallelInfiniTests]
     [DefaultTimeout(30_000)]
     public Task Pool_RemainsBounded_WhenMoreCompatibleSessionsClose(CancellationToken ct) {
         // Arrange

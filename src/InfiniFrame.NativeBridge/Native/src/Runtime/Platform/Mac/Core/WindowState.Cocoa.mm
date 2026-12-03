@@ -373,9 +373,78 @@ void InfiniFrameWindow::SetIconFile(const char* filename)
 
 void InfiniFrameWindow::SetFullScreen(bool fullScreen)
 {
+    constexpr auto FullScreenTransitionWatchdog = std::chrono::seconds(2);
+    const bool previousRequestedFullScreen = m_impl->_requestedFullScreen;
+    m_impl->_requestedFullScreen = fullScreen;
+    if (m_impl->_isClosingOrClosed)
+        return;
+
     bool isFullScreen = ([m_impl->_window styleMask] & NSWindowStyleMaskFullScreen) != 0;
-    if (fullScreen != isFullScreen)
+    if (m_impl->_fullScreenTransitionInProgress) {
+        const bool transitionTimedOut =
+            std::chrono::steady_clock::now() - m_impl->_fullScreenTransitionStartedAt >=
+            FullScreenTransitionWatchdog;
+
+        // AppKit can update the style mask before delivering the matching didEnter/didExit
+        // notification. If the caller now requests the opposite of the observed state, the
+        // previous transition has reached its visible endpoint but our callback state is stale.
+        // Do not swallow a reverse request indefinitely. Also recover if AppKit never sends
+        // the matching completion/failure notification.
+        if (!transitionTimedOut &&
+            (fullScreen == isFullScreen || fullScreen == previousRequestedFullScreen))
+            return;
+
+        m_impl->_fullScreenTransitionInProgress = false;
+        m_impl->_fullScreenTransitionRequestedByApi = false;
+    }
+
+    if (fullScreen != isFullScreen) {
+        m_impl->_fullScreenTransitionInProgress = true;
+        m_impl->_fullScreenTransitionRequestedByApi = true;
+        m_impl->_fullScreenTransitionStartedAt = std::chrono::steady_clock::now();
         [m_impl->_window toggleFullScreen:nil];
+    }
+}
+
+void InfiniFrameWindow::OnFullScreenTransitionStarted(bool fullScreen)
+{
+    if (!m_impl->_fullScreenTransitionInProgress) {
+        m_impl->_fullScreenTransitionInProgress = true;
+        m_impl->_fullScreenTransitionRequestedByApi = false;
+        m_impl->_requestedFullScreen = fullScreen;
+        m_impl->_fullScreenTransitionStartedAt = std::chrono::steady_clock::now();
+    }
+}
+
+void InfiniFrameWindow::OnFullScreenTransitionCompleted()
+{
+    bool wasRequestedByApi = m_impl->_fullScreenTransitionRequestedByApi;
+    m_impl->_fullScreenTransitionInProgress = false;
+    m_impl->_fullScreenTransitionRequestedByApi = false;
+    bool isFullScreen = ([m_impl->_window styleMask] & NSWindowStyleMaskFullScreen) != 0;
+    if (!wasRequestedByApi) {
+        // Respect transitions initiated by AppKit itself (for example, the green window
+        // button) instead of forcing the last API-requested state back onto the window.
+        m_impl->_requestedFullScreen = isFullScreen;
+    }
+
+    if (m_impl->_isClosingOrClosed)
+        return;
+
+    if (!wasRequestedByApi)
+        return;
+
+    // AppKit transitions asynchronously. Apply the latest requested state only after the
+    // current animation finishes, rather than toggling against an intermediate style mask.
+    SetFullScreen(m_impl->_requestedFullScreen);
+}
+
+void InfiniFrameWindow::OnFullScreenTransitionFailed()
+{
+    m_impl->_fullScreenTransitionInProgress = false;
+    m_impl->_fullScreenTransitionRequestedByApi = false;
+    m_impl->_requestedFullScreen =
+        ([m_impl->_window styleMask] & NSWindowStyleMaskFullScreen) != 0;
 }
 
 void InfiniFrameWindow::SetMinimized(bool minimized)
@@ -383,8 +452,12 @@ void InfiniFrameWindow::SetMinimized(bool minimized)
     if (m_impl->_window.isMiniaturized == minimized) return;
 
     if (minimized) {
+        // AppKit can ignore miniaturize while the app is still activating. Match the
+        // explicit front/key sequence used when showing a newly created window.
         [NSApp activateIgnoringOtherApps:YES];
         [m_impl->_window makeKeyAndOrderFront:nil];
+        [m_impl->_window orderFrontRegardless];
+        [m_impl->_window makeKeyWindow];
         [m_impl->_window miniaturize: nullptr];
     } else
         [m_impl->_window deminiaturize: nullptr];
@@ -505,19 +578,37 @@ void InfiniFrameWindow::SetZoom(int zoom)
 
 void InfiniFrameWindow::SetFocused()
 {
-    if (!m_impl->_window) return;
+    if (!m_impl->_window || m_impl->_isClosingOrClosed) return;
 
-    if ([m_impl->_window isMiniaturized])
+    if ([m_impl->_window isMiniaturized]) {
+        m_impl->_focusAfterDeminiaturize = true;
         [m_impl->_window deminiaturize:nil];
+        return;
+    }
 
+    m_impl->_focusAfterDeminiaturize = false;
     [NSApp activateIgnoringOtherApps: YES];
     [m_impl->_window makeKeyAndOrderFront: m_impl->_window];
+    [m_impl->_window orderFrontRegardless];
+    [m_impl->_window makeKeyWindow];
+}
 
-    if (![m_impl->_window isKeyWindow])
-    {
-        [m_impl->_window orderFrontRegardless];
-        [m_impl->_window makeKeyWindow];
-    }
+void InfiniFrameWindow::OnWindowDeminiaturized()
+{
+    if (m_impl->_isClosingOrClosed)
+        return;
+
+    InvokeRestored();
+    if (!m_impl->_focusAfterDeminiaturize)
+        return;
+
+    m_impl->_focusAfterDeminiaturize = false;
+    SetFocused();
+}
+
+bool InfiniFrameWindow::IsClosingOrClosed() const
+{
+    return m_impl->_isClosingOrClosed;
 }
 
 void InfiniFrameWindow::SetBackgroundColor(uint8_t r, uint8_t g, uint8_t b, uint8_t a)
