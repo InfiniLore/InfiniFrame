@@ -33,8 +33,8 @@ as cross references without creating a relationship.
 Automated pull requests are exempt from the requirement, because they are maintained by their bot and never carry a
 closing keyword. A pull request is exempt when one of the following applies:
 
-- its author is listed in the `LINKED_ISSUE_EXEMPT_AUTHORS` environment variable of the workflow, which defaults to
-  `dependabot[bot]` and `github-actions[bot]`,
+  - its author is listed in the repository Actions variable
+    `LINKED_ISSUE_EXEMPT_AUTHORS`, currently set to `dependabot[bot],github-actions[bot],ScarletBytesDev`,
 - it carries a label that is listed in the `LINKED_ISSUE_EXEMPT_LABELS` environment variable, which defaults to
   `dependencies`.
 
