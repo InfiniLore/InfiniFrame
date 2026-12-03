@@ -76,6 +76,7 @@ public class NativeLifetimeStressTests {
     public async Task CloseFullscreenWindow_ExitsTransitionBeforeReuse(CancellationToken ct) {
         // Arrange
         using (var fullscreen = InfiniFrameTestWindow.Create(ct)) {
+            // ReSharper disable once RedundantArgumentDefaultValue
             fullscreen.Window.SetFullScreen(true);
             DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
             while (!fullscreen.Window.Features.State.IsFullScreen && DateTime.UtcNow < deadline)

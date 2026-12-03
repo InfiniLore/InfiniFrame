@@ -105,6 +105,7 @@ public class FullScreenTests {
         IInfiniFrameWindow window = windowUtility.Window;
 
         // Act
+        // ReSharper disable once RedundantArgumentDefaultValue
         window.SetFullScreen(true);
         window.SetFullScreen(false);
 
