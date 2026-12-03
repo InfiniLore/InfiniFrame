@@ -109,6 +109,8 @@ jobs:
             -   name: Verify NativeBridge Package Natives
                 shell: bash
                 run: |
+                    set -euo pipefail
+
                     PACKAGE=""
                     for candidate in ./release/InfiniLore.InfiniFrame.NativeBridge.*.nupkg; do
                       if [[ -f "$candidate" && "$candidate" != *.symbols.nupkg ]]; then
@@ -123,6 +125,7 @@ jobs:
                     fi
 
                     echo "Inspecting package: $PACKAGE"
+                    CONTENTS="$(unzip -Z1 "$PACKAGE")"
 
                     EXPECTED=(
                       "runtimes/win-x64/native/InfiniFrame.Native.dll"
@@ -137,7 +140,7 @@ jobs:
 
                     MISSING=0
                     for f in "${EXPECTED[@]}"; do
-                      if ! unzip -l "$PACKAGE" | grep -q "$f"; then
+                      if ! grep -Fqx -- "$f" <<< "$CONTENTS"; then
                         echo "❌ Missing $f in $PACKAGE"
                         MISSING=$((MISSING+1))
                       else
