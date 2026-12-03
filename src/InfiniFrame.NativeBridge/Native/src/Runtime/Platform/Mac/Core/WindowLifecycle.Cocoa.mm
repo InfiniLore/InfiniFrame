@@ -113,8 +113,13 @@ void InfiniFrameWindow::CloseWebView()
 
 void InfiniFrameWindow::FinishCloseWebView()
 {
-    bool canReuseHost = ![m_impl->_window isMiniaturized] &&
-                        !m_impl->_fullScreenTransitionInProgress;
+    // A fullscreen window is not reusable even after its transition callback has fired:
+    // AppKit still owns the window's fullscreen Space until it is explicitly exited.
+    // Returning it as reusable lets the next logical session inherit stale fullscreen state.
+    bool fullscreenNeedsQuarantine =
+        m_impl->_fullScreenTransitionInProgress ||
+        (([m_impl->_window styleMask] & NSWindowStyleMaskFullScreen) != 0);
+    bool canReuseHost = ![m_impl->_window isMiniaturized] && !fullscreenNeedsQuarantine;
     if (m_impl->_windowDelegate != nil)
         m_impl->_windowDelegate->infiniFrame = nullptr;
     m_impl->_preMaximizedWidth = m_impl->_preMaximizedHeight = 0;

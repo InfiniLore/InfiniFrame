@@ -729,9 +729,14 @@ InfiniFrameWindow::~InfiniFrameWindow()
             if (!m_impl->_isClosingOrClosed)
                 CloseWebView();
             if (m_impl->_window != nil)
+            {
+                bool fullscreenNeedsQuarantine =
+                    m_impl->_fullScreenTransitionInProgress ||
+                    (([m_impl->_window styleMask] & NSWindowStyleMaskFullScreen) != 0);
                 m_impl->ReturnPooledMacHost(
-                    ![m_impl->_window isMiniaturized] && !m_impl->_fullScreenTransitionInProgress,
+                    ![m_impl->_window isMiniaturized] && !fullscreenNeedsQuarantine,
                     m_impl->_fullScreenTransitionInProgress);
+            }
             m_impl->common._dialog.reset();
             m_impl->_windowClosed.store(true, std::memory_order_release);
             m_impl->_windowClosedCondition.notify_all();
