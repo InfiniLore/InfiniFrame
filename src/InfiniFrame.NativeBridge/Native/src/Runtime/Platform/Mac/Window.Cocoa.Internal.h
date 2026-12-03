@@ -3,6 +3,7 @@
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <mutex>
 #include <unordered_map>
@@ -72,6 +73,7 @@ struct InfiniFrameWindow::Impl {
     bool _requestedFullScreen = false;
     bool _fullScreenTransitionInProgress = false;
     bool _fullScreenTransitionRequestedByApi = false;
+    std::chrono::steady_clock::time_point _fullScreenTransitionStartedAt;
     bool _isClosingOrClosed = false;
     bool _nativeDestructionScheduled = false;
     bool _applicationNotifiedClosed = false;

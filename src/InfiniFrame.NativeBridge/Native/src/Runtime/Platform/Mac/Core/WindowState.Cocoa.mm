@@ -373,6 +373,7 @@ void InfiniFrameWindow::SetIconFile(const char* filename)
 
 void InfiniFrameWindow::SetFullScreen(bool fullScreen)
 {
+    constexpr auto FullScreenTransitionWatchdog = std::chrono::seconds(2);
     const bool previousRequestedFullScreen = m_impl->_requestedFullScreen;
     m_impl->_requestedFullScreen = fullScreen;
     if (m_impl->_isClosingOrClosed)
@@ -380,11 +381,17 @@ void InfiniFrameWindow::SetFullScreen(bool fullScreen)
 
     bool isFullScreen = ([m_impl->_window styleMask] & NSWindowStyleMaskFullScreen) != 0;
     if (m_impl->_fullScreenTransitionInProgress) {
+        const bool transitionTimedOut =
+            std::chrono::steady_clock::now() - m_impl->_fullScreenTransitionStartedAt >=
+            FullScreenTransitionWatchdog;
+
         // AppKit can update the style mask before delivering the matching didEnter/didExit
         // notification. If the caller now requests the opposite of the observed state, the
         // previous transition has reached its visible endpoint but our callback state is stale.
-        // Do not swallow the reverse request indefinitely.
-        if (fullScreen == isFullScreen || fullScreen == previousRequestedFullScreen)
+        // Do not swallow a reverse request indefinitely. Also recover if AppKit never sends
+        // the matching completion/failure notification.
+        if (!transitionTimedOut &&
+            (fullScreen == isFullScreen || fullScreen == previousRequestedFullScreen))
             return;
 
         m_impl->_fullScreenTransitionInProgress = false;
@@ -394,6 +401,7 @@ void InfiniFrameWindow::SetFullScreen(bool fullScreen)
     if (fullScreen != isFullScreen) {
         m_impl->_fullScreenTransitionInProgress = true;
         m_impl->_fullScreenTransitionRequestedByApi = true;
+        m_impl->_fullScreenTransitionStartedAt = std::chrono::steady_clock::now();
         [m_impl->_window toggleFullScreen:nil];
     }
 }
@@ -404,6 +412,7 @@ void InfiniFrameWindow::OnFullScreenTransitionStarted(bool fullScreen)
         m_impl->_fullScreenTransitionInProgress = true;
         m_impl->_fullScreenTransitionRequestedByApi = false;
         m_impl->_requestedFullScreen = fullScreen;
+        m_impl->_fullScreenTransitionStartedAt = std::chrono::steady_clock::now();
     }
 }
 
