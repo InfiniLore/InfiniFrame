@@ -11,15 +11,67 @@ on:
 
 permissions:
     contents: read
-    packages: read
+    packages: write
 
 concurrency:
     group: ${{ format('pr-{0}', github.event.pull_request.number) }}
     cancel-in-progress: true
 
 jobs:
+    detect-linux-image-changes:
+        name: Detect Linux CI image changes
+        runs-on: ubuntu-26.04
+        outputs:
+            required: ${{ steps.detect.outputs.required }}
+        steps:
+            -   uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+                with:
+                    ref: ${{ github.event.pull_request.head.sha }}
+                    fetch-depth: 0
+            -   name: Check image inputs
+                id: detect
+                shell: bash
+                env:
+                    BASE_SHA: ${{ github.event.pull_request.base.sha }}
+                    HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+                run: |
+                    set -euo pipefail
+
+                    required=false
+                    while IFS= read -r path; do
+                      case "$path" in
+                        .github/ci/linux-image/*|tool-versions.json|\
+                        .github/workflows/ci-build-linux-images.yml|\
+                        .github/workflows/shared-testing-linux.yml|\
+                        .github/actions/setup-dependencies/action.yml|\
+                        .github/actions/read-tool-versions/*)
+                          required=true
+                          break
+                          ;;
+                      esac
+                    done < <(git diff --name-only "$BASE_SHA...$HEAD_SHA")
+
+                    echo "required=$required" >> "$GITHUB_OUTPUT"
+
+    build-linux-image:
+        name: Build Linux CI image
+        needs: detect-linux-image-changes
+        if: ${{ needs.detect-linux-image-changes.outputs.required == 'true' }}
+        uses: ./.github/workflows/ci-build-linux-images.yml
+        with:
+            pr_number: ${{ github.event.pull_request.number }}
+            pr_sha: ${{ github.event.pull_request.head.sha }}
+            publish: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        permissions:
+            contents: read
+            packages: write
+
     resolve-linux-image:
         name: Resolve Linux CI image
+        needs:
+            - detect-linux-image-changes
+            - build-linux-image
+        if: ${{ always() && needs.detect-linux-image-changes.result == 'success' && (needs.build-linux-image.result == 'success' || needs.build-linux-image.result == 'skipped') }}
         runs-on: ubuntu-26.04
         outputs:
             image_x64: ${{ steps.resolve.outputs.image_x64 }}
@@ -32,6 +84,7 @@ jobs:
                     GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
                     PR_NUMBER: ${{ github.event.pull_request.number }}
                     PR_SHA: ${{ github.event.pull_request.head.sha }}
+                    BUILT_IMAGE: ${{ needs.build-linux-image.outputs.image_x64 }}
                     CORE_IMAGE_X64: ghcr.io/infinilore/infiniframe-ci:x64-${{ vars.LINUX_CI_IMAGE_VERSION }}@${{ vars.LINUX_CI_IMAGE_DIGEST_X64 }}
                     CORE_IMAGE_ARM64: ghcr.io/infinilore/infiniframe-ci:arm64-${{ vars.LINUX_CI_IMAGE_VERSION }}@${{ vars.LINUX_CI_IMAGE_DIGEST_ARM64 }}
                 run: |
@@ -45,7 +98,11 @@ jobs:
                     image_x64="$CORE_IMAGE_X64"
                     image_arm64="$CORE_IMAGE_ARM64"
 
-                    if printf '%s' "$GH_TOKEN" | docker login "$registry" --username "$GITHUB_ACTOR" --password-stdin >/dev/null 2>&1 &&
+                    if [ -n "$BUILT_IMAGE" ]; then
+                      image_x64="$BUILT_IMAGE"
+                      image_arm64="$BUILT_IMAGE"
+                      source="pr"
+                    elif printf '%s' "$GH_TOKEN" | docker login "$registry" --username "$GITHUB_ACTOR" --password-stdin >/dev/null 2>&1 &&
                        digest="$(docker buildx imagetools inspect "$pr_image" 2>/dev/null | awk '$1 == "Digest:" { print $2; exit }')" &&
                        [ -n "$digest" ]; then
                       image_x64="${pr_image}@${digest}"

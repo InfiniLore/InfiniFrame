@@ -2,6 +2,27 @@ name: "CI: Build Linux Images"
 
 on:
     workflow_dispatch:
+    workflow_call:
+        inputs:
+            pr_number:
+                type: string
+                required: false
+                default: ''
+            pr_sha:
+                type: string
+                required: false
+                default: ''
+            publish:
+                type: boolean
+                required: false
+                default: true
+        outputs:
+            image_x64:
+                description: 'Immutable PR Linux CI image reference for x64'
+                value: ${{ jobs.manifest.outputs.image }}
+            image_arm64:
+                description: 'Immutable PR Linux CI image reference for arm64'
+                value: ${{ jobs.manifest.outputs.image }}
     schedule:
         - cron: '23 3 * * 0'
     push:
@@ -14,23 +35,11 @@ on:
             - .github/workflows/shared-testing-linux.yml
             - .github/actions/setup-dependencies/action.yml
             - .github/actions/read-tool-versions/**
-    pull_request:
-        types:
-            - opened
-            - synchronize
-            - reopened
-        paths:
-            - .github/ci/linux-image/**
-            - tool-versions.json
-            - .github/workflows/ci-build-linux-images.yml
-            - .github/workflows/shared-testing-linux.yml
-            - .github/actions/setup-dependencies/action.yml
-            - .github/actions/read-tool-versions/**
 
 env:
     REGISTRY: ghcr.io
     IMAGE_NAME: infinilore/infiniframe-ci
-    IMAGE_VERSION: ${{ github.event_name == 'pull_request' && format('pr-{0}-{1}', github.event.pull_request.number, github.event.pull_request.head.sha) || format('v1.0.{0}', github.run_id) }}
+    IMAGE_VERSION: ${{ inputs.pr_number != '' && format('pr-{0}-{1}', inputs.pr_number, inputs.pr_sha) || (github.event_name == 'pull_request' && format('pr-{0}-{1}', github.event.pull_request.number, github.event.pull_request.head.sha) || format('v1.0.{0}', github.run_id)) }}
 
 permissions:
     contents: read
@@ -55,7 +64,7 @@ jobs:
             - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
             - name: Log in to GHCR
               # Temporary same-repository PR publishing until per-PR image routing is implemented.
-              if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+              if: ${{ (github.event_name != 'workflow_call' || inputs.publish == true) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
               uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
               with:
                   registry: ${{ env.REGISTRY }}
@@ -74,7 +83,7 @@ jobs:
             - name: Smoke test image
               run: docker run --rm local/infiniframe-ci:${{ matrix.arch }}
             - name: Push immutable image
-              if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+              if: ${{ (github.event_name != 'workflow_call' || inputs.publish == true) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
               id: push
               uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
               with:
@@ -86,11 +95,11 @@ jobs:
                   cache-from: type=gha,scope=linux-ci-${{ matrix.arch }}
                   cache-to: type=gha,mode=max,scope=linux-ci-${{ matrix.arch }}
             - name: Save image digest
-              if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+              if: ${{ (github.event_name != 'workflow_call' || inputs.publish == true) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
               run: |
                   echo "${{ matrix.arch }}=${{ steps.push.outputs.digest }}" | tee -a "$GITHUB_STEP_SUMMARY" > "linux-ci-image-${{ matrix.arch }}.digest"
             - name: Upload image digest
-              if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+              if: ${{ (github.event_name != 'workflow_call' || inputs.publish == true) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
               uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
               with:
                   name: linux-ci-image-digest-${{ matrix.arch }}
@@ -98,9 +107,11 @@ jobs:
 
     manifest:
         name: Publish multi-platform manifest
-        if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+        if: ${{ (github.event_name != 'workflow_call' || inputs.publish == true) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
         needs: build
         runs-on: ubuntu-26.04
+        outputs:
+            image: ${{ steps.publish.outputs.image }}
         steps:
             - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
             - name: Log in to GHCR
@@ -115,12 +126,16 @@ jobs:
                   pattern: linux-ci-image-digest-*
                   merge-multiple: true
             - name: Publish immutable manifest
+              id: publish
               run: |
-                  docker buildx imagetools create \
-                    --tag "${REGISTRY}/${IMAGE_NAME}:${IMAGE_VERSION}" \
-                    "${REGISTRY}/${IMAGE_NAME}:x64-${IMAGE_VERSION}" \
-                    "${REGISTRY}/${IMAGE_NAME}:arm64-${IMAGE_VERSION}"
-                  docker buildx imagetools inspect "${REGISTRY}/${IMAGE_NAME}:${IMAGE_VERSION}"
+                docker buildx imagetools create \
+                  --tag "${REGISTRY}/${IMAGE_NAME}:${IMAGE_VERSION}" \
+                  "${REGISTRY}/${IMAGE_NAME}:x64-${IMAGE_VERSION}" \
+                  "${REGISTRY}/${IMAGE_NAME}:arm64-${IMAGE_VERSION}"
+                digest="$(docker buildx imagetools inspect "${REGISTRY}/${IMAGE_NAME}:${IMAGE_VERSION}" | sed -n 's/^Digest:[[:space:]]*//p' | head -n 1)"
+                test -n "$digest"
+                echo "image=${REGISTRY}/${IMAGE_NAME}:${IMAGE_VERSION}@${digest}" >> "$GITHUB_OUTPUT"
+                docker buildx imagetools inspect "${REGISTRY}/${IMAGE_NAME}:${IMAGE_VERSION}"
             - name: Print repository variable update commands
               shell: bash
               run: |
