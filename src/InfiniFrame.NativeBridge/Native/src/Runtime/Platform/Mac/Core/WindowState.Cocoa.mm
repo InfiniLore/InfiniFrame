@@ -373,11 +373,24 @@ void InfiniFrameWindow::SetIconFile(const char* filename)
 
 void InfiniFrameWindow::SetFullScreen(bool fullScreen)
 {
+    const bool previousRequestedFullScreen = m_impl->_requestedFullScreen;
     m_impl->_requestedFullScreen = fullScreen;
-    if (m_impl->_fullScreenTransitionInProgress || m_impl->_isClosingOrClosed)
+    if (m_impl->_isClosingOrClosed)
         return;
 
     bool isFullScreen = ([m_impl->_window styleMask] & NSWindowStyleMaskFullScreen) != 0;
+    if (m_impl->_fullScreenTransitionInProgress) {
+        // AppKit can update the style mask before delivering the matching didEnter/didExit
+        // notification. If the caller now requests the opposite of the observed state, the
+        // previous transition has reached its visible endpoint but our callback state is stale.
+        // Do not swallow the reverse request indefinitely.
+        if (fullScreen == isFullScreen || fullScreen == previousRequestedFullScreen)
+            return;
+
+        m_impl->_fullScreenTransitionInProgress = false;
+        m_impl->_fullScreenTransitionRequestedByApi = false;
+    }
+
     if (fullScreen != isFullScreen) {
         m_impl->_fullScreenTransitionInProgress = true;
         m_impl->_fullScreenTransitionRequestedByApi = true;
