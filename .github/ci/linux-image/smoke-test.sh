@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-for command in dotnet node npm cmake ninja clang llvm-readobj pwsh dbus-launch Xvfb weston openbox gdb unzip zip; do
+for command in dotnet node npm cmake ninja clang git llvm-readobj pwsh dbus-launch Xvfb weston openbox gdb unzip zip; do
     command -v "$command" >/dev/null || {
         echo "Missing command: $command" >&2
         exit 1

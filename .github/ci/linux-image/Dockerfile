@@ -27,6 +27,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     nodejs \
     build-essential \
     clang \
+    git \
     llvm \
     ninja-build \
     pkg-config \

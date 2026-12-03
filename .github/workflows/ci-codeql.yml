@@ -208,6 +208,9 @@ jobs:
                 uses: github/codeql-action/analyze@bf58c2ac1f8060aa73f1225f461c80391348076 # v4
                 with:
                     category: "/language:csharp"
+                    # Container jobs mount the workspace at /__w rather than the
+                    # host runner's /home/runner/work path used by the default.
+                    checkout_path: /__w/InfiniFrame/InfiniFrame
     
     analyze-cpp:
         name: Analyze C/C++ (${{ matrix.os }} / ${{ matrix.arch }})
@@ -330,6 +333,7 @@ jobs:
                 with:
                     # Keep the category stable; GitHub matches existing scans by category.
                     category: "/language:c-cpp/linux-${{ matrix.arch }}"
+                    checkout_path: /__w/InfiniFrame/InfiniFrame
     
     analyze-javascript-typescript:
         name: Analyze JavaScript / TypeScript
