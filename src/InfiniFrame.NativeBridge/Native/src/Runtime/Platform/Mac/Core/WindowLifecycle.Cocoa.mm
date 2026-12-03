@@ -100,7 +100,6 @@ void InfiniFrameWindow::CloseWebView()
         m_impl->_uiDelegate->webMessageReceivedCallback = nullptr;
     }
     if (m_impl->_navigationDelegate != nil) { m_impl->_navigationDelegate->infiniFrame = nullptr; m_impl->_navigationDelegate->window = nil; }
-    if (m_impl->_windowDelegate != nil) m_impl->_windowDelegate->infiniFrame = nullptr;
     m_impl->_focusAfterDeminiaturize = false;
     if (m_impl->_parentWillCloseObserver != nil) {
         [[NSNotificationCenter defaultCenter] removeObserver:m_impl->_parentWillCloseObserver];
@@ -108,21 +107,41 @@ void InfiniFrameWindow::CloseWebView()
     }
     if (m_impl->_nativeParentWindow != nil) [m_impl->_nativeParentWindow removeChildWindow:m_impl->_window];
     m_impl->_nativeParentWindow = nil;
+    m_impl->_requestedFullScreen = false;
+    m_impl->_closeReadyForNativeTransitions = true;
+    TryFinishCloseWebView();
+}
+
+void InfiniFrameWindow::TryFinishCloseWebView()
+{
+    if (!m_impl->_isClosingOrClosed || !m_impl->_closeReadyForNativeTransitions ||
+        m_impl->_window == nil)
+        return;
+
     if ([m_impl->_window isMiniaturized]) {
-        NSWindow* window = m_impl->_window;
-        NSNotificationCenter* notificationCenter = [NSNotificationCenter defaultCenter];
-        __block id observer = nil;
-        observer = [notificationCenter addObserverForName:NSWindowDidDeminiaturizeNotification
-                                                   object:window
-                                                    queue:nil
-                                               usingBlock:^(NSNotification*) {
-            [notificationCenter removeObserver:observer];
-            if (m_impl->_pendingCloseDeminiaturizeObserver == observer)
-                m_impl->_pendingCloseDeminiaturizeObserver = nil;
-            this->FinishCloseWebView();
-        }];
-        m_impl->_pendingCloseDeminiaturizeObserver = observer;
-        [window deminiaturize:nil];
+        if (!m_impl->_closeDeminiaturizeRequested) {
+            m_impl->_closeDeminiaturizeRequested = true;
+            [m_impl->_window deminiaturize:nil];
+        }
+        return;
+    }
+
+    m_impl->_closeDeminiaturizeRequested = false;
+    if (m_impl->_fullScreenTransitionInProgress)
+        return;
+
+    bool isFullScreen = ([m_impl->_window styleMask] & NSWindowStyleMaskFullScreen) != 0;
+    if (isFullScreen) {
+        // A pooled NSWindow must not be handed to the next logical session while AppKit is
+        // still moving it between fullscreen Spaces.
+        if (m_impl->_closeFullScreenExitFailed) {
+            FinishCloseWebView();
+            return;
+        }
+
+        m_impl->_fullScreenTransitionInProgress = true;
+        m_impl->_fullScreenTransitionRequestedByApi = true;
+        [m_impl->_window toggleFullScreen:nil];
         return;
     }
 
@@ -131,10 +150,6 @@ void InfiniFrameWindow::CloseWebView()
 
 void InfiniFrameWindow::FinishCloseWebView()
 {
-    if (m_impl->_pendingCloseDeminiaturizeObserver != nil) {
-        [[NSNotificationCenter defaultCenter] removeObserver:m_impl->_pendingCloseDeminiaturizeObserver];
-        m_impl->_pendingCloseDeminiaturizeObserver = nil;
-    }
     if (m_impl->_windowDelegate != nil)
         m_impl->_windowDelegate->infiniFrame = nullptr;
     m_impl->_preMaximizedWidth = m_impl->_preMaximizedHeight = 0;

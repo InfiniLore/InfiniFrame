@@ -9,7 +9,7 @@
 // ---------------------------------------------------------------------------------------------------------------------
 @implementation WindowDelegate : NSObject
 - (void)windowDidResize:(NSNotification *)notification {
-    if (infiniFrame == nullptr) return;
+    if (infiniFrame == nullptr || infiniFrame->IsClosingOrClosed()) return;
     infiniframe::macos::NativeCallbackScope callbackScope;
     int width, height;
     infiniFrame->GetSize(&width, &height);
@@ -17,7 +17,7 @@
 }
 
 - (void)windowDidMove:(NSNotification *)notification {
-    if (infiniFrame == nullptr) return;
+    if (infiniFrame == nullptr || infiniFrame->IsClosingOrClosed()) return;
     infiniframe::macos::NativeCallbackScope callbackScope;
     int x, y;
     infiniFrame->GetPosition(&x, &y);
@@ -25,21 +25,21 @@
 }
 
 - (void)windowDidBecomeKey:(NSNotification *)notification {
-    if (infiniFrame != nullptr) {
+    if (infiniFrame != nullptr && !infiniFrame->IsClosingOrClosed()) {
         infiniframe::macos::NativeCallbackScope callbackScope;
         infiniFrame->InvokeFocusIn();
     }
 }
 
 - (void)windowDidResignKey:(NSNotification *)notification {
-    if (infiniFrame != nullptr) {
+    if (infiniFrame != nullptr && !infiniFrame->IsClosingOrClosed()) {
         infiniframe::macos::NativeCallbackScope callbackScope;
         infiniFrame->InvokeFocusOut();
     }
 }
 
 - (void)windowDidMiniaturize:(NSNotification *)notification {
-    if (infiniFrame != nullptr) {
+    if (infiniFrame != nullptr && !infiniFrame->IsClosingOrClosed()) {
         infiniframe::macos::NativeCallbackScope callbackScope;
         infiniFrame->InvokeMinimized();
     }
@@ -49,6 +49,20 @@
     if (infiniFrame != nullptr) {
         infiniframe::macos::NativeCallbackScope callbackScope;
         infiniFrame->OnWindowDeminiaturized();
+    }
+}
+
+- (void)windowWillEnterFullScreen:(NSNotification *)notification {
+    if (infiniFrame != nullptr) {
+        infiniframe::macos::NativeCallbackScope callbackScope;
+        infiniFrame->OnFullScreenTransitionStarted(true);
+    }
+}
+
+- (void)windowWillExitFullScreen:(NSNotification *)notification {
+    if (infiniFrame != nullptr) {
+        infiniframe::macos::NativeCallbackScope callbackScope;
+        infiniFrame->OnFullScreenTransitionStarted(false);
     }
 }
 
@@ -85,7 +99,7 @@
 - (BOOL)windowShouldClose:(id)sender
 {
     (void)sender;
-    if (infiniFrame == nullptr) return NO;
+    if (infiniFrame == nullptr || infiniFrame->IsClosingOrClosed()) return NO;
     infiniframe::macos::NativeCallbackScope callbackScope;
     if (infiniFrame->InvokeClose()) return NO;
     // A logical close deliberately does not close NSWindow.  Keeping the complete host alive is
@@ -96,7 +110,7 @@
 
 - (void)windowWillClose:(NSNotification*)notification
 {
-    if (infiniFrame == nullptr) return;
+    if (infiniFrame == nullptr || infiniFrame->IsClosingOrClosed()) return;
     infiniframe::macos::NativeCallbackScope callbackScope;
     infiniFrame->CloseWebView();
 }
@@ -106,7 +120,7 @@
 }
 
 - (BOOL)performDragOperation:(id<NSDraggingInfo>)sender {
-    if (infiniFrame == nullptr) return NO;
+    if (infiniFrame == nullptr || infiniFrame->IsClosingOrClosed()) return NO;
     infiniframe::macos::NativeCallbackScope callbackScope;
 
     NSPasteboard* pasteboard = [sender draggingPasteboard];

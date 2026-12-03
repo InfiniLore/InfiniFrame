@@ -71,6 +71,32 @@ public class NativeLifetimeStressTests {
     [OnlyRunOnMacOs]
     [NotInParallelInfiniTests]
     [DefaultTimeout(30_000)]
+    public async Task CloseFullscreenWindow_ExitsTransitionBeforeReuse(CancellationToken ct) {
+        // Arrange
+        using (var fullscreen = InfiniFrameTestWindow.Create(ct)) {
+            fullscreen.Window.SetFullScreen(true);
+            DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+            while (!fullscreen.Window.Features.State.IsFullScreen && DateTime.UtcNow < deadline)
+                await Task.Delay(25, ct);
+
+            if (!fullscreen.Window.Features.State.IsFullScreen)
+                throw new TimeoutException("The window did not enter fullscreen before close.");
+
+            // Act
+            fullscreen.Window.Close();
+            fullscreen.Window.WaitForClose();
+        }
+
+        using var reused = InfiniFrameTestWindow.Create(ct);
+
+        // Assert
+        await Assert.That(reused.Window.Features.State.IsFullScreen).IsFalse();
+    }
+
+    [Test]
+    [OnlyRunOnMacOs]
+    [NotInParallelInfiniTests]
+    [DefaultTimeout(30_000)]
     public Task Pool_RemainsBounded_WhenMoreCompatibleSessionsClose(CancellationToken ct) {
         // Arrange
         const int hostPoolLimit = 8;

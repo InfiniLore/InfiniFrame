@@ -380,23 +380,41 @@ void InfiniFrameWindow::SetFullScreen(bool fullScreen)
     bool isFullScreen = ([m_impl->_window styleMask] & NSWindowStyleMaskFullScreen) != 0;
     if (fullScreen != isFullScreen) {
         m_impl->_fullScreenTransitionInProgress = true;
+        m_impl->_fullScreenTransitionRequestedByApi = true;
         [m_impl->_window toggleFullScreen:nil];
     }
 }
 
-void InfiniFrameWindow::OnFullScreenTransitionCompleted()
+void InfiniFrameWindow::OnFullScreenTransitionStarted(bool fullScreen)
 {
-    bool wasRequestedByInfiniFrame = m_impl->_fullScreenTransitionInProgress;
-    m_impl->_fullScreenTransitionInProgress = false;
-    bool isFullScreen = ([m_impl->_window styleMask] & NSWindowStyleMaskFullScreen) != 0;
-    if (!wasRequestedByInfiniFrame) {
-        // Respect transitions initiated by AppKit itself (for example, the green window
-        // button) instead of forcing the last API-requested state back onto the window.
-        m_impl->_requestedFullScreen = isFullScreen;
-        return;
+    if (!m_impl->_fullScreenTransitionInProgress) {
+        m_impl->_fullScreenTransitionInProgress = true;
+        m_impl->_fullScreenTransitionRequestedByApi = false;
+        m_impl->_requestedFullScreen = fullScreen;
     }
 
     if (m_impl->_isClosingOrClosed)
+        TryFinishCloseWebView();
+}
+
+void InfiniFrameWindow::OnFullScreenTransitionCompleted()
+{
+    bool wasRequestedByApi = m_impl->_fullScreenTransitionRequestedByApi;
+    m_impl->_fullScreenTransitionInProgress = false;
+    m_impl->_fullScreenTransitionRequestedByApi = false;
+    bool isFullScreen = ([m_impl->_window styleMask] & NSWindowStyleMaskFullScreen) != 0;
+    if (!wasRequestedByApi) {
+        // Respect transitions initiated by AppKit itself (for example, the green window
+        // button) instead of forcing the last API-requested state back onto the window.
+        m_impl->_requestedFullScreen = isFullScreen;
+    }
+
+    if (m_impl->_isClosingOrClosed) {
+        TryFinishCloseWebView();
+        return;
+    }
+
+    if (!wasRequestedByApi)
         return;
 
     // AppKit transitions asynchronously. Apply the latest requested state only after the
@@ -407,8 +425,13 @@ void InfiniFrameWindow::OnFullScreenTransitionCompleted()
 void InfiniFrameWindow::OnFullScreenTransitionFailed()
 {
     m_impl->_fullScreenTransitionInProgress = false;
+    m_impl->_fullScreenTransitionRequestedByApi = false;
     m_impl->_requestedFullScreen =
         ([m_impl->_window styleMask] & NSWindowStyleMaskFullScreen) != 0;
+    if (m_impl->_isClosingOrClosed) {
+        m_impl->_closeFullScreenExitFailed = true;
+        TryFinishCloseWebView();
+    }
 }
 
 void InfiniFrameWindow::SetMinimized(bool minimized)
@@ -559,8 +582,11 @@ void InfiniFrameWindow::SetFocused()
 
 void InfiniFrameWindow::OnWindowDeminiaturized()
 {
-    if (m_impl->_isClosingOrClosed)
+    if (m_impl->_isClosingOrClosed) {
+        m_impl->_closeDeminiaturizeRequested = false;
+        TryFinishCloseWebView();
         return;
+    }
 
     InvokeRestored();
     if (!m_impl->_focusAfterDeminiaturize)
@@ -568,6 +594,11 @@ void InfiniFrameWindow::OnWindowDeminiaturized()
 
     m_impl->_focusAfterDeminiaturize = false;
     SetFocused();
+}
+
+bool InfiniFrameWindow::IsClosingOrClosed() const
+{
+    return m_impl->_isClosingOrClosed;
 }
 
 void InfiniFrameWindow::SetBackgroundColor(uint8_t r, uint8_t g, uint8_t b, uint8_t a)
