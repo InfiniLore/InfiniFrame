@@ -68,6 +68,10 @@ void DestroyMacHost(PooledMacHost& host) {
     host.webview.navigationDelegate = nil;
     [host.webview removeFromSuperview];
     host.window.delegate = nil;
+    if (host.reusabilityObserver != nil) {
+        [[NSNotificationCenter defaultCenter] removeObserver:host.reusabilityObserver];
+        host.reusabilityObserver = nil;
+    }
     [host.window orderOut:nil];
     [host.webview release]; [host.webviewConfiguration release]; [host.uiDelegate release];
     [host.navigationDelegate release]; [host.windowDelegate release];
@@ -98,6 +102,91 @@ std::string HostCompatibilityKey(const InfiniFrameWindowInitParams* p) {
     for (int i = 0; i < 16; ++i) { key += p->CustomSchemeNames[i] ? p->CustomSchemeNames[i] : ""; key += '|'; }
     return key;
 }
+
+void TrimMacHostPool() {
+    auto& pool = MacHostPool();
+    // Transitioning hosts are never evicted. The bound is restored as soon as one becomes
+    // reusable; during a broken/headless desktop transition, safety takes precedence over it.
+    while (pool.size() > MaxPooledMacHosts) {
+        auto evictable = std::find_if(pool.begin(), pool.end(), [](const PooledMacHost& host) {
+            return host.reusable;
+        });
+        if (evictable == pool.end())
+            return;
+        DestroyMacHost(*evictable);
+        pool.erase(evictable);
+    }
+}
+
+void ReconcilePooledMacHostAfterTransition(NSWindow* window) {
+    auto& pool = MacHostPool();
+    auto found = std::find_if(pool.begin(), pool.end(), [window](const PooledMacHost& host) {
+        return host.window == window;
+    });
+    if (found == pool.end())
+        return;
+
+    if (found->waitingForFullScreenTransition)
+        return;
+
+    if ([window isMiniaturized]) {
+        found->waitingForDeminiaturization = true;
+        [window deminiaturize:nil];
+        return;
+    }
+    found->waitingForDeminiaturization = false;
+
+    if (([window styleMask] & NSWindowStyleMaskFullScreen) != 0) {
+        found->waitingForFullScreenTransition = true;
+        [window toggleFullScreen:nil];
+        return;
+    }
+
+    [window orderOut:nil];
+    if (found->reusabilityObserver != nil) {
+        [[NSNotificationCenter defaultCenter] removeObserver:found->reusabilityObserver];
+        found->reusabilityObserver = nil;
+    }
+    found->reusable = true;
+    TrimMacHostPool();
+}
+
+id ObservePooledMacHostTransitions(NSWindow* window) {
+    NSNotificationCenter* notificationCenter = [NSNotificationCenter defaultCenter];
+    return [notificationCenter addObserverForName:nil
+                                           object:window
+                                            queue:nil
+                                       usingBlock:^(NSNotification* notification) {
+        NSString* name = notification.name;
+        auto& pool = MacHostPool();
+        auto found = std::find_if(pool.begin(), pool.end(), [window](const PooledMacHost& host) {
+            return host.window == window;
+        });
+        if (found == pool.end())
+            return;
+
+        if ([name isEqualToString:NSWindowWillEnterFullScreenNotification] ||
+            [name isEqualToString:NSWindowWillExitFullScreenNotification]) {
+            found->waitingForFullScreenTransition = true;
+            return;
+        }
+        if ([name isEqualToString:NSWindowDidEnterFullScreenNotification] ||
+            [name isEqualToString:NSWindowDidExitFullScreenNotification]) {
+            found->waitingForFullScreenTransition = false;
+            ReconcilePooledMacHostAfterTransition(window);
+            return;
+        }
+        if ([name isEqualToString:NSWindowDidMiniaturizeNotification]) {
+            found->waitingForDeminiaturization = true;
+            ReconcilePooledMacHostAfterTransition(window);
+            return;
+        }
+        if ([name isEqualToString:NSWindowDidDeminiaturizeNotification]) {
+            found->waitingForDeminiaturization = false;
+            ReconcilePooledMacHostAfterTransition(window);
+        }
+    }];
+}
 }
 
 void DrainPooledMacHosts() {
@@ -116,7 +205,7 @@ bool InfiniFrameWindow::Impl::LeasePooledMacHost(const std::string& compatibilit
     NSCAssert([NSThread isMainThread], @"Mac host pool must be used on the AppKit thread");
     auto& pool = MacHostPool();
     auto found = std::find_if(pool.begin(), pool.end(), [&compatibilityKey](const PooledMacHost& host) {
-        return host.compatibilityKey == compatibilityKey;
+        return host.reusable && host.compatibilityKey == compatibilityKey;
     });
     if (found == pool.end()) return false;
     _hostCompatibilityKey = compatibilityKey;
@@ -131,19 +220,42 @@ bool InfiniFrameWindow::Impl::LeasePooledMacHost(const std::string& compatibilit
     return true;
 }
 
-void InfiniFrameWindow::Impl::ReturnPooledMacHost() {
+void InfiniFrameWindow::Impl::ReturnPooledMacHost(bool reusable, bool transitionInProgress) {
     NSCAssert([NSThread isMainThread], @"Mac host pool must be used on the AppKit thread");
     if (_window == nil || _webview == nil || _webviewConfiguration == nil) return;
     PooledMacHost host;
     host.compatibilityKey = _hostCompatibilityKey;
+    host.reusable = reusable;
+    host.waitingForFullScreenTransition = transitionInProgress;
+    host.waitingForDeminiaturization = [_window isMiniaturized];
     host.window = _window; host.webview = _webview; host.webviewConfiguration = _webviewConfiguration;
     host.uiDelegate = _uiDelegate; host.navigationDelegate = _navigationDelegate; host.windowDelegate = _windowDelegate;
     host.urlSchemeHandlers = std::move(_urlSchemeHandlers);
     _window = nil; _webview = nil; _webviewConfiguration = nil;
     _uiDelegate = nil; _navigationDelegate = nil; _windowDelegate = nil;
     auto& pool = MacHostPool();
-    if (pool.size() < MaxPooledMacHosts) pool.emplace_back(std::move(host));
-    else DestroyMacHost(host);
+    if (pool.size() < MaxPooledMacHosts) {
+        pool.emplace_back(std::move(host));
+    } else if (reusable) {
+        DestroyMacHost(host);
+    } else {
+        // Keep a host whose AppKit transition is still settling out of service. Prefer
+        // evicting a stable reusable host; never release WebKit during a live transition.
+        auto evictable = std::find_if(pool.begin(), pool.end(), [](const PooledMacHost& pooled) {
+            return pooled.reusable;
+        });
+        if (evictable != pool.end()) {
+            DestroyMacHost(*evictable);
+            pool.erase(evictable);
+        }
+        pool.emplace_back(std::move(host));
+    }
+
+    if (!reusable) {
+        PooledMacHost& quarantined = pool.back();
+        quarantined.reusabilityObserver = ObservePooledMacHostTransitions(quarantined.window);
+        ReconcilePooledMacHostAfterTransition(quarantined.window);
+    }
 }
 
 void InfiniFrameWindow::Register()
@@ -518,7 +630,6 @@ InfiniFrameWindow::InfiniFrameWindow(InfiniFrameWindowInitParams* initParams) : 
              this->m_impl->_startupMaximized = params->Maximized;
              this->SetMinimized(params->Minimized);
              this->SetMaximized(params->Maximized);
-            this->SetFullScreen(params->FullScreen);
         }
 
         this->m_impl->common._dialog = std::make_unique<InfiniFrameDialog>();
@@ -618,7 +729,9 @@ InfiniFrameWindow::~InfiniFrameWindow()
             if (!m_impl->_isClosingOrClosed)
                 CloseWebView();
             if (m_impl->_window != nil)
-                m_impl->ReturnPooledMacHost();
+                m_impl->ReturnPooledMacHost(
+                    ![m_impl->_window isMiniaturized] && !m_impl->_fullScreenTransitionInProgress,
+                    m_impl->_fullScreenTransitionInProgress);
             m_impl->common._dialog.reset();
             m_impl->_windowClosed.store(true, std::memory_order_release);
             m_impl->_windowClosedCondition.notify_all();

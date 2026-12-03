@@ -392,9 +392,6 @@ void InfiniFrameWindow::OnFullScreenTransitionStarted(bool fullScreen)
         m_impl->_fullScreenTransitionRequestedByApi = false;
         m_impl->_requestedFullScreen = fullScreen;
     }
-
-    if (m_impl->_isClosingOrClosed)
-        TryFinishCloseWebView();
 }
 
 void InfiniFrameWindow::OnFullScreenTransitionCompleted()
@@ -409,10 +406,8 @@ void InfiniFrameWindow::OnFullScreenTransitionCompleted()
         m_impl->_requestedFullScreen = isFullScreen;
     }
 
-    if (m_impl->_isClosingOrClosed) {
-        TryFinishCloseWebView();
+    if (m_impl->_isClosingOrClosed)
         return;
-    }
 
     if (!wasRequestedByApi)
         return;
@@ -428,10 +423,6 @@ void InfiniFrameWindow::OnFullScreenTransitionFailed()
     m_impl->_fullScreenTransitionRequestedByApi = false;
     m_impl->_requestedFullScreen =
         ([m_impl->_window styleMask] & NSWindowStyleMaskFullScreen) != 0;
-    if (m_impl->_isClosingOrClosed) {
-        m_impl->_closeFullScreenExitFailed = true;
-        TryFinishCloseWebView();
-    }
 }
 
 void InfiniFrameWindow::SetMinimized(bool minimized)
@@ -582,11 +573,8 @@ void InfiniFrameWindow::SetFocused()
 
 void InfiniFrameWindow::OnWindowDeminiaturized()
 {
-    if (m_impl->_isClosingOrClosed) {
-        m_impl->_closeDeminiaturizeRequested = false;
-        TryFinishCloseWebView();
+    if (m_impl->_isClosingOrClosed)
         return;
-    }
 
     InvokeRestored();
     if (!m_impl->_focusAfterDeminiaturize)

@@ -100,6 +100,7 @@ void InfiniFrameWindow::CloseWebView()
         m_impl->_uiDelegate->webMessageReceivedCallback = nullptr;
     }
     if (m_impl->_navigationDelegate != nil) { m_impl->_navigationDelegate->infiniFrame = nullptr; m_impl->_navigationDelegate->window = nil; }
+    if (m_impl->_windowDelegate != nil) m_impl->_windowDelegate->infiniFrame = nullptr;
     m_impl->_focusAfterDeminiaturize = false;
     if (m_impl->_parentWillCloseObserver != nil) {
         [[NSNotificationCenter defaultCenter] removeObserver:m_impl->_parentWillCloseObserver];
@@ -107,49 +108,13 @@ void InfiniFrameWindow::CloseWebView()
     }
     if (m_impl->_nativeParentWindow != nil) [m_impl->_nativeParentWindow removeChildWindow:m_impl->_window];
     m_impl->_nativeParentWindow = nil;
-    m_impl->_requestedFullScreen = false;
-    m_impl->_closeReadyForNativeTransitions = true;
-    TryFinishCloseWebView();
-}
-
-void InfiniFrameWindow::TryFinishCloseWebView()
-{
-    if (!m_impl->_isClosingOrClosed || !m_impl->_closeReadyForNativeTransitions ||
-        m_impl->_window == nil)
-        return;
-
-    if ([m_impl->_window isMiniaturized]) {
-        if (!m_impl->_closeDeminiaturizeRequested) {
-            m_impl->_closeDeminiaturizeRequested = true;
-            [m_impl->_window deminiaturize:nil];
-        }
-        return;
-    }
-
-    m_impl->_closeDeminiaturizeRequested = false;
-    if (m_impl->_fullScreenTransitionInProgress)
-        return;
-
-    bool isFullScreen = ([m_impl->_window styleMask] & NSWindowStyleMaskFullScreen) != 0;
-    if (isFullScreen) {
-        // A pooled NSWindow must not be handed to the next logical session while AppKit is
-        // still moving it between fullscreen Spaces.
-        if (m_impl->_closeFullScreenExitFailed) {
-            FinishCloseWebView();
-            return;
-        }
-
-        m_impl->_fullScreenTransitionInProgress = true;
-        m_impl->_fullScreenTransitionRequestedByApi = true;
-        [m_impl->_window toggleFullScreen:nil];
-        return;
-    }
-
     FinishCloseWebView();
 }
 
 void InfiniFrameWindow::FinishCloseWebView()
 {
+    bool canReuseHost = ![m_impl->_window isMiniaturized] &&
+                        !m_impl->_fullScreenTransitionInProgress;
     if (m_impl->_windowDelegate != nil)
         m_impl->_windowDelegate->infiniFrame = nullptr;
     m_impl->_preMaximizedWidth = m_impl->_preMaximizedHeight = 0;
@@ -160,7 +125,7 @@ void InfiniFrameWindow::FinishCloseWebView()
     // removeDataOfTypes: its completion can be indefinitely delayed by WebKit while a view is
     // hidden, which would deadlock WaitForExit.  The old document, scripts, handlers, and all
     // native callback routes have already been synchronously detached above.
-    m_impl->ReturnPooledMacHost();
+    m_impl->ReturnPooledMacHost(canReuseHost, m_impl->_fullScreenTransitionInProgress);
     CompleteCloseAfterWebKitTeardown();
 }
 

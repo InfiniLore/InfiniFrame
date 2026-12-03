@@ -30,6 +30,10 @@ class UrlSchemeHandler;
 // link.  It is deliberately separate from an InfiniFrameWindow logical session.
 struct PooledMacHost {
     std::string compatibilityKey;
+    bool reusable = true;
+    bool waitingForFullScreenTransition = false;
+    bool waitingForDeminiaturization = false;
+    id reusabilityObserver = nil;
     NSWindow* window = nil;
     WKWebView* webview = nil;
     WKWebViewConfiguration* webviewConfiguration = nil;
@@ -69,9 +73,6 @@ struct InfiniFrameWindow::Impl {
     bool _fullScreenTransitionInProgress = false;
     bool _fullScreenTransitionRequestedByApi = false;
     bool _isClosingOrClosed = false;
-    bool _closeReadyForNativeTransitions = false;
-    bool _closeDeminiaturizeRequested = false;
-    bool _closeFullScreenExitFailed = false;
     bool _nativeDestructionScheduled = false;
     bool _applicationNotifiedClosed = false;
     std::string _hostCompatibilityKey;
@@ -103,5 +104,5 @@ struct InfiniFrameWindow::Impl {
     void SetPreference(NSString* key, NSString* value);
     void AddCustomScheme(const char* scheme, WebResourceRequestedCallback requestHandler);
     bool LeasePooledMacHost(const std::string& compatibilityKey);
-    void ReturnPooledMacHost();
+    void ReturnPooledMacHost(bool reusable = true, bool transitionInProgress = false);
 };

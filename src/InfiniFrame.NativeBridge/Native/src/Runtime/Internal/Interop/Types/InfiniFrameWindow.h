@@ -1080,8 +1080,6 @@ class InfiniFrameWindow {
     void OnFullScreenTransitionCompleted();
     /// Clear fullscreen transition state when AppKit fails to enter or exit fullscreen.
     void OnFullScreenTransitionFailed();
-    /// Continue native close once AppKit has finished restoring fullscreen/miniaturized state.
-    void TryFinishCloseWebView();
     /// Finish closing after the native window has returned to a reusable state.
     void FinishCloseWebView();
     /// Check whether this logical window is already closing.
