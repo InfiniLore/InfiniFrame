@@ -55,6 +55,7 @@ struct InfiniFrameWindow::Impl {
     WindowDelegate* _windowDelegate = nil;
     NSWindow* _nativeParentWindow = nil;
     id _parentWillCloseObserver = nil;
+    id _pendingCloseDeminiaturizeObserver = nil;
     std::vector<UrlSchemeHandler*> _urlSchemeHandlers;
 
     std::string _temporaryFilesPath;
@@ -64,6 +65,9 @@ struct InfiniFrameWindow::Impl {
     bool _startupVisibilityShown = false;
     bool _startupMinimized = false;
     bool _startupMaximized = false;
+    bool _focusAfterDeminiaturize = false;
+    bool _requestedFullScreen = false;
+    bool _fullScreenTransitionInProgress = false;
     bool _isClosingOrClosed = false;
     bool _nativeDestructionScheduled = false;
     bool _applicationNotifiedClosed = false;

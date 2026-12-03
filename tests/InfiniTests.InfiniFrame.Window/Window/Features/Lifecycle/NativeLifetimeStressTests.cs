@@ -44,6 +44,32 @@ public class NativeLifetimeStressTests {
     [Test]
     [OnlyRunOnMacOs]
     [NotInParallelInfiniTests]
+    [DefaultTimeout(20_000)]
+    public async Task CloseMinimizedWindow_RestoresHostBeforeReuse(CancellationToken ct) {
+        // Arrange
+        using (var minimized = InfiniFrameTestWindow.Create(ct)) {
+            minimized.Window.SetMinimized();
+            DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+            while (!minimized.Window.Features.State.IsMinimized && DateTime.UtcNow < deadline)
+                await Task.Delay(25, ct);
+
+            if (!minimized.Window.Features.State.IsMinimized)
+                throw new TimeoutException("The window did not become minimized before close.");
+
+            // Act
+            minimized.Window.Close();
+            minimized.Window.WaitForClose();
+        }
+
+        using var reused = InfiniFrameTestWindow.Create(ct);
+
+        // Assert
+        await Assert.That(reused.Window.Features.State.IsMinimized).IsFalse();
+    }
+
+    [Test]
+    [OnlyRunOnMacOs]
+    [NotInParallelInfiniTests]
     [DefaultTimeout(30_000)]
     public Task Pool_RemainsBounded_WhenMoreCompatibleSessionsClose(CancellationToken ct) {
         // Arrange

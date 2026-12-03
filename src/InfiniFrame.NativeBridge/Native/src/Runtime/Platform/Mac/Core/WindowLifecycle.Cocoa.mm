@@ -101,13 +101,42 @@ void InfiniFrameWindow::CloseWebView()
     }
     if (m_impl->_navigationDelegate != nil) { m_impl->_navigationDelegate->infiniFrame = nullptr; m_impl->_navigationDelegate->window = nil; }
     if (m_impl->_windowDelegate != nil) m_impl->_windowDelegate->infiniFrame = nullptr;
+    m_impl->_focusAfterDeminiaturize = false;
     if (m_impl->_parentWillCloseObserver != nil) {
         [[NSNotificationCenter defaultCenter] removeObserver:m_impl->_parentWillCloseObserver];
         m_impl->_parentWillCloseObserver = nil;
     }
     if (m_impl->_nativeParentWindow != nil) [m_impl->_nativeParentWindow removeChildWindow:m_impl->_window];
     m_impl->_nativeParentWindow = nil;
-    if ([m_impl->_window isMiniaturized]) [m_impl->_window deminiaturize:nil];
+    if ([m_impl->_window isMiniaturized]) {
+        NSWindow* window = m_impl->_window;
+        NSNotificationCenter* notificationCenter = [NSNotificationCenter defaultCenter];
+        __block id observer = nil;
+        observer = [notificationCenter addObserverForName:NSWindowDidDeminiaturizeNotification
+                                                   object:window
+                                                    queue:nil
+                                               usingBlock:^(NSNotification*) {
+            [notificationCenter removeObserver:observer];
+            if (m_impl->_pendingCloseDeminiaturizeObserver == observer)
+                m_impl->_pendingCloseDeminiaturizeObserver = nil;
+            this->FinishCloseWebView();
+        }];
+        m_impl->_pendingCloseDeminiaturizeObserver = observer;
+        [window deminiaturize:nil];
+        return;
+    }
+
+    FinishCloseWebView();
+}
+
+void InfiniFrameWindow::FinishCloseWebView()
+{
+    if (m_impl->_pendingCloseDeminiaturizeObserver != nil) {
+        [[NSNotificationCenter defaultCenter] removeObserver:m_impl->_pendingCloseDeminiaturizeObserver];
+        m_impl->_pendingCloseDeminiaturizeObserver = nil;
+    }
+    if (m_impl->_windowDelegate != nil)
+        m_impl->_windowDelegate->infiniFrame = nullptr;
     m_impl->_preMaximizedWidth = m_impl->_preMaximizedHeight = 0;
     m_impl->_preMaximizedXPosition = m_impl->_preMaximizedYPosition = 0;
     [m_impl->_window setLevel:NSNormalWindowLevel];

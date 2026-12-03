@@ -48,7 +48,37 @@
 - (void)windowDidDeminiaturize:(NSNotification *)notification {
     if (infiniFrame != nullptr) {
         infiniframe::macos::NativeCallbackScope callbackScope;
-        infiniFrame->InvokeRestored();
+        infiniFrame->OnWindowDeminiaturized();
+    }
+}
+
+- (void)windowDidEnterFullScreen:(NSNotification *)notification {
+    if (infiniFrame != nullptr) {
+        infiniframe::macos::NativeCallbackScope callbackScope;
+        infiniFrame->OnFullScreenTransitionCompleted();
+    }
+}
+
+- (void)windowDidExitFullScreen:(NSNotification *)notification {
+    if (infiniFrame != nullptr) {
+        infiniframe::macos::NativeCallbackScope callbackScope;
+        infiniFrame->OnFullScreenTransitionCompleted();
+    }
+}
+
+- (void)windowDidFailToEnterFullScreen:(NSWindow *)window {
+    (void)window;
+    if (infiniFrame != nullptr) {
+        infiniframe::macos::NativeCallbackScope callbackScope;
+        infiniFrame->OnFullScreenTransitionFailed();
+    }
+}
+
+- (void)windowDidFailToExitFullScreen:(NSWindow *)window {
+    (void)window;
+    if (infiniFrame != nullptr) {
+        infiniframe::macos::NativeCallbackScope callbackScope;
+        infiniFrame->OnFullScreenTransitionFailed();
     }
 }
 

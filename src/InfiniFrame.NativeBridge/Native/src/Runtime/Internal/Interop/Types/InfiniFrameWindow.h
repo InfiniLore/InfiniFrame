@@ -1072,6 +1072,14 @@ class InfiniFrameWindow {
     void FlushPendingWebMessages();
     /// Apply the current media autoplay configuration to the WKWebView.
     void ApplyMediaAutoplayConfiguration();
+    /// Continue a focus request after AppKit completes window restoration.
+    void OnWindowDeminiaturized();
+    /// Reconcile the requested fullscreen state after an AppKit transition completes.
+    void OnFullScreenTransitionCompleted();
+    /// Clear fullscreen transition state when AppKit fails to enter or exit fullscreen.
+    void OnFullScreenTransitionFailed();
+    /// Finish closing after the native window has returned to a reusable state.
+    void FinishCloseWebView();
 
     /**
          * @brief Get the native NSWindow pointer for this window
