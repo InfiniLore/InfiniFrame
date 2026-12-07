@@ -22,7 +22,7 @@ This guide walks you through installing InfiniFrame and creating your first nati
 |----------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Windows  | [WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/); pre-installed on Windows 11 and available as a redistributable for Windows 10 |
 | Linux    | GTK 4 and WebKitGTK 6.0 development packages (`libgtk-4-dev`, `libwebkitgtk-6.0-dev`), `libnotify-dev`, X11/Wayland development headers, `pkg-config`, and an X11 or Wayland display for GUI tests — see [Linux notes](#linux-notes) |
-| macOS    | macOS 10.15 Catalina or later (WKWebView is built into the OS)                                                                                                    |
+| macOS    | macOS 12.0 Monterey or later (AppKit/WKWebView; see [macOS lifecycle](macos-application-lifecycle.md))                                                             |
 
 ### Linux notes
 
