@@ -21,15 +21,15 @@
     <PackageVersion Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
     <PackageVersion Include="Microsoft.Windows.ImplementationLibrary" Version="1.0.260126.7" />
     <PackageVersion Include="MudBlazor" Version="9.14.0" />
-    <PackageVersion Include="Serilog" Version="4.4.1" />
-    <PackageVersion Include="Serilog.AspNetCore" Version="11.0.0" />
-    <PackageVersion Include="Serilog.Sinks.Async" Version="2.1.0" />
-    <PackageVersion Include="Serilog.Sinks.Console" Version="6.1.1" />
-    <PackageVersion Include="TUnit" Version="1.90.3" />
-    <PackageVersion Include="TUnit.Assertions" Version="1.90.3" />
-    <PackageVersion Include="TUnit.Core" Version="1.90.3" />
-    <PackageVersion Include="TUnit.Mocks" Version="1.90.3" />
-    <PackageVersion Include="TUnit.Playwright" Version="1.90.3" />
+    <PackageVersion Include="Serilog" Version="4.4.2" />
+    <PackageVersion Include="Serilog.AspNetCore" Version="11.0.1" />
+    <PackageVersion Include="Serilog.Sinks.Async" Version="2.2.0" />
+    <PackageVersion Include="Serilog.Sinks.Console" Version="6.1.2" />
+    <PackageVersion Include="TUnit" Version="1.90.6" />
+    <PackageVersion Include="TUnit.Assertions" Version="1.90.6" />
+    <PackageVersion Include="TUnit.Core" Version="1.90.6" />
+    <PackageVersion Include="TUnit.Mocks" Version="1.90.6" />
+    <PackageVersion Include="TUnit.Playwright" Version="1.90.6" />
     <PackageVersion Include="bUnit" Version="2.15.2" />
   </ItemGroup>
 </Project>
