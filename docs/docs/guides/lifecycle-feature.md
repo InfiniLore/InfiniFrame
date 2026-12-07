@@ -73,7 +73,11 @@ await window.WaitForReadyAsync();
 
 ## STA Requirement (Windows)
 
-WebView2 is COM-based and requires the thread that calls `Build()` to be STA. Without `[STAThread]`, the window opens but the browser control renders as a black screen, and `Build()` now throws `InvalidOperationException` to surface this early.
+WebView2 is COM-based and requires native window construction on an STA thread. When
+building a window directly with `InfiniFrameWindowBuilder`, use an STA entry point.
+For application-owned windows, synchronous `InfiniFrameApplication.Run()` requires an
+STA caller; `RunAsync()` creates an InfiniFrame-owned STA for registration, construction,
+and the native loop.
 
 ```csharp
 internal class Program {
@@ -92,10 +96,20 @@ internal class Program {
 Top-level statements cannot carry `[STAThread]` so use an explicit `static void Main()` as shown above.
 
 :::warning
-`[STAThread]` is silently ignored on `async Task Main`. The async continuation runs on thread pool threads (MTA). Never use `async Task Main` as the entry point for an InfiniFrame application.
+`[STAThread]` is not a way to make asynchronous continuations STA. This matters when
+building a window directly or calling synchronous `Run()`; application code using
+`RunAsync()` does not need a caller-created STA.
 :::
 
-Linux has no COM apartment restriction, but GTK/WebKit still have one owner thread. `InfiniFrameApplication.Register()` initializes GTK, WebKit, libnotify, and the application GTK context before any registered window is built. Window operations are marshalled to that owner thread; `Run()` and `RunAsync()` enter the application-owned lifecycle and return only after the final window's deferred WebKit teardown has drained.
+Linux has no COM apartment restriction, but GTK/WebKit still have one owner thread.
+For application-owned windows, the native application registration performed by
+`InfiniFrameApplication.Run()` or `RunAsync()` initializes GTK, WebKit, libnotify,
+and the application GTK context before windows are constructed. Directly built
+windows initialize the GTK owner when their native constructor runs. Window
+operations are marshalled to that owner thread; application run methods return
+after the final window and its deferred WebKit teardown have drained. See the
+[Application Lifecycle guide](application-lifecycle.md) for the application API's
+per-platform threading contract.
 
 Do not initialize GTK from a window or call the process-level Linux shutdown export in application code. Dispose the application after its windows have closed so the application can drain GLib callbacks. The GTK/WebKit owner is process-scoped and is reused by later applications in the same process; its final cleanup is registered for process exit because WebKitGTK does not safely support tearing down and reinitializing its worker runtime between application instances.
 

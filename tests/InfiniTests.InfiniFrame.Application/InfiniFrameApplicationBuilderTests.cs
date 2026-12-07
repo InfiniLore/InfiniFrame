@@ -24,4 +24,13 @@ public class InfiniFrameApplicationBuilderTests {
             .IsNotEmpty()
             .And.Count().IsEqualTo(1);
     }
+
+    [Test]
+    [NotInParallelInfiniTests]
+    public async Task Build_CannotBeCalledTwiceOnTheSameBuilder(CancellationToken ct = default) {
+        InfiniFrameApplicationBuilder builder = InfiniFrameApplication.CreateBuilder();
+        await using InfiniFrameApplication application = builder.Build();
+
+        await Assert.That(() => builder.Build()).Throws<InvalidOperationException>();
+    }
 }

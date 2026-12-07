@@ -9,6 +9,8 @@ using InfiniTests.Native;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace InfiniTests.InfiniFrame.WebServer;
 // ---------------------------------------------------------------------------------------------------------------------
@@ -112,7 +114,7 @@ public sealed class InfiniFrameApplicationWebServerTests {
     [NotInParallelInfiniTests]
     [Timeout(60_000)]
     public async Task WithWebServer_StartupAndShutdown_CompletesCleanly(CancellationToken ct = default) {
-        if ((!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()) || Environment.Version.Major < 8) return;
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS() || Environment.Version.Major < 8) return;
 
         int port = PortUtils.GetOpenPortValue();
         await using InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
@@ -148,6 +150,81 @@ public sealed class InfiniFrameApplicationWebServerTests {
             try { await runTask.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken.None); }
             catch (OperationCanceledException) { }
         }
+    }
+
+    [Test]
+    [NotInParallelInfiniTests]
+    [Timeout(60_000)]
+    public async Task WithWebServer_RunAsyncCancellationIsForwardedToIntegrationStartup(CancellationToken ct = default) {
+        var startup = new CancellationObservingHostedService();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        await using InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
+            .WithWindow("server", static _ => { })
+            .UseWebServer("server", server =>
+                server.WebHost.ConfigureServices(services =>
+                    services.AddSingleton<IHostedService>(_ => startup)))
+            .Build();
+
+        Task runTask = application.RunAsync(cts.Token);
+        await startup.Started.Task.WaitAsync(TimeSpan.FromSeconds(15), ct);
+        cts.Cancel();
+
+        await Assert.That(async () => await runTask.WaitAsync(TimeSpan.FromSeconds(15), ct))
+            .Throws<OperationCanceledException>();
+        await startup.CancellationObserved.Task.WaitAsync(TimeSpan.FromSeconds(15), ct);
+        await startup.Disposed.Task.WaitAsync(TimeSpan.FromSeconds(15), ct);
+        await Assert.That(application.Windows).IsEmpty();
+    }
+
+    [Test]
+    [NotInParallelInfiniTests]
+    [Timeout(60_000)]
+    public async Task WithWebServer_ShutdownDuringStartupSkipsWindowConstruction(CancellationToken ct = default) {
+        var startup = new GatedHostedService();
+        await using InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
+            .WithWindow("server", static _ => { })
+            .UseWebServer("server", server =>
+                server.WebHost.ConfigureServices(services =>
+                    services.AddSingleton<IHostedService>(_ => startup)))
+            .Build();
+
+        Task runTask = application.RunAsync(ct);
+        try {
+            await startup.Started.Task.WaitAsync(TimeSpan.FromSeconds(15), ct);
+            application.Shutdown();
+            startup.Release.TrySetResult();
+            await runTask.WaitAsync(TimeSpan.FromSeconds(15), ct);
+
+            await Assert.That(application.IsShutdownRequested).IsTrue();
+            await Assert.That(application.Windows).IsEmpty();
+            await Assert.That(application.TryGetWindow("server")).IsNull();
+        }
+        finally {
+            application.Shutdown();
+            startup.Release.TrySetResult();
+            await runTask.WaitAsync(TimeSpan.FromSeconds(15), CancellationToken.None);
+        }
+    }
+
+    [Test]
+    [NotInParallelInfiniTests]
+    [Timeout(60_000)]
+    [SuppressMessage("ReSharper", "AccessToDisposedClosure")]
+    public async Task WithWebServer_StartupFailureIsPropagatedAndServerIsDisposed(CancellationToken ct = default) {
+        var startup = new FailingHostedService();
+        await using InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
+            .WithWindow("server", static _ => { })
+            .UseWebServer("server", server =>
+                server.WebHost.ConfigureServices(services =>
+                    services.AddSingleton<IHostedService>(_ => startup)))
+            .Build();
+
+        await Assert.That(async () => await application.RunAsync(ct))
+            .Throws<InvalidOperationException>()
+            .WithMessageContaining("Intentional server startup failure");
+
+        await startup.Disposed.Task.WaitAsync(TimeSpan.FromSeconds(15), ct);
+        await Assert.That(application.Windows).IsEmpty();
     }
 
     [Test]
@@ -269,5 +346,45 @@ public sealed class InfiniFrameApplicationWebServerTests {
 
         await observed.Task;
         await Assert.That(observed.Task.Result).IsTrue();
+    }
+
+    private sealed class CancellationObservingHostedService : IHostedService, IDisposable {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource CancellationObserved { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Disposed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task StartAsync(CancellationToken cancellationToken) {
+            using CancellationTokenRegistration registration = cancellationToken.Register(
+                () => CancellationObserved.TrySetResult());
+            Started.TrySetResult();
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+        }
+
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public void Dispose() => Disposed.TrySetResult();
+    }
+
+    private sealed class GatedHostedService : IHostedService {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task StartAsync(CancellationToken cancellationToken) {
+            Started.TrySetResult();
+            await Release.Task.WaitAsync(cancellationToken);
+        }
+
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    private sealed class FailingHostedService : IHostedService, IDisposable {
+        public TaskCompletionSource Disposed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task StartAsync(CancellationToken cancellationToken)
+            => Task.FromException(new InvalidOperationException("Intentional server startup failure."));
+
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+        public void Dispose() => Disposed.TrySetResult();
     }
 }

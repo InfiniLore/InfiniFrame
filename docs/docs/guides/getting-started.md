@@ -135,6 +135,9 @@ You only need this for packaged outputs that embed native runtime files as resou
 
 ## Option 2: Blazor WebView
 
+For application-level window ownership, registration, and lifecycle rules, see the
+[Application Lifecycle guide](application-lifecycle.md).
+
 This integration runs a Blazor application entirely in-process with no server and no HTTP port.
 
 ### Install
@@ -186,7 +189,7 @@ builder.UseBlazorWebView(configuration => {
     configuration.RootComponents.Add<HeadOutlet>("head::after");
 });
 
-builder.Build().Run();
+await builder.Build().RunAsync();
 ```
 
 ### Service access in components
@@ -221,7 +224,7 @@ var app = InfiniFrameApplication.CreateBuilder(args)
         application.MapGet("/", () => "Hello from InfiniFrame")))
     .Build();
 
-app.Run();
+await app.RunAsync();
 ```
 
 The start URL is resolved from the server's bound address after startup, and the server shuts down with the InfiniFrame application.

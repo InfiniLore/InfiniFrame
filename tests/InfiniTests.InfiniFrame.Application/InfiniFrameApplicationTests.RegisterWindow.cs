@@ -1,6 +1,7 @@
 ﻿// ---------------------------------------------------------------------------------------------------------------------
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
+using System.Diagnostics.CodeAnalysis;
 using InfiniFrame.Application;
 
 namespace InfiniTests.InfiniFrame.Application;
@@ -23,6 +24,33 @@ public sealed partial class InfiniFrameApplicationTests {
                 application.RegisterWindow("main", configure: static _ => {});
             })
             .Throws<ArgumentException>();
+    }
+
+    [Test]
+    [NotInParallelInfiniTests]
+    [SuppressMessage("ReSharper", "AccessToDisposedClosure")]
+    public async Task RegisterWindow_RejectsEmptyWhitespaceAndNullIdentifiers(CancellationToken ct = default) {
+        await using InfiniFrameApplication application = InfiniFrameApplication.Initialize();
+
+        await Assert.That(() => application.RegisterWindow("", static _ => { }))
+            .Throws<ArgumentException>();
+        await Assert.That(() => application.RegisterWindow("  ", static _ => { }))
+            .Throws<ArgumentException>();
+        await Assert.That(() => application.RegisterWindow(null!, static _ => { }))
+            .Throws<ArgumentException>();
+        await Assert.That(() => application.RegisterWindow("main", null!))
+            .Throws<ArgumentNullException>();
+    }
+
+    [Test]
+    [NotInParallelInfiniTests]
+    public async Task RegisterWindow_IdentifiersAreOrdinalAndCaseSensitive(CancellationToken ct = default) {
+        await using InfiniFrameApplication application = InfiniFrameApplication.Initialize();
+
+        application.RegisterWindow("main", static _ => { });
+        application.RegisterWindow("Main", static _ => { });
+
+        await Assert.That(application.WindowRegistrations).Count().IsEqualTo(2);
     }
     
     [Test]

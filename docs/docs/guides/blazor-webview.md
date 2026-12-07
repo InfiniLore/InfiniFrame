@@ -1,6 +1,8 @@
 # Blazor WebView Guide
 
 `InfiniLore.InfiniFrame.BlazorWebView` hosts a Blazor application in an InfiniFrame native window.
+The standalone `InfiniFrameBlazorApp` / `InfiniFrameBlazorAppBuilder` hosting API from
+0.62.x was removed; see the [0.100 application migration guide](../migration/application-0100.md).
 
 ## Setup
 
@@ -32,7 +34,7 @@ builder.UseBlazorWebView(configuration => {
 });
 ```
 
-The current manager supports one target window per Blazor WebView integration. Use separate application integrations when independent window managers are required.
+The current manager supports one `UseBlazorWebView` registration and one target window per application. The core application may still contain additional non-Blazor windows; this restriction is specific to the Blazor WebView manager. See [Application Lifecycle](application-lifecycle.md#multiple-windows-and-integrations) for target binding and multi-window behavior.
 
 ## Services And Components
 

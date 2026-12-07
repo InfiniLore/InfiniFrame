@@ -8,6 +8,7 @@ const sidebars: SidebarsConfig = {
       label: "Guides",
       items: [
         "guides/getting-started",
+        "guides/application-lifecycle",
         "guides/ci",
         "guides/macos-application-lifecycle",
         "guides/pack-tool",
@@ -90,6 +91,7 @@ const sidebars: SidebarsConfig = {
       label: "Migration",
       items: [
         "migration/photino-breaking-changes",
+        "migration/application-0100",
           "migration/photino-backlog"
       ],
     },
