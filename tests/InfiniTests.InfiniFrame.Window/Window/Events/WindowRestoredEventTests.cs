@@ -59,7 +59,12 @@ public class WindowRestoredEventTests {
         }), ct);
 
         windowUtility.Window.SetMinimized();
-        await Task.Delay(100, ct);
+        bool minimized = await PollUtility.WaitForValueAsync(
+            () => windowUtility.Window.Features.State.IsMinimized,
+            true,
+            TimeSpan.FromSeconds(5),
+            ct);
+        await Assert.That(minimized).IsTrue();
         baseline = Volatile.Read(ref restoredEventCount);
 
         // Act
