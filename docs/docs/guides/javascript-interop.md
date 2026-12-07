@@ -10,6 +10,7 @@ For executing arbitrary JavaScript from C# (as opposed to messaging), see the [J
 ## Contents
 
 - [Web Messaging](#web-messaging)
+- [Public transport and handler behavior](#public-transport-and-handler-behavior)
 - [InfiniFrame.Js](#infiniframejs)
 - [Built-in JavaScript Message Handlers](#built-in-javascript-message-handlers)
 - [Exchanging Structured Data](#exchanging-structured-data)
@@ -26,12 +27,69 @@ window.infiniframe.host.postData({ id: "my:event", command: "Post", data: { valu
 Messages are validated against a versioned envelope contract:
 
 ```json
-{ "id": "<string>", "command": "Post|Get", "data": null, "version": 2, "requestId": "<optional-string>", "channel": "<optional-string>" }
+{ "id": "<non-empty string>", "command": "Post|Get", "version": 2, "data": "<optional payload>", "requestId": "<optional string>", "channel": "<optional metadata>" }
 ```
 
-`id`, `command`, and `version` are required. `version` must be `2`.
+`id`, `command`, and `version` are required. `version` must be the integer `2`;
+`command` must be `"Post"` or `"Get"`. `data` is optional and carries the handler
+payload. `requestId` is optional and correlates Get responses. Handler routing uses
+`id` and `command`; `channel` does not replace either routing field. Arbitrary values
+posted directly to the underlying WebView API are not routed as application messages.
 
-Legacy `id;payload` messaging is out of support. The JSON envelope contract is the only supported protocol.
+Legacy `id;payload` messaging is out of support. The v2 JSON envelope is the only
+supported application-message protocol.
+
+### Public transport and handler behavior
+
+Use the cross-platform bridge (`window.infiniframe.host.postData`) to send application
+messages. Pass an envelope object, or a string containing the serialized v2 envelope:
+
+```js
+window.infiniframe.host.postData({
+    id: "save",
+    command: "Post",
+    version: 2,
+    data: { name: "Ada" }
+});
+
+// Equivalent serialized-envelope form:
+window.infiniframe.host.postData(
+    JSON.stringify({ id: "save", command: "Post", version: 2, data: { name: "Ada" } })
+);
+```
+
+Calling a platform API such as `chrome.webview.postMessage(...)` directly is not a
+supported public contract. It is WebView2-specific and bypasses InfiniFrame's portable
+bridge. An arbitrary raw string such as `chrome.webview.postMessage("text")` is not an
+application message and will not reach an ID-specific handler. The `postData(string)`
+form is for a serialized envelope (and internal Blazor transport), not an unwrapped
+application payload.
+
+Handlers have distinct roles:
+
+- `RegisterWebMessagePostHandler(id, handler)` handles a validated v2 envelope whose
+  `command` is `"Post"` and whose `id` matches. The handler receives only `data`: string
+  values remain strings, structured values arrive as JSON text, and missing/null data
+  arrives as null.
+- `RegisterWebMessageGetHandler(id, handler)` handles matching `"Get"` envelopes and
+  returns the response through the request/response transport.
+- `RegisterWebMessageReceivedHandler(handler)` is a pass-through event used by the Blazor
+  WebView integration for its internal `__bwv:` transport. It receives that original
+  message string; it is **not** a general raw-WebView handler and is not invoked for
+  ordinary Post/Get envelopes or malformed input.
+
+For application messages (apart from Blazor's separately routed `__bwv:` transport),
+malformed JSON, non-envelope strings, missing/invalid required fields, unsupported
+versions or commands, and envelopes larger than 1 MiB are rejected before application
+handlers run. On the managed JS-to-host path, the parser logs a warning for rejected
+envelopes (empty/whitespace input is debug-logged) and drops them; no handler is invoked
+and no Post error response is generated. Some native adapters discard empty or
+non-string WebView payloads before managed parsing, so those may produce no managed log.
+
+The 1 MiB limit is measured in UTF-8 bytes over the **serialized envelope**, including
+its metadata and payload—not just the `data` field. The receiver enforces the limit;
+callers should keep the entire serialized message at or below 1 MiB. This limit is for
+the v2 envelope protocol; Blazor's internal `__bwv:` transport is handled separately.
 
 ### Sending from C# to JavaScript
 
@@ -54,13 +112,18 @@ window.infiniframe.host.receiveCallback(function(message) {
 window.infiniframe.host.postData({ id: "action", command: "Post", data: 42, version: 2 });
 ```
 
-In C#:
+Register a named Post handler in C#:
 
 ```csharp
-builder.Events.WebMessageReceived.Add(raw => {
-    var msg = JsonSerializer.Deserialize<MyMessage>(raw);
-    // handle msg
-});
+using InfiniFrame;
+using InfiniFrame.Application;
+using System.Text.Json;
+
+var builder = InfiniFrameApplication.CreateBuilder(args)
+    .WithWindow("main", window => window.RegisterWebMessagePostHandler("action", (window, payload) => {
+        var message = JsonSerializer.Deserialize<MyMessage>(payload!);
+        // handle the "action" envelope's data
+    }));
 ```
 
 ### Named message handlers

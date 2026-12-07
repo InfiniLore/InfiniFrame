@@ -230,7 +230,11 @@ The JavaScript side must use the envelope format:
 window.infiniframe.host.postData({ id: "myEvent", command: "Post", data: "some data", version: 2 });
 ```
 
-`RegisterWebMessageReceivedHandler` is still available for raw message handling, but the legacy `messageId;payload` string format is gone. All messages must use the JSON envelope.
+`RegisterWebMessageReceivedHandler` remains for pass-through messages such as Blazor's
+internal `__bwv:` transport; it is not a general raw-WebView handler. Register application
+messages with `RegisterWebMessagePostHandler` or `RegisterWebMessageGetHandler` and send
+the v2 JSON envelope through `window.infiniframe.host.postData`. The legacy
+`messageId;payload` format is gone.
 
 ## Web Security, CORS, and Trusted Origins
 
