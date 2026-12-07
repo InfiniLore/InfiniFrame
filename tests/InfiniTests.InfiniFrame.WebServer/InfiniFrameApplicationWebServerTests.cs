@@ -160,9 +160,11 @@ public sealed class InfiniFrameApplicationWebServerTests {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         await using InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
             .WithWindow("server", static _ => { })
-            .UseWebServer("server", server =>
+            .UseWebServer("server", server => {
+                server.WebHost.UseUrls("http://127.0.0.1:0");
                 server.WebHost.ConfigureServices(services =>
-                    services.AddSingleton<IHostedService>(_ => startup)))
+                    services.AddSingleton<IHostedService>(_ => startup));
+            })
             .Build();
 
         Task runTask = application.RunAsync(cts.Token);
@@ -183,9 +185,11 @@ public sealed class InfiniFrameApplicationWebServerTests {
         var startup = new GatedHostedService();
         await using InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
             .WithWindow("server", static _ => { })
-            .UseWebServer("server", server =>
+            .UseWebServer("server", server => {
+                server.WebHost.UseUrls("http://127.0.0.1:0");
                 server.WebHost.ConfigureServices(services =>
-                    services.AddSingleton<IHostedService>(_ => startup)))
+                    services.AddSingleton<IHostedService>(_ => startup));
+            })
             .Build();
 
         Task runTask = application.RunAsync(ct);
@@ -214,9 +218,11 @@ public sealed class InfiniFrameApplicationWebServerTests {
         var startup = new FailingHostedService();
         await using InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
             .WithWindow("server", static _ => { })
-            .UseWebServer("server", server =>
+            .UseWebServer("server", server => {
+                server.WebHost.UseUrls("http://127.0.0.1:0");
                 server.WebHost.ConfigureServices(services =>
-                    services.AddSingleton<IHostedService>(_ => startup)))
+                    services.AddSingleton<IHostedService>(_ => startup));
+            })
             .Build();
 
         await Assert.That(async () => await application.RunAsync(ct))

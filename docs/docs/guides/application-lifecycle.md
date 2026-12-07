@@ -73,6 +73,9 @@ registration on its platform UI path before window construction.
   teardown failures are not silently treated as success.
 - Both `Dispose()` and `DisposeAsync()` are idempotent after successful disposal. Prefer
   `await using` / `DisposeAsync()` when asynchronous services or windows are involved.
+- While a run is active, request `Shutdown()` (or cancel `RunAsync`) and wait for the run
+  method to finish rather than disposing the application concurrently. The run method owns
+  the native-loop drain and performs disposal itself.
 
 ## Platform threading
 
