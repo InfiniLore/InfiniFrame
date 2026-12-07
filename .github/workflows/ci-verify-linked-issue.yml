@@ -1,13 +1,6 @@
 #file: noinspection UndefinedAction,UndefinedParamsPresent
 name: "CI: Verify Linked Issue"
 
-# The check runs on `pull_request_target` so that the workflow definition always comes from the
-# base branch: a pull request cannot remove or weaken the check it has to pass.
-# This privileged event is intentional: the verifier needs to report the result on the PR. It uses
-# a repository-scoped HelperBot token with pull-request write permission. The workflow neither
-# checks out nor executes pull-request code, and passes the token only to the pinned verifier.
-# Keep the repository Actions policy explicitly allowlisted for this event; GitHub's
-# public-repository default policy is scheduled to block it on 2026-12-02.
 on:
     pull_request_target:
 
@@ -19,15 +12,8 @@ jobs:
         name: "CI: verify-linked-issue"
         runs-on: ubuntu-26.04
         env:
-            # Authors that are exempt from the linked issue requirement.
-            LINKED_ISSUE_EXEMPT_AUTHORS: 'dependabot[bot],github-actions[bot]'
-            # Labels that mark a pull request as exempt from the linked issue requirement. Both
-            # dependabot and the native vendor dependency workflow apply the `dependencies`
-            # label, while hand written pull requests carry no label. Applying a label requires
-            # triage permission, so an outside contributor cannot use it to skip the check.
+            LINKED_ISSUE_EXEMPT_AUTHORS: ${{ vars.LINKED_ISSUE_EXEMPT_AUTHORS }}
             LINKED_ISSUE_EXEMPT_LABELS: 'dependencies'
-            # The pull request author is used instead of the actor that triggered the workflow
-            # run, so that a maintainer pushing a fix to a bot branch keeps the exemption.
             PR_AUTHOR: ${{ github.event.pull_request.user.login }}
             PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
         steps:
@@ -86,7 +72,6 @@ jobs:
 
             -   name: Verify linked issue
                 if: steps.exemption.outputs.exempt != 'true'
-                # Immutable pin for the v1 release currently used by this workflow.
                 uses: Code-Of-Chaos/action-verify-linked-issue@dbc22bb5b922bcf798bcab78ea3ab17c00730542 # v1
                 with:
                     token: ${{ steps.helperbot-token.outputs.token }}

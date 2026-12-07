@@ -186,6 +186,7 @@ jobs:
                     unzip -p "$PACKAGE" "$DLL_PATH" > ./tmp/native-check/InfiniFrame.Native.dll
 
                     DLL=./tmp/native-check/InfiniFrame.Native.dll
+                    EXPORTS="$(llvm-readobj --coff-exports "$DLL")"
 
                     FORBIDDEN_EXPORTS=(
                       "InfiniFrameNativeTests_NativeParametersReturnAsIs"
@@ -196,7 +197,7 @@ jobs:
                     FOUND=0
 
                     for export_name in "${FORBIDDEN_EXPORTS[@]}"; do
-                      if llvm-readobj --coff-exports "$DLL" | grep -Fq "Name: $export_name"; then
+                      if grep -Fq "Name: $export_name" <<< "$EXPORTS"; then
                         echo "❌ Forbidden test export found: $export_name"
                         FOUND=$((FOUND+1))
                       else
@@ -239,10 +240,24 @@ jobs:
                     mkdir -p ./tmp/native-test-export-check
                     unzip -p "$PACKAGE" "$DLL_PATH" > ./tmp/native-test-export-check/InfiniFrame.Native.dll
                     DLL=./tmp/native-test-export-check/InfiniFrame.Native.dll
+                    EXPORTS="$(llvm-readobj --coff-exports "$DLL")"
 
-                    if ! llvm-readobj --coff-exports "$DLL" | grep -Fq "Name: InfiniFrameNativeTests_BuildHeaders"; then
-                      echo "❌ Test export missing from packaged win-x64 native library: InfiniFrameNativeTests_BuildHeaders"
+                    EXPECTED_EXPORTS=(
+                      "InfiniFrameNativeTests_NativeParametersReturnAsIs"
+                      "InfiniFrameNativeTests_FreeInitParams"
+                      "InfiniFrameNativeTests_BuildHeaders"
+                    )
+
+                    MISSING=0
+                    for export_name in "${EXPECTED_EXPORTS[@]}"; do
+                      if ! grep -Fq "Name: $export_name" <<< "$EXPORTS"; then
+                        echo "❌ Test export missing from packaged win-x64 native library: $export_name"
+                        MISSING=$((MISSING+1))
+                      fi
+                    done
+
+                    if [ "$MISSING" -gt 0 ]; then
                       exit 1
                     fi
 
-                    echo "✅ Test export present in packaged win-x64 native library"
+                    echo "✅ All expected test exports are present in packaged win-x64 native library"

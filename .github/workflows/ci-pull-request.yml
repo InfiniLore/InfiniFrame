@@ -127,6 +127,7 @@ jobs:
     run:
         name: "CI: tests"
         needs: resolve-linux-image
+        if: ${{ always() && needs.resolve-linux-image.result == 'success' }}
         uses: ./.github/workflows/shared-testing.yml
         with:
             pr_number: ''
