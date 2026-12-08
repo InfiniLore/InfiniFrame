@@ -55,8 +55,11 @@ public class SendWebMessageTests {
         );
         string oversizedMessage = new('x', maximumBytes + 1);
 
-        // Act & Assert
-        await Assert.That(() => feature.SendWebMessage(oversizedMessage))
+        // Act
+        Action sendOversizedMessage = () => feature.SendWebMessage(oversizedMessage);
+
+        // Assert
+        await Assert.That(sendOversizedMessage)
             .Throws<ArgumentOutOfRangeException>();
         await Assert.That(windowUtility.GetSentMessagesSnapshot()).IsEmpty();
     }

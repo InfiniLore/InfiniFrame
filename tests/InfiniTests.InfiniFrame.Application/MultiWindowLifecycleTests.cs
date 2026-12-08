@@ -15,6 +15,7 @@ public sealed class MultiWindowLifecycleTests {
     [NotInParallelInfiniTests]
     [Timeout(60_000)]
     public async Task FileUriWindow_LoadsAlongsidePlainWindow(CancellationToken ct = default) {
+        // Arrange & Act
         if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS() || Environment.Version.Major < 8) return;
 
         string filePath = Path.Join(Path.GetTempPath(), $"{Guid.NewGuid():N}.html");
@@ -38,6 +39,7 @@ public sealed class MultiWindowLifecycleTests {
                     await Task.Delay(100, ct);
                 }
 
+                // Assert
                 await Assert.That(application.Windows).Count().IsEqualTo(2);
                 await Assert.That(application.GetWindow("file").Features.PageNavigation.GetCurrentUri()?.IsFile)
                     .IsTrue();
@@ -98,6 +100,7 @@ public sealed class MultiWindowLifecycleTests {
     [NotInParallelInfiniTests]
     [Timeout(60_000)]
     public async Task WindowLifecycleEvents_AreRaisedOncePerWindow(CancellationToken ct = default) {
+        // Arrange & Act
         if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS() || Environment.Version.Major < 8) return;
 
         await using InfiniFrameApplication application = InfiniFrameApplication.Initialize()
@@ -115,6 +118,7 @@ public sealed class MultiWindowLifecycleTests {
                 await Task.Delay(100, ct);
             }
 
+            // Assert
             await Assert.That(lifecycleCounts[0]).IsEqualTo(2);
             application.CloseAll();
 
@@ -133,6 +137,7 @@ public sealed class MultiWindowLifecycleTests {
     [NotInParallelInfiniTests]
     [Timeout(60_000)]
     public async Task ShutdownAndDisposeWithMultipleWindows_CanBeRepeated(CancellationToken ct = default) {
+        // Arrange & Act
         if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS() || Environment.Version.Major < 8) return;
 
         for (int iteration = 0; iteration < 2; iteration++) {
@@ -147,6 +152,7 @@ public sealed class MultiWindowLifecycleTests {
                     await Task.Delay(100, ct);
                 }
 
+                // Assert
                 await Assert.That(application.Windows).Count().IsEqualTo(2);
                 application.Shutdown();
                 application.Shutdown();

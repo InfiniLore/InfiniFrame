@@ -12,6 +12,7 @@ public class WindowClosedEventTests {
     [OnlyRunOnMacOs]
     [NotInParallelInfiniTests]
     public async Task OnMacOs_PooledHost_DoesNotInvokePriorSessionClosedCallback(CancellationToken ct = default) {
+        // Arrange & Act
         int firstClosed = 0;
         using (var first = InfiniFrameTestWindow.Create(builder: builder => builder.RegisterWindowClosedHandler(_ => firstClosed++), ct)) {
             first.Window.Close();
@@ -21,6 +22,7 @@ public class WindowClosedEventTests {
         using var second = InfiniFrameTestWindow.Create(ct);
         second.Window.Close();
         second.Window.WaitForClose();
+        // Assert
         await Assert.That(firstClosed).IsEqualTo(1);
     }
     [Test]

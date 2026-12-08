@@ -24,6 +24,7 @@ public class InfiniFrameWebViewManagerTests {
     // -----------------------------------------------------------------------------------------------------------------
     [Test]
     public async Task HandleWebRequest_FragmentAndQueryAreExcludedFromLookup(CancellationToken ct = default) {
+        // Arrange & Act
         byte[] expected = [.. "settings-page"u8];
         var fileProvider = new RecordingFileProvider("index.html", expected);
         await using ServiceProvider provider = new ServiceCollection().AddLogging().BuildServiceProvider();
@@ -41,6 +42,7 @@ public class InfiniFrameWebViewManagerTests {
         await using (data) {
             using var copy = new MemoryStream();
             await data!.CopyToAsync(copy, ct);
+            // Assert
             await Assert.That(copy.ToArray()).IsEquivalentTo(expected);
         }
 
@@ -53,6 +55,7 @@ public class InfiniFrameWebViewManagerTests {
     [Arguments("app://other/index.html")]
     [Arguments("app://localhost:4242/index.html")]
     public async Task HandleWebRequest_MalformedOrUntrustedUrlIsRejected(string url, CancellationToken ct = default) {
+        // Arrange & Act
         var fileProvider = new RecordingFileProvider("index.html", [.. "blocked"u8]);
         await using ServiceProvider provider = new ServiceCollection().AddLogging().BuildServiceProvider();
         await using var manager = new TestableInfiniFrameWebViewManager(
@@ -66,6 +69,7 @@ public class InfiniFrameWebViewManagerTests {
 
         (Stream? data, string? contentType) = manager.HandleWebRequest(null, url);
 
+        // Assert
         await Assert.That(data).IsNull();
         await Assert.That(contentType).IsNull();
         await Assert.That(fileProvider.LastSubpath).IsNull();
@@ -207,6 +211,7 @@ public class InfiniFrameWebViewManagerTests {
 
     [Test]
     public async Task SendMessage_DefaultQueueModeDoesNotSilentlyDropMessages(CancellationToken ct = default) {
+        // Arrange & Act
         var firstStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var firstRelease = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var sentMessages = new List<string>();
@@ -239,6 +244,7 @@ public class InfiniFrameWebViewManagerTests {
         await Task.Delay(100, ct);
         await manager.DisposeAsync();
 
+        // Assert
         await Assert.That(sentMessages).IsEquivalentTo(["first", "second"]);
     }
 
@@ -311,6 +317,7 @@ public class InfiniFrameWebViewManagerTests {
 
     [Test]
     public async Task Constructor_DefaultAppBaseUri_ShouldSucceed(CancellationToken ct = default) {
+        // Arrange & Act
         await using ServiceProvider provider = new ServiceCollection().AddLogging().BuildServiceProvider();
 
         await using var manager = new TestableInfiniFrameWebViewManager(
@@ -321,6 +328,7 @@ public class InfiniFrameWebViewManagerTests {
             Options.Create(new InfiniFrameBlazorAppConfiguration()),
             NullLogger<InfiniFrameWebViewManager>.Instance);
 
+        // Assert
         await Assert.That(manager).IsNotNull();
     }
 
@@ -330,9 +338,11 @@ public class InfiniFrameWebViewManagerTests {
     [Arguments("ftp://server/")]
     [Arguments("custom://anything/")]
     public async Task Constructor_NonAppSchemeAppBaseUri_ShouldThrow(string schemeUri, CancellationToken ct = default) {
+        // Arrange & Act
         await using ServiceProvider provider = new ServiceCollection().AddLogging().BuildServiceProvider();
         var config = new InfiniFrameBlazorAppConfiguration { AppBaseUri = new Uri(schemeUri) };
 
+        // Assert
         await Assert.That(() => new TestableInfiniFrameWebViewManager(
             // ReSharper disable once AccessToDisposedClosure
             provider,
@@ -346,6 +356,7 @@ public class InfiniFrameWebViewManagerTests {
 
     [Test]
     public async Task Constructor_AppSchemeWithCustomHost_ShouldSucceed(CancellationToken ct = default) {
+        // Arrange & Act
         await using ServiceProvider provider = new ServiceCollection().AddLogging().BuildServiceProvider();
         var config = new InfiniFrameBlazorAppConfiguration { AppBaseUri = new Uri("app://custom-host/") };
 
@@ -357,11 +368,13 @@ public class InfiniFrameWebViewManagerTests {
             Options.Create(config),
             NullLogger<InfiniFrameWebViewManager>.Instance);
 
+        // Assert
         await Assert.That(manager).IsNotNull();
     }
 
     [Test]
     public async Task HandleWebRequest_CustomAppHost_ShouldServeAssets(CancellationToken ct = default) {
+        // Arrange & Act
         byte[] expected = [.. "custom-host-page"u8];
         var fileProvider = new RecordingFileProvider("index.html", expected);
         await using ServiceProvider provider = new ServiceCollection().AddLogging().BuildServiceProvider();
@@ -380,6 +393,7 @@ public class InfiniFrameWebViewManagerTests {
         await using (data) {
             using var copy = new MemoryStream();
             await data!.CopyToAsync(copy, ct);
+            // Assert
             await Assert.That(copy.ToArray()).IsEquivalentTo(expected);
         }
 
@@ -388,6 +402,7 @@ public class InfiniFrameWebViewManagerTests {
 
     [Test]
     public async Task HandleWebRequest_DifferentAppSchemeOrigin_ShouldReject(CancellationToken ct = default) {
+        // Arrange & Act
         var fileProvider = new RecordingFileProvider("index.html", [.. "blocked"u8]);
         await using ServiceProvider provider = new ServiceCollection().AddLogging().BuildServiceProvider();
         await using var manager = new TestableInfiniFrameWebViewManager(
@@ -401,12 +416,14 @@ public class InfiniFrameWebViewManagerTests {
 
         (Stream? data, string? contentType) = manager.HandleWebRequest(null, "app://attacker/index.html");
 
+        // Assert
         await Assert.That(data).IsNull();
         await Assert.That(contentType).IsNull();
     }
 
     [Test]
     public async Task HandleWebRequest_NonAppScheme_ShouldReject(CancellationToken ct = default) {
+        // Arrange & Act
         var fileProvider = new RecordingFileProvider("index.html", [.. "blocked"u8]);
         await using ServiceProvider provider = new ServiceCollection().AddLogging().BuildServiceProvider();
         var config = new InfiniFrameBlazorAppConfiguration { AppBaseUri = new Uri("app://localhost/") };
@@ -421,6 +438,7 @@ public class InfiniFrameWebViewManagerTests {
 
         (Stream? data, string? contentType) = manager.HandleWebRequest(null, "https://localhost/index.html");
 
+        // Assert
         await Assert.That(data).IsNull();
         await Assert.That(contentType).IsNull();
     }

@@ -28,6 +28,7 @@ public class ColorSchemeChangeTests {
     [Test]
     [OnlyRunOnWindows]
     public async Task IsColorSchemeChange_ImmersiveColorSetPointer_ReturnsTrue(CancellationToken ct = default) {
+        // Arrange & Act
         if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) return;
 
         IntPtr pointer = IntPtr.Zero;
@@ -36,6 +37,7 @@ public class ColorSchemeChangeTests {
 
             InfiniFrameNativeInteropStatus status = InfiniFrameNativeTesting.IsColorSchemeChange(pointer, out bool result);
 
+            // Assert
             await Assert.That(result).IsTrue();
             await Assert.That(status).IsEqualTo(InfiniFrameNativeInteropStatus.Success);
         }

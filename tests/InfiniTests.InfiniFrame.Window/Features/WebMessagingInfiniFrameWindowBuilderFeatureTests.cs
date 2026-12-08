@@ -39,12 +39,16 @@ public sealed class WebMessagingInfiniFrameWindowBuilderFeatureTests {
         // Arrange
         var builder = InfiniFrameWindowBuilder.Create();
 
-        // Act & Assert
-        await Assert.That(() =>
-                builder.SetMaxWebMessageSizeBytes(WebMessageSizeLimits.MinimumSizeBytes - 1))
+        // Act
+        Action setBelowMinimum = () =>
+            builder.SetMaxWebMessageSizeBytes(WebMessageSizeLimits.MinimumSizeBytes - 1);
+        Action setAboveMaximum = () =>
+            builder.SetMaxWebMessageSizeBytes(WebMessageSizeLimits.MaximumSizeBytes + 1);
+
+        // Assert
+        await Assert.That(setBelowMinimum)
             .Throws<ArgumentOutOfRangeException>();
-        await Assert.That(() =>
-                builder.SetMaxWebMessageSizeBytes(WebMessageSizeLimits.MaximumSizeBytes + 1))
+        await Assert.That(setAboveMaximum)
             .Throws<ArgumentOutOfRangeException>();
     }
 }

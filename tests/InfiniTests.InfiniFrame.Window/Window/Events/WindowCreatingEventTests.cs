@@ -20,6 +20,7 @@ public class WindowCreatingEventTests {
         }), ct);
 
         // Assert: event fires during window creation.
+        // Act
         await PollUtility.WaitForSignalAsync(eventRaised, TimeSpan.FromSeconds(5), ct);
         await Assert.That(creatingEventCount).IsEqualTo(1);
     }

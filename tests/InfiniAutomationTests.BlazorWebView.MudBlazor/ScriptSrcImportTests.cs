@@ -18,6 +18,7 @@ public sealed class ScriptSrcImportTests : InfiniFramePlaywrightTestBase {
     [Test]
     [NotInParallelInfiniAutomationTests]
     public async Task ClassicScriptSrc_IsLoaded_AndExecutesCode(CancellationToken ct = default) {
+        // Arrange & Act
         IPage page = await GetRootPageAsync();
 
         var state = await EvaluateWhenPageReadyAsync<JsonElement>(
@@ -35,6 +36,7 @@ public sealed class ScriptSrcImportTests : InfiniFramePlaywrightTestBase {
             """
         );
 
+        // Assert
         await Assert.That(state.GetProperty("loaded").GetBoolean()).IsTrue();
         await Assert.That(state.GetProperty("runCount").GetInt32()).IsGreaterThan(0);
         await Assert.That(state.GetProperty("hasEchoFunction").GetBoolean()).IsTrue();

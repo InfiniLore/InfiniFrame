@@ -8,6 +8,7 @@ namespace InfiniTests.InfiniFrame.Window;
 public sealed class InfiniFrameWindowBuilderTests {
     [Test]
     public async Task Build_InvalidParametersAreRejectedBeforeWindowResolution(CancellationToken ct = default) {
+        // Arrange & Act
         var services = new ServiceCollection();
         services.AddLogging().AddInfiniFrame();
         services.AddTransient<InfiniFrameWindow>(_ =>
@@ -16,6 +17,7 @@ public sealed class InfiniFrameWindowBuilderTests {
         var builder = new InfiniFrameWindowBuilder();
 
         // ReSharper disable once AccessToDisposedClosure
+        // Assert
         await Assert.That(() => builder.Build(provider)).Throws<ValidationException>();
     }
 }

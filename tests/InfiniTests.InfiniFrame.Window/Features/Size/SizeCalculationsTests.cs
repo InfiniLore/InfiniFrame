@@ -152,6 +152,7 @@ public class SizeCalculationsTests {
             0, 0, 200, 200,
             100, 100,
             new System.Drawing.Size(200, 200), new System.Drawing.Size(1920, 1080)
+        // Act
         );
 
         // Assert
@@ -168,6 +169,7 @@ public class SizeCalculationsTests {
             0, 0, 1920, 1080,
             100, 100,
             new System.Drawing.Size(100, 100), new System.Drawing.Size(1920, 1080)
+        // Act
         );
 
         // Assert

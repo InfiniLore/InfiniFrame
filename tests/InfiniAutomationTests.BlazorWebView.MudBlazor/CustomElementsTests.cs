@@ -17,6 +17,7 @@ public sealed class CustomElementsTests : InfiniFramePlaywrightTestBase {
     [Test]
     [NotInParallelInfiniAutomationTests]
     public async Task CustomElement_Registers_Renders_AndUpdatesFromAttributes(CancellationToken ct = default) {
+        // Arrange & Act
         IPage page = await GetRootPageAsync();
 
         bool isCustomElementDefined = await EvaluateWhenPageReadyAsync<bool>(
@@ -35,6 +36,7 @@ public sealed class CustomElementsTests : InfiniFramePlaywrightTestBase {
             );
         }
 
+        // Assert
         await Assert.That(isCustomElementDefined).IsTrue();
 
         await EvaluateWhenPageReadyAsync(
@@ -85,6 +87,7 @@ public sealed class CustomElementsTests : InfiniFramePlaywrightTestBase {
     [Test]
     [NotInParallelInfiniAutomationTests]
     public async Task JsComponent_WithoutInitializer_AutoRegisters_AsCustomElement_ByDefault(CancellationToken ct = default) {
+        // Arrange & Act
         IPage page = await GetRootPageAsync();
 
         bool isCustomElementDefined = await EvaluateWhenPageReadyAsync<bool>(
@@ -103,6 +106,7 @@ public sealed class CustomElementsTests : InfiniFramePlaywrightTestBase {
             );
         }
 
+        // Assert
         await Assert.That(isCustomElementDefined).IsTrue();
 
         await EvaluateWhenPageReadyAsync(

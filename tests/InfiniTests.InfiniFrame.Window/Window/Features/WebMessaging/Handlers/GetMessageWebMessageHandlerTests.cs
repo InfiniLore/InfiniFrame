@@ -18,6 +18,7 @@ namespace InfiniTests.InfiniFrame.Window.Features.WebMessaging.Handlers;
 public class GetMessageWebMessageHandlerTests {
     [Test]
     public void PostMessage_FeatureRequest_InvokesMappedMutation() {
+        // Arrange
         (InfiniFrameWindowBuilder builder, InfiniFrameEvents events, RecordingInfiniFrameWindowSubstitute window)
             = CreateWindowHarness();
         builder.RegisterGetWebMessageHandler();
@@ -27,8 +28,10 @@ public class GetMessageWebMessageHandlerTests {
             "{\"command\":\"__infiniframe:window:features:decorations:setTitle\",\"args\":{\"title\":\"Mapped title\"}}"
         );
 
+        // Act
         events.OnWebMessageReceived(inboundMessage);
 
+        // Assert
         window.Decorations.SetTitle("Mapped title").WasCalled(Times.Once);
     }
 

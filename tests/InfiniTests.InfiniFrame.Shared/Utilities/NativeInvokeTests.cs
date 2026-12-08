@@ -61,6 +61,7 @@ public class NativeInvokeTests {
 
     [Test]
     public async Task InvokeWithValidation_Success_IgnoresAndClearsStaleLastError(CancellationToken ct = default) {
+        // Arrange & Act
         var owner = new TestHandleOwner(123456);
 
         NativeInvoke.InvokeSyncWithValidation(
@@ -72,6 +73,7 @@ public class NativeInvokeTests {
                 return InfiniFrameNativeInteropStatus.Success;
             });
 
+        // Assert
         await Assert.That(Marshal.GetLastPInvokeError()).IsEqualTo(0);
     }
 

@@ -24,6 +24,7 @@ public class CustomSchemeNameMemoryTests {
         // Arrange
         IntPtr[] pointers = CustomSchemeNameMemory.Allocate([]);
 
+        // Act
         try {
             // Assert
             await Assert.That(pointers.Length).IsEqualTo(16);
@@ -42,6 +43,7 @@ public class CustomSchemeNameMemoryTests {
         // Arrange
         IntPtr[] pointers = CustomSchemeNameMemory.Allocate(["app"]);
 
+        // Act
         try {
             // Assert
             await Assert.That(pointers[0]).IsNotEqualTo(IntPtr.Zero);
@@ -79,6 +81,7 @@ public class CustomSchemeNameMemoryTests {
         string[] names = [.. Enumerable.Range(0, 16).Select(i => $"scheme{i}")];
         IntPtr[] pointers = CustomSchemeNameMemory.Allocate(names);
 
+        // Act
         try {
             // Assert
             await Assert.That(pointers.Length).IsEqualTo(16);
@@ -101,6 +104,7 @@ public class CustomSchemeNameMemoryTests {
         try {
             // Assert
             for (int i = 0; i < names.Length; i++) {
+                // Act
                 string? actual = Marshal.PtrToStringAnsi(pointers[i]);
                 await Assert.That(actual).IsEqualTo(names[i]);
             }

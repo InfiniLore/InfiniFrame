@@ -14,6 +14,7 @@ public sealed class InfiniFrameNativeApplicationParametersEqualityComparerTests 
 
     [Test]
     public async Task Equals_SameValues_ReturnsTrue(CancellationToken ct = default) {
+        // Arrange & Act
         var first = new InfiniFrameNativeApplicationParameters {
             WebView2RuntimePath = "runtime",
             NotificationRegistrationId = "notifications",
@@ -21,6 +22,7 @@ public sealed class InfiniFrameNativeApplicationParametersEqualityComparerTests 
             DefaultNotificationIcon = "icon"
         };
 
+        // Assert
         await Assert.That(Comparer.Equals(first, first)).IsTrue();
     }
 
@@ -33,6 +35,7 @@ public sealed class InfiniFrameNativeApplicationParametersEqualityComparerTests 
         string field,
         CancellationToken ct = default
     ) {
+        // Arrange & Act
         var first = new InfiniFrameNativeApplicationParameters();
         InfiniFrameNativeApplicationParameters second = first;
 
@@ -51,6 +54,7 @@ public sealed class InfiniFrameNativeApplicationParametersEqualityComparerTests 
                 break;
         }
 
+        // Assert
         await Assert.That(Comparer.Equals(first, second)).IsFalse();
     }
 }

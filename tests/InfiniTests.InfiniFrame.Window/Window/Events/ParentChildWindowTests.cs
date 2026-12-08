@@ -69,6 +69,7 @@ public class ParentChildWindowTests {
     [OnlyRunOnMacOs]
     [NotInParallelInfiniTests]
     public async Task OnMacOs_ClosingChild_DetachesPooledHostFromParent(CancellationToken ct = default) {
+        // Arrange & Act
         using var parentUtility = InfiniFrameTestWindow.Create(ct);
         IInfiniFrameWindow parent = parentUtility.Window;
         IntPtr childHost;
@@ -83,6 +84,7 @@ public class ParentChildWindowTests {
         parent.Close();
         parent.WaitForClose();
         using var replacement = InfiniFrameTestWindow.Create(ct);
+        // Assert
         await Assert.That(replacement.Window.WindowHandle).IsEqualTo(childHost);
         await Assert.That(replacement.Window.IsClosedOrClosing()).IsFalse();
     }

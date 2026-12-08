@@ -12,6 +12,7 @@ namespace InfiniTests.InfiniFrame.NativeBridge.Managed.Parameters;
 public sealed class InfiniFrameNativeApplicationParametersTests {
     [Test]
     public async Task ReturnAsIsPreservesApplicationParameters(CancellationToken ct = default) {
+        // Arrange & Act
         var parameters = new InfiniFrameNativeApplicationParameters {
             WebView2RuntimePath = "runtime",
             NotificationRegistrationId = "registration",
@@ -26,6 +27,7 @@ public sealed class InfiniFrameNativeApplicationParametersTests {
                 out returned
             );
 
+            // Assert
             await Assert.That(status).IsEqualTo(InfiniFrameNativeInteropStatus.Success);
             var actual =
                 Marshal.PtrToStructure<InfiniFrameNativeApplicationParameters>(returned);

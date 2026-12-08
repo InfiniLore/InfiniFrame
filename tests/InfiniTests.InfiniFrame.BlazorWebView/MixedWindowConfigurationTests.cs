@@ -10,6 +10,7 @@ public sealed class MixedWindowConfigurationTests {
     [NotInParallelInfiniTests]
     [Timeout(60_000)]
     public async Task BlazorWebView_CanTargetOneWindowAlongsidePlainHtml(CancellationToken ct = default) {
+        // Arrange & Act
         if ((!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()) || Environment.Version.Major < 10) return;
 
         await using InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
@@ -29,6 +30,7 @@ public sealed class MixedWindowConfigurationTests {
                 await Task.Delay(100, ct);
             }
 
+            // Assert
             await Assert.That(application.Windows).Count().IsEqualTo(2);
             await Assert.That(application.GetWindow("blazor").Features.Decorations.Title).IsEqualTo("Blazor");
             await Assert.That(application.GetWindow("plain").Features.Decorations.Title).IsNotEqualTo("Blazor");

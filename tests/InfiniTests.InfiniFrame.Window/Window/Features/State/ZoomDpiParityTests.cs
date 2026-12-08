@@ -32,6 +32,7 @@ public class ZoomDpiParityTests {
             builder.Features.State.SetZoomFactor(150);
         }, ct);
         IInfiniFrameWindow window = windowUtility.Window;
+        // Act
         IInfiniFrameWindowBuilder builder = windowUtility.BuilderSnapshot;
 
         // Assert

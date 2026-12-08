@@ -13,6 +13,7 @@ public abstract class ZoomDpiParityAutomationTests : InfiniFramePlaywrightTestBa
     [Test]
     [NotInParallelInfiniAutomationTests]
     public async Task Zoom_SetFromNative_ReadFromJS(CancellationToken ct = default) {
+        // Arrange & Act
         IPage page = await GetRootPageAsync();
 
         RuntimeContext.Window.Features.State.SetZoomFactor(150);
@@ -26,6 +27,7 @@ public abstract class ZoomDpiParityAutomationTests : InfiniFramePlaywrightTestBa
             "async () => await window.infiniframe.window.features.state.getZoomFactorAsync()"
         );
 
+        // Assert
         await Assert.That(nativeZoom).IsEqualTo(150);
         await Assert.That(jsZoom).IsEqualTo(150);
     }
@@ -33,6 +35,7 @@ public abstract class ZoomDpiParityAutomationTests : InfiniFramePlaywrightTestBa
     [Test]
     [NotInParallelInfiniAutomationTests]
     public async Task Zoom_SetFromJS_ReadFromNative(CancellationToken ct = default) {
+        // Arrange & Act
         IPage page = await GetRootPageAsync();
 
         await EvaluateWhenPageReadyAsync(
@@ -45,12 +48,14 @@ public abstract class ZoomDpiParityAutomationTests : InfiniFramePlaywrightTestBa
             stateProvider: () => RuntimeContext.Window.Features.State.ZoomFactor
         );
 
+        // Assert
         await Assert.That(nativeZoom).IsEqualTo(200);
     }
 
     [Test]
     [NotInParallelInfiniAutomationTests]
     public async Task Dpi_NativeAndJS_Match(CancellationToken ct = default) {
+        // Arrange & Act
         IPage page = await GetRootPageAsync();
 
         int nativeDpi = RuntimeContext.Window.Features.Monitors.GetMainMonitorScreenDpi();
@@ -59,6 +64,7 @@ public abstract class ZoomDpiParityAutomationTests : InfiniFramePlaywrightTestBa
             "async () => await window.infiniframe.window.features.monitors.getMainMonitorScreenDpiAsync()"
         );
 
+        // Assert
         await Assert.That(nativeDpi).IsGreaterThan(0);
         await Assert.That(jsDpi).IsEqualTo(nativeDpi);
     }

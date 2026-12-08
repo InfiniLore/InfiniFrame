@@ -12,6 +12,7 @@ public sealed class FullMixedWindowConfigurationTests {
     [NotInParallelInfiniTests]
     [Timeout(60_000)]
     public async Task Application_CanRunPlainServerAndBlazorWindows(CancellationToken ct = default) {
+        // Arrange, Act & Assert
         await RunMixedApplicationAsync(blazorFirst: true, ct);
     }
 
@@ -19,6 +20,7 @@ public sealed class FullMixedWindowConfigurationTests {
     [NotInParallelInfiniTests]
     [Timeout(60_000)]
     public async Task Application_CanRunPlainServerAndBlazorWindows_WhenServerRegisteredFirst(CancellationToken ct = default) {
+        // Arrange, Act & Assert
         await RunMixedApplicationAsync(blazorFirst: false, ct);
     }
 

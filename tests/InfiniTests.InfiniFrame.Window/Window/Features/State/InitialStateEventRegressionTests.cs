@@ -67,6 +67,7 @@ public class InitialStateEventRegressionTests {
             using var windowUtility = InfiniFrameTestWindow.Create(builder: builder => builder
                 .RegisterMinimizedHandler(_ => Interlocked.Increment(ref minimizedCount)), ct);
             await Task.Delay(300, ct);
+            // Assert
             await Assert.That(Volatile.Read(ref minimizedCount)).IsEqualTo(0);
             await Assert.That(windowUtility.Window.Features.State.IsMinimized).IsFalse();
         }

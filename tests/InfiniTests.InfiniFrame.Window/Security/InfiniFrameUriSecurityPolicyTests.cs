@@ -30,6 +30,7 @@ public class InfiniFrameUriSecurityPolicyTests {
 
     [Test]
     public async Task IsTrustedOrigin_AppOrigin_IgnoresPathQueryAndFragment(CancellationToken ct = default) {
+        // Arrange & Act
         var policy = new InfiniFrameUriSecurityPolicy(
             ["app"],
             [],
@@ -40,6 +41,7 @@ public class InfiniFrameUriSecurityPolicyTests {
         bool differentHost = policy.IsTrustedOrigin(new Uri("app://other/index.html"));
         bool differentPort = policy.IsTrustedOrigin(new Uri("app://localhost:4242/index.html"));
 
+        // Assert
         await Assert.That(trusted).IsTrue();
         await Assert.That(differentHost).IsFalse();
         await Assert.That(differentPort).IsFalse();
@@ -47,12 +49,14 @@ public class InfiniFrameUriSecurityPolicyTests {
 
     [Test]
     public async Task IsTrustedOrigin_DefaultPorts_AreComparedByEffectivePort(CancellationToken ct = default) {
+        // Arrange & Act
         var policy = new InfiniFrameUriSecurityPolicy(
             [Uri.UriSchemeHttps],
             [],
             [new Uri("https://example.com/path")]
         );
 
+        // Assert
         await Assert.That(policy.IsTrustedOrigin(new Uri("https://example.com:443/other?x=1#part"))).IsTrue();
         await Assert.That(policy.IsTrustedOrigin(new Uri("https://example.com:444/"))).IsFalse();
     }

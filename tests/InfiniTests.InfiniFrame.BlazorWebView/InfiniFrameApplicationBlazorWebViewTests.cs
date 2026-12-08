@@ -18,6 +18,8 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
     [Test]
     [NotInParallelInfiniTests]
     public async Task UseBlazorWebView_RejectsMultipleTargetWindows() {
+        // Arrange & Act
+        // Assert
         await Assert.That(() => InfiniFrameApplication.CreateBuilder()
                 .UseBlazorWebView(static _ => { }, "main", "settings"))
             .Throws<NotSupportedException>()
@@ -27,6 +29,8 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
     [Test]
     [NotInParallelInfiniTests]
     public async Task UseBlazorWebView_RejectsSecondRegistration_WithNoWindows() {
+        // Arrange & Act
+        // Assert
         await Assert.That(() => InfiniFrameApplication.CreateBuilder()
                 .UseBlazorWebView(static _ => { })
                 .UseBlazorWebView(static _ => { }))
@@ -37,6 +41,8 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
     [Test]
     [NotInParallelInfiniTests]
     public async Task UseBlazorWebView_RejectsSecondRegistration_WithSameWindowId() {
+        // Arrange & Act
+        // Assert
         await Assert.That(() => InfiniFrameApplication.CreateBuilder()
                 .WithWindow("main", static _ => { })
                 .UseBlazorWebView("main", static _ => { })
@@ -48,6 +54,8 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
     [Test]
     [NotInParallelInfiniTests]
     public async Task UseBlazorWebView_RejectsSecondRegistration_WithDifferentWindowIds() {
+        // Arrange & Act
+        // Assert
         await Assert.That(() => InfiniFrameApplication.CreateBuilder()
                 .WithWindow("a", static _ => { })
                 .WithWindow("b", static _ => { })
@@ -60,6 +68,8 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
     [Test]
     [NotInParallelInfiniTests]
     public async Task UseBlazorWebView_RejectsSecondRegistration_ViaWithBlazorWebView() {
+        // Arrange & Act
+        // Assert
         await Assert.That(() => InfiniFrameApplication.CreateBuilder()
                 .UseBlazorWebView(static _ => { })
                 .WithBlazorWebView(static _ => { }))
@@ -70,6 +80,7 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
     [Test]
     [NotInParallelInfiniTests]
     public async Task UseBlazorWebView_PreservesRootComponentsOnSingleRegistration() {
+        // Arrange & Act
         InfiniFrameApplicationBuilder builder = InfiniFrameApplication.CreateBuilder()
             .WithWindow(static _ => { });
 
@@ -82,6 +93,7 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
         await using InfiniFrameApplication application = builder.Build();
 
         var resolved = application.RootServiceProvider.GetRequiredService<IInfiniFrameRootComponentList>();
+        // Assert
         await Assert.That(resolved).IsSameReferenceAs(capturedRootComponents!);
         await Assert.That(resolved).Count().IsEqualTo(1);
     }
@@ -89,6 +101,7 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
     [Test]
     [NotInParallelInfiniTests]
     public async Task UseBlazorWebView_SingleRegistration_TargetsCorrectWindow() {
+        // Arrange & Act
         if ((!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()) || Environment.Version.Major < 8) return;
 
         bool windowResolved = false;
@@ -110,6 +123,7 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
                 await Task.Delay(100, CancellationToken.None);
             }
 
+            // Assert
             await Assert.That(windowResolved).IsTrue();
         }
         finally {
@@ -121,11 +135,13 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
     [Test]
     [NotInParallelInfiniTests]
     public async Task UseBlazorWebView_SingleRegistration_RegistersHandlers() {
+        // Arrange & Act
         await using InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
             .WithWindow(static _ => { })
             .UseBlazorWebView(static _ => { })
             .Build();
 
+        // Assert
         await Assert.That(application.RootServiceProvider.GetRequiredService<IInfiniFrameWebViewManager>()).IsNotNull();
         await Assert.That(application.RootServiceProvider.GetRequiredService<InfiniFrameHttpHandler>()).IsNotNull();
     }
@@ -133,6 +149,7 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
     [Test]
     [NotInParallelInfiniTests]
     public async Task UseBlazorWebView_SingleRegistration_ConfiguresStartupUrl() {
+        // Arrange & Act
         Uri customBaseUri = new("app://my-app/");
         await using InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
             .WithWindow(static _ => { })
@@ -144,6 +161,7 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
 
         var options =
             application.RootServiceProvider.GetRequiredService<IOptions<InfiniFrameBlazorAppConfiguration>>();
+        // Assert
         await Assert.That(options.Value.AppBaseUri).IsEqualTo(customBaseUri);
         await Assert.That(options.Value.HostPage).IsEqualTo("custom.html");
     }
@@ -151,12 +169,14 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
     [Test]
     [NotInParallelInfiniTests]
     public async Task UseBlazorWebView_SingleRegistration_SupportsDisposal() {
+        // Arrange & Act
         await using InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
             .WithWindow(static _ => { })
             .UseBlazorWebView(static _ => { })
             .Build();
 
         var manager = application.RootServiceProvider.GetRequiredService<IInfiniFrameWebViewManager>();
+        // Assert
         await Assert.That(manager).IsNotNull();
         await Assert.That(application.Windows).IsEmpty();
     }
@@ -164,6 +184,7 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
     [Test]
     [NotInParallelInfiniTests]
     public async Task UseBlazorWebView_UsesConfiguredAppBaseUriForHttpClient() {
+        // Arrange & Act
         Uri customBaseUri = new("app://custom-host/");
         await using InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
             .WithWindow(static _ => { })
@@ -172,6 +193,7 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
 
         var client = application.RootServiceProvider.GetRequiredService<HttpClient>();
 
+        // Assert
         await Assert.That(client.BaseAddress).IsEqualTo(customBaseUri);
         await Assert.That(application.RootServiceProvider.GetRequiredService<IOptions<InfiniFrameBlazorAppConfiguration>>().Value.AppBaseUri)
             .IsEqualTo(customBaseUri);
@@ -180,11 +202,13 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
     [Test]
     [NotInParallelInfiniTests]
     public async Task WithBlazorWebView_ReturnsApplicationAndDefersWindowBuild(CancellationToken ct = default) {
+        // Arrange & Act
         await using InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
             .WithWindow(window => window.SetStartPageContent("<html><body>Blazor</body></html>"))
             .UseBlazorWebView(static _ => { })
             .Build();
 
+        // Assert
         await Assert.That(application.Windows).IsEmpty();
         await Assert.That(application.RootServiceProvider.GetService<IInfiniFrameWindowBuilder>()).IsNull();
     }
@@ -193,6 +217,7 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
     [NotInParallelInfiniTests]
     [Timeout(60_000)]
     public async Task UseBlazorWebView_CombinesSingleUnnamedWindowConfiguration(CancellationToken ct = default) {
+        // Arrange & Act
         if ((!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()) || Environment.Version.Major < 10) return;
 
         await using InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
@@ -207,6 +232,7 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
                 await Task.Delay(100, ct);
             }
 
+            // Assert
             await Assert.That(application.Windows).Count().IsEqualTo(1);
             await Assert.That(application.Windows[0].Features.Decorations.Title).IsEqualTo("Combined Blazor window");
         }
@@ -220,11 +246,13 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
     [Test]
     [NotInParallelInfiniTests]
     public async Task UseBlazorWebView_BuildApplication_RegistersAllExpectedServices() {
+        // Arrange & Act
         await using InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
             .WithWindow(static _ => { })
             .UseBlazorWebView(static _ => { })
             .Build();
 
+        // Assert
         await Assert.That(application.RootServiceProvider.GetRequiredService<IInfiniFrameWebViewManager>()).IsNotNull();
         await Assert.That(application.RootServiceProvider.GetRequiredService<InfiniFrameHttpHandler>()).IsNotNull();
         await Assert.That(application.RootServiceProvider.GetRequiredService<HttpClient>()).IsNotNull();
@@ -235,6 +263,7 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
     [Test]
     [NotInParallelInfiniTests]
     public async Task UseBlazorWebView_BuildApplication_SetsDefaultAppBaseUri() {
+        // Arrange & Act
         await using InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
             .WithWindow(static _ => { })
             .UseBlazorWebView(static _ => { })
@@ -249,6 +278,7 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
     [Test]
     [NotInParallelInfiniTests]
     public async Task UseBlazorWebView_BuildApplication_RegistersRootComponentsFromConfiguration() {
+        // Arrange & Act
         InfiniFrameApplicationBuilder builder = InfiniFrameApplication.CreateBuilder()
             .WithWindow(static _ => { });
 
@@ -260,12 +290,14 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
         await using InfiniFrameApplication application = builder.Build();
 
         var resolved = application.RootServiceProvider.GetRequiredService<IInfiniFrameRootComponentList>();
+        // Assert
         await Assert.That(resolved).Count().IsEqualTo(2);
     }
 
     [Test]
     [NotInParallelInfiniTests]
     public async Task UseBlazorWebView_BuildApplication_RegistersJsComponentConfiguration() {
+        // Arrange & Act
         await using InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
             .WithWindow(static _ => { })
             .UseBlazorWebView(static _ => { })
@@ -273,6 +305,7 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
 
         var jsConfig =
             application.RootServiceProvider.GetRequiredService<IInfiniFrameJsComponentConfiguration>();
+        // Assert
         await Assert.That(jsConfig).IsNotNull();
         await Assert.That(jsConfig.JSComponents).IsNotNull();
     }
@@ -280,6 +313,7 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
     [Test]
     [NotInParallelInfiniTests]
     public async Task UseBlazorWebView_BuildApplication_HttpClientUsesConfiguredBaseUri() {
+        // Arrange & Act
         Uri customUri = new("app://custom-scheme/");
         await using InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
             .WithWindow(static _ => { })
@@ -287,12 +321,14 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
             .Build();
 
         var client = application.RootServiceProvider.GetRequiredService<HttpClient>();
+        // Assert
         await Assert.That(client.BaseAddress).IsEqualTo(customUri);
     }
 
     [Test]
     [NotInParallelInfiniTests]
     public async Task UseBlazorWebView_BuildApplication_CanBeDisposedWithoutRunning(CancellationToken ct = default) {
+        // Arrange & Act
         InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
             .WithWindow(static _ => { })
             .UseBlazorWebView(static _ => { })
@@ -300,6 +336,7 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
 
         await application.DisposeAsync();
 
+        // Assert
         await Assert.That(application.Windows).IsEmpty();
     }
 
@@ -307,6 +344,7 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
     [NotInParallelInfiniTests]
     [Timeout(60_000)]
     public async Task UseBlazorWebView_StartupAndShutdown_CompletesCleanly(CancellationToken ct = default) {
+        // Arrange & Act
         if ((!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()) || Environment.Version.Major < 8) return;
 
         await using InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
@@ -321,6 +359,7 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
                 await Task.Delay(100, ct);
             }
 
+            // Assert
             await Assert.That(application.Windows).Count().IsEqualTo(1);
             application.Shutdown();
             await runTask.WaitAsync(TimeSpan.FromSeconds(30), ct);

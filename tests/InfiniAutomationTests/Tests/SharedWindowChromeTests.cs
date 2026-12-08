@@ -46,6 +46,7 @@ public abstract class SharedWindowChromeTests : InfiniFramePlaywrightTestBase {
     [Test]
     [NotInParallelInfiniAutomationTests]
     public async Task WindowChromeModule_Exists(CancellationToken ct = default) {
+        // Arrange & Act
         IPage page = await GetRootPageAsync();
 
         bool exists = await EvaluateWhenPageReadyAsync<bool>(
@@ -53,12 +54,14 @@ public abstract class SharedWindowChromeTests : InfiniFramePlaywrightTestBase {
             "() => window.infiniframe?.windowChrome !== undefined && window.infiniframe?.windowChrome !== null"
         );
 
+        // Assert
         await Assert.That(exists).IsTrue();
     }
 
     [Test]
     [NotInParallelInfiniAutomationTests]
     public async Task WindowChrome_DataAttributeDragRegion_IsDetected(CancellationToken ct = default) {
+        // Arrange & Act
         IPage page = await GetRootPageAsync();
 
         try {
@@ -74,6 +77,7 @@ public abstract class SharedWindowChromeTests : InfiniFramePlaywrightTestBase {
                 .dispatchEvent(new PointerEvent('pointerdown', { button: 0, pointerId: 1, bubbles: true }));
             """);
 
+            // Assert
             await Assert.That(await HasMessageAsync(page, "true")).IsTrue();
         }
         finally {
@@ -84,6 +88,7 @@ public abstract class SharedWindowChromeTests : InfiniFramePlaywrightTestBase {
     [Test]
     [NotInParallelInfiniAutomationTests]
     public async Task WindowChrome_DataAttributeResize_IsDetected(CancellationToken ct = default) {
+        // Arrange & Act
         IPage page = await GetRootPageAsync();
 
         try {
@@ -101,6 +106,7 @@ public abstract class SharedWindowChromeTests : InfiniFramePlaywrightTestBase {
             el.dispatchEvent(new PointerEvent('pointerup', { button: 0, pointerId: 1, bubbles: true }));
             """);
 
+            // Assert
             await Assert.That(await HasMessageAsync(page, "m.payload?.command?.includes('resize')")).IsTrue();
         }
         finally {
@@ -111,6 +117,7 @@ public abstract class SharedWindowChromeTests : InfiniFramePlaywrightTestBase {
     [Test]
     [NotInParallelInfiniAutomationTests]
     public async Task WindowChrome_MinimizeButton_SendsMinimizeMessage(CancellationToken ct = default) {
+        // Arrange & Act
         IPage page = await GetRootPageAsync();
 
         try {
@@ -124,6 +131,7 @@ public abstract class SharedWindowChromeTests : InfiniFramePlaywrightTestBase {
             await EvaluateWhenPageReadyAsync(page,
                 "document.getElementById('test-minimize-btn').click()");
 
+            // Assert
             await Assert.That(await HasMessageAsync(page, "m.payload?.command?.includes('minimize')")).IsTrue();
         }
         finally {
@@ -134,6 +142,7 @@ public abstract class SharedWindowChromeTests : InfiniFramePlaywrightTestBase {
     [Test]
     [NotInParallelInfiniAutomationTests]
     public async Task WindowChrome_MaximizeButton_SendsToggleMaximizeMessage(CancellationToken ct = default) {
+        // Arrange & Act
         IPage page = await GetRootPageAsync();
 
         try {
@@ -147,6 +156,7 @@ public abstract class SharedWindowChromeTests : InfiniFramePlaywrightTestBase {
             await EvaluateWhenPageReadyAsync(page,
                 "document.getElementById('test-maximize-btn').click()");
 
+            // Assert
             await Assert.That(await HasMessageAsync(page, "m.payload?.command?.includes('toggleMaximize')")).IsTrue();
         }
         finally {
@@ -157,6 +167,7 @@ public abstract class SharedWindowChromeTests : InfiniFramePlaywrightTestBase {
     [Test]
     [NotInParallelInfiniAutomationTests]
     public async Task WindowChrome_CloseButton_SendsCloseMessage(CancellationToken ct = default) {
+        // Arrange & Act
         IPage page = await GetRootPageAsync();
 
         try {
@@ -170,6 +181,7 @@ public abstract class SharedWindowChromeTests : InfiniFramePlaywrightTestBase {
             await EvaluateWhenPageReadyAsync(page,
                 "document.getElementById('test-close-btn').click()");
 
+            // Assert
             await Assert.That(await HasMessageAsync(page, "m.payload?.command?.includes(':close')")).IsTrue();
         }
         finally {
@@ -180,6 +192,7 @@ public abstract class SharedWindowChromeTests : InfiniFramePlaywrightTestBase {
     [Test]
     [NotInParallelInfiniAutomationTests]
     public async Task WindowChrome_DoubleClickDragRegion_SendsToggleMaximizeMessage(CancellationToken ct = default) {
+        // Arrange & Act
         IPage page = await GetRootPageAsync();
 
         try {
@@ -195,6 +208,7 @@ public abstract class SharedWindowChromeTests : InfiniFramePlaywrightTestBase {
             el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
             """);
 
+            // Assert
             await Assert.That(await HasMessageAsync(page, "m.payload?.command?.includes('toggleMaximize')")).IsTrue();
         }
         finally {
@@ -205,6 +219,7 @@ public abstract class SharedWindowChromeTests : InfiniFramePlaywrightTestBase {
     [Test]
     [NotInParallelInfiniAutomationTests]
     public async Task WindowChrome_Register_WithExplicitConfig_AttachesToMatchingElements(CancellationToken ct = default) {
+        // Arrange & Act
         IPage page = await GetRootPageAsync();
 
         try {
@@ -224,6 +239,7 @@ public abstract class SharedWindowChromeTests : InfiniFramePlaywrightTestBase {
             await EvaluateWhenPageReadyAsync(page,
                 "document.getElementById('test-minimize-btn').click()");
 
+            // Assert
             await Assert.That(await HasMessageAsync(page, "m.payload?.command?.includes('minimize')")).IsTrue();
         }
         finally {
@@ -234,6 +250,7 @@ public abstract class SharedWindowChromeTests : InfiniFramePlaywrightTestBase {
     [Test]
     [NotInParallelInfiniAutomationTests]
     public async Task WindowChrome_Unregister_DetachesAllListeners(CancellationToken ct = default) {
+        // Arrange & Act
         IPage page = await GetRootPageAsync();
 
         try {
@@ -255,6 +272,7 @@ public abstract class SharedWindowChromeTests : InfiniFramePlaywrightTestBase {
                 "() => window.__testMessageLog.length"
             );
 
+            // Assert
             await Assert.That(messageCount).IsEqualTo(0);
         }
         finally {

@@ -51,6 +51,7 @@ public class NotificationOperationTests {
             await operation;
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) {
+            // Act
             canceled = true;
         }
 

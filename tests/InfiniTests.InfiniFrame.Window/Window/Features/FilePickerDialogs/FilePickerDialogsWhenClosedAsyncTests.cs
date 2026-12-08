@@ -53,6 +53,7 @@ public class FilePickerDialogsWhenClosedAsyncTests {
     [NotInParallelInfiniTests]
     [DefaultTimeout(30_000)]
     public async Task ShowOpenFileAsync_Cancellation_ClosesNativeDialog(CancellationToken ct) {
+        // Arrange & Act
         using var windowUtility = InfiniFrameTestWindow.Create(ct);
         IInfiniFrameWindow window = windowUtility.Window;
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -72,6 +73,7 @@ public class FilePickerDialogsWhenClosedAsyncTests {
         }
 
         await WaitForOperationCompletion(window, ct);
+        // Assert
         await Assert.That(canceled).IsTrue();
         await Assert.That(window.GetDebugDiagnostics().LastOperation?.FinalState).IsEqualTo("Cancelled");
     }

@@ -15,6 +15,7 @@ public class InfiniFrameUriSecurityPolicyAdditionalTests {
     [Test]
     public async Task Default_HasHttpsHttpAndAppNavigationSchemes(CancellationToken ct = default) {
         // Arrange
+        // Act
         IInfiniFrameUriSecurityPolicy policy = InfiniFrameUriSecurityPolicy.Default;
 
         // Assert
@@ -26,6 +27,7 @@ public class InfiniFrameUriSecurityPolicyAdditionalTests {
     [Test]
     public async Task Default_HasHttpsHttpAndMailtoExternalSchemes(CancellationToken ct = default) {
         // Arrange
+        // Act
         IInfiniFrameUriSecurityPolicy policy = InfiniFrameUriSecurityPolicy.Default;
 
         // Assert
@@ -39,6 +41,7 @@ public class InfiniFrameUriSecurityPolicyAdditionalTests {
         // Arrange
 
         // Assert
+        // Act & Assert
         await Assert.That(InfiniFrameUriSecurityPolicy.Default.TrustAllOrigins).IsFalse();
     }
 
@@ -47,6 +50,7 @@ public class InfiniFrameUriSecurityPolicyAdditionalTests {
         // Arrange
 
         // Assert
+        // Act & Assert
         await Assert.That(InfiniFrameUriSecurityPolicy.Default.TrustedOrigins.Count).IsEqualTo(0);
     }
 
@@ -247,6 +251,7 @@ public class InfiniFrameUriSecurityPolicyAdditionalTests {
             ["HTTPS"],
             ["MAILTO"],
             []
+        // Act
         );
 
         // Assert
@@ -261,6 +266,7 @@ public class InfiniFrameUriSecurityPolicyAdditionalTests {
             [null!, "", "  ", Uri.UriSchemeHttps],
             [null!, "\t", Uri.UriSchemeMailto],
             []
+        // Act
         );
 
         // Assert
@@ -278,6 +284,7 @@ public class InfiniFrameUriSecurityPolicyAdditionalTests {
             [Uri.UriSchemeHttps],
             [],
             [new Uri("https://valid.example/"), new Uri("/relative", UriKind.Relative)]
+        // Act
         );
 
         // Assert
@@ -291,6 +298,7 @@ public class InfiniFrameUriSecurityPolicyAdditionalTests {
             [Uri.UriSchemeHttps],
             [],
             [new Uri("https://example.com/a"), new Uri("https://example.com/b")]
+        // Act
         );
 
         // Assert
@@ -305,6 +313,7 @@ public class InfiniFrameUriSecurityPolicyAdditionalTests {
         // Arrange
 
         // Assert
+        // Act & Assert
         await Assert.That(InfiniFrameUriSecurityPolicy.Default.IsNavigationSchemeAllowed("ftp")).IsFalse();
     }
 
@@ -316,6 +325,7 @@ public class InfiniFrameUriSecurityPolicyAdditionalTests {
         // Arrange
 
         // Assert
+        // Act & Assert
         await Assert.That(InfiniFrameUriSecurityPolicy.Default.IsExternalSchemeAllowed("ftp")).IsFalse();
     }
 }

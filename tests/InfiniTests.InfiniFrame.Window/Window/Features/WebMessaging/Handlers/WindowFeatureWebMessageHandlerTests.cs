@@ -19,6 +19,7 @@ public class WindowFeatureWebMessageHandlerTests {
     [Arguments("{\"command\":\"__infiniframe:window:features:decorations:\"}")]
     [Arguments("{\"command\":\"__infiniframe:window:features:decorations:title:extra\"}")]
     public async Task TryParseRequest_InvalidPayload_IsRejected(string? payload) {
+        // Arrange
         // Act
         bool success = WindowFeatureWebMessageHandler.TryParseRequest(payload, out _);
 

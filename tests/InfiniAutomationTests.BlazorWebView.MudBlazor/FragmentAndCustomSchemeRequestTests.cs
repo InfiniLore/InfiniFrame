@@ -18,6 +18,7 @@ public sealed class FragmentAndCustomSchemeRequestTests : InfiniFramePlaywrightT
     [NotInParallelInfiniAutomationTests]
     [Timeout(60_000)]
     public async Task FragmentNavigation_PreservesUrlAndSupportsFetchXhrAndMessaging(CancellationToken ct = default) {
+        // Arrange & Act
         IPage page = await GetRootPageAsync();
         var fragmentUri = new Uri("app://localhost/#settings");
 
@@ -40,6 +41,7 @@ public sealed class FragmentAndCustomSchemeRequestTests : InfiniFramePlaywrightT
             """
         );
 
+        // Assert
         await Assert.That(page.Url).IsEqualTo(fragmentUri.AbsoluteUri);
         await Assert.That(pageState.GetProperty("url").GetString()).IsEqualTo(fragmentUri.AbsoluteUri);
         await Assert.That(pageState.GetProperty("hash").GetString()).IsEqualTo("#settings");

@@ -45,12 +45,14 @@ public class ShowMessageTests {
     [Test]
     [NotInParallelInfiniTests]
     public async Task ShowMessageAsync_WhenClosed_ReturnsCancel(CancellationToken ct) {
+        // Arrange & Act
         using var windowUtility = InfiniFrameTestWindow.Create(ct);
         IInfiniFrameWindow window = windowUtility.Window;
         await EnsureWindowClosed(window, ct);
 
         InfiniFrameDialogResult result = await window.ShowMessageAsync("title", "body", ct: ct);
 
+        // Assert
         await Assert.That(result).IsEqualTo(InfiniFrameDialogResult.Cancel);
     }
 
@@ -58,6 +60,7 @@ public class ShowMessageTests {
     [NotInParallelInfiniTests]
     [DefaultTimeout(30_000)]
     public async Task ShowMessageAsync_Cancellation_ClosesNativeDialog(CancellationToken ct) {
+        // Arrange & Act
         using var windowUtility = InfiniFrameTestWindow.Create(ct);
         IInfiniFrameWindow window = windowUtility.Window;
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -78,6 +81,7 @@ public class ShowMessageTests {
         }
 
         await WaitForOperationCompletion(window, ct);
+        // Assert
         await Assert.That(canceled).IsTrue();
         await Assert.That(window.GetDebugDiagnostics().LastOperation?.FinalState).IsEqualTo("Cancelled");
     }

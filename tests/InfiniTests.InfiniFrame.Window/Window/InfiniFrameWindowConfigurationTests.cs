@@ -17,6 +17,7 @@ public class InfiniFrameWindowConfigurationTests {
     [Test]
     public async Task ParentWindow_Default_ShouldBeNull(CancellationToken ct = default) {
         // Arrange
+        // Act
         var config = new InfiniFrameWindowConfiguration();
 
         // Assert
@@ -42,6 +43,7 @@ public class InfiniFrameWindowConfigurationTests {
     [Test]
     public async Task ChildWindowsInternal_Default_ShouldBeEmpty(CancellationToken ct = default) {
         // Arrange
+        // Act
         var config = new InfiniFrameWindowConfiguration();
 
         // Assert
@@ -67,6 +69,7 @@ public class InfiniFrameWindowConfigurationTests {
     [Test]
     public async Task ChildWindowsLock_IsNotNull(CancellationToken ct = default) {
         // Arrange
+        // Act
         var config = new InfiniFrameWindowConfiguration();
 
         // Assert
@@ -118,6 +121,7 @@ public class InfiniFrameWindowConfigurationTests {
     [Test]
     public async Task StartupParameters_Default_HasDefaultValues(CancellationToken ct = default) {
         // Arrange
+        // Act
         var config = new InfiniFrameWindowConfiguration();
 
         // Assert

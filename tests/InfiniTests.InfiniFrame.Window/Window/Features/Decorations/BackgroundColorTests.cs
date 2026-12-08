@@ -75,6 +75,7 @@ public class BackgroundColorTests {
             builder.Features.Decorations.SetBackgroundColor(value);
         }, ct);
         IInfiniFrameWindow window = windowUtility.Window;
+        // Act
         IInfiniFrameWindowBuilder builder = windowUtility.BuilderSnapshot;
 
         // Assert
@@ -90,11 +91,13 @@ public class BackgroundColorTests {
     [Arguments(null)]
     [Arguments("transparent")]
     public async Task AtWindowStage_DirectAssignment(string? value, CancellationToken ct) {
+        // Arrange & Act
         using var windowUtility = InfiniFrameTestWindow.Create(ct);
         IInfiniFrameWindow window = windowUtility.Window;
 
         window.Features.Decorations.SetBackgroundColor(value);
 
+        // Assert
         await Assert.That(window.Features.Decorations.BackgroundColor).IsEqualTo(value);
     }
 
@@ -105,20 +108,24 @@ public class BackgroundColorTests {
     [Arguments(null)]
     [Arguments("transparent")]
     public async Task AtWindowStage_ExtensionAssignment(string? value, CancellationToken ct) {
+        // Arrange & Act
         using var windowUtility = InfiniFrameTestWindow.Create(ct);
         IInfiniFrameWindow window = windowUtility.Window;
 
         IInfiniFrameWindow returnedWindow = window.SetBackgroundColor(value);
 
+        // Assert
         await Assert.That(returnedWindow).IsSameReferenceAs(window);
         await Assert.That(window.Features.Decorations.BackgroundColor).IsEqualTo(value);
     }
 
     [Test]
     public async Task AtWindowStage_InvalidColor_ThrowsArgumentException(CancellationToken ct) {
+        // Arrange & Act
         using var windowUtility = InfiniFrameTestWindow.Create(ct);
         IInfiniFrameWindow window = windowUtility.Window;
 
+        // Assert
         await Assert.That(() => window.Features.Decorations.SetBackgroundColor("invalid"))
             .Throws<ArgumentException>();
     }
@@ -130,8 +137,10 @@ public class BackgroundColorTests {
     [Arguments("#80FF0000", (byte)255, (byte)0, (byte)0, (byte)128)]
     [Arguments("#00000000", (byte)0, (byte)0, (byte)0, (byte)0)]
     public async Task ParseBackgroundColor_ParsesHexCorrectly(string hex, byte expectedR, byte expectedG, byte expectedB, byte expectedA, CancellationToken ct) {
+        // Arrange & Act
         ColorUtility.ParseBackgroundColor(hex, out byte r, out byte g, out byte b, out byte a);
 
+        // Assert
         await Assert.That(r).IsEqualTo(expectedR);
         await Assert.That(g).IsEqualTo(expectedG);
         await Assert.That(b).IsEqualTo(expectedB);
@@ -140,8 +149,10 @@ public class BackgroundColorTests {
 
     [Test]
     public async Task ParseBackgroundColor_Transparent_ReturnsZeros(CancellationToken ct) {
+        // Arrange & Act
         ColorUtility.ParseBackgroundColor("transparent", out byte r, out byte g, out byte b, out byte a);
 
+        // Assert
         await Assert.That(r).IsEqualTo((byte)0);
         await Assert.That(g).IsEqualTo((byte)0);
         await Assert.That(b).IsEqualTo((byte)0);
@@ -150,8 +161,10 @@ public class BackgroundColorTests {
 
     [Test]
     public async Task ParseBackgroundColor_Null_ReturnsZeros(CancellationToken ct) {
+        // Arrange & Act
         ColorUtility.ParseBackgroundColor(null, out byte r, out byte g, out byte b, out byte a);
 
+        // Assert
         await Assert.That(r).IsEqualTo((byte)0);
         await Assert.That(g).IsEqualTo((byte)0);
         await Assert.That(b).IsEqualTo((byte)0);
@@ -164,6 +177,8 @@ public class BackgroundColorTests {
     [Arguments("#GG0000")]
     [Arguments("")]
     public async Task IsValidBackgroundColor_InvalidFormats_ReturnsFalse(string? invalid, CancellationToken ct) {
+        // Arrange & Act
+        // Assert
         await Assert.That(ColorUtility.IsValidBackgroundColor(invalid)).IsFalse();
     }
 
@@ -174,6 +189,8 @@ public class BackgroundColorTests {
     [Arguments(null)]
     [Arguments("transparent")]
     public async Task IsValidBackgroundColor_ValidFormats_ReturnsTrue(string? valid, CancellationToken ct) {
+        // Arrange & Act
+        // Assert
         await Assert.That(ColorUtility.IsValidBackgroundColor(valid)).IsTrue();
     }
 }

@@ -18,6 +18,7 @@ public sealed class CustomSchemeCorsHeaderTests : InfiniFramePlaywrightTestBase 
     [NotInParallelInfiniAutomationTests]
     [Timeout(60_000)]
     public async Task Fetch_SameOrigin_IncludesCorsHeaders(CancellationToken ct = default) {
+        // Arrange & Act
         IPage page = await GetRootPageAsync();
 
         var fetchResult = await EvaluateWhenPageReadyAsync<JsonElement>(
@@ -43,6 +44,7 @@ public sealed class CustomSchemeCorsHeaderTests : InfiniFramePlaywrightTestBase 
             }
             """
         );
+        // Assert
         await Assert.That(fetchResult.GetProperty("status").GetInt32()).IsEqualTo(200);
         await Assert.That(fetchResult.GetProperty("contentType").GetString()).StartsWith("application/json");
         // WebView2 strips all CORS headers from custom scheme responses so they are not
@@ -61,6 +63,7 @@ public sealed class CustomSchemeCorsHeaderTests : InfiniFramePlaywrightTestBase 
     [NotInParallelInfiniAutomationTests]
     [Timeout(60_000)]
     public async Task Xhr_SameOrigin_IncludesCorsHeaders(CancellationToken ct = default) {
+        // Arrange & Act
         IPage page = await GetRootPageAsync();
 
         var xhrResult = await EvaluateWhenPageReadyAsync<JsonElement>(
@@ -85,6 +88,7 @@ public sealed class CustomSchemeCorsHeaderTests : InfiniFramePlaywrightTestBase 
             })
             """
         );
+        // Assert
         await Assert.That(xhrResult.GetProperty("status").GetInt32()).IsEqualTo(200);
         await Assert.That(xhrResult.GetProperty("contentType").GetString()).StartsWith("application/json");
         // WebView2 strips all CORS headers from custom scheme responses so they are not
@@ -103,6 +107,7 @@ public sealed class CustomSchemeCorsHeaderTests : InfiniFramePlaywrightTestBase 
     [NotInParallelInfiniAutomationTests]
     [Timeout(60_000)]
     public async Task Fetch_CustomScheme_VariousContentTypes(CancellationToken ct = default) {
+        // Arrange & Act
         IPage page = await GetRootPageAsync();
 
         var fetchJsonResult = await EvaluateWhenPageReadyAsync<JsonElement>(
@@ -124,6 +129,7 @@ public sealed class CustomSchemeCorsHeaderTests : InfiniFramePlaywrightTestBase 
             }
             """
         );
+        // Assert
         await Assert.That(fetchJsonResult.GetProperty("status").GetInt32()).IsEqualTo(200);
         await Assert.That(fetchJsonResult.GetProperty("contentType").GetString()).StartsWith("application/json");
 
@@ -154,6 +160,7 @@ public sealed class CustomSchemeCorsHeaderTests : InfiniFramePlaywrightTestBase 
     [NotInParallelInfiniAutomationTests]
     [Timeout(60_000)]
     public async Task Fetch_CustomScheme_HandlerReturnsNotFound_Verify404(CancellationToken ct = default) {
+        // Arrange & Act
         IPage page = await GetRootPageAsync();
 
         var fetchResult = await EvaluateWhenPageReadyAsync<JsonElement>(
@@ -182,6 +189,7 @@ public sealed class CustomSchemeCorsHeaderTests : InfiniFramePlaywrightTestBase 
         // Some platforms may throw a JS error (status -1) or return non-standard codes.
         int status = fetchResult.GetProperty("status").GetInt32();
         bool isExpectedError = status is 200 or 404 or 0 or -1 or 500 or 501 or 502;
+        // Assert
         await Assert.That(isExpectedError).IsTrue();
     }
 }

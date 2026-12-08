@@ -29,9 +29,11 @@ public abstract class SharedWindowFeatureMirroringTests : InfiniFramePlaywrightT
     [Test]
     [NotInParallelInfiniAutomationTests]
     public async Task BrowserFeature_Getters_ShouldMirrorNativeWindow(CancellationToken ct = default) {
+        // Arrange & Act
         IPage page = await GetRootPageAsync();
         JsonElement actual = await ProbeFeatureAsync(page, "browser");
 
+        // Assert
         await Assert.That(actual.GetProperty("contextMenu").GetBoolean()).IsEqualTo(RuntimeContext.Window.Features.Browser.IsContextMenuEnabled);
         await Assert.That(actual.GetProperty("mediaAutoplay").GetBoolean()).IsEqualTo(RuntimeContext.Window.Features.Browser.IsMediaAutoplayEnabled);
         await Assert.That(actual.GetProperty("userAgent").GetString()).IsEqualTo(RuntimeContext.Window.Features.Browser.UserAgent);
@@ -42,9 +44,11 @@ public abstract class SharedWindowFeatureMirroringTests : InfiniFramePlaywrightT
     [Test]
     [NotInParallelInfiniAutomationTests]
     public async Task DecorationsFeature_Getters_ShouldMirrorNativeWindow(CancellationToken ct = default) {
+        // Arrange & Act
         IPage page = await GetRootPageAsync();
         JsonElement actual = await ProbeFeatureAsync(page, "decorations");
 
+        // Assert
         await Assert.That(actual.GetProperty("chromeless").GetBoolean()).IsEqualTo(RuntimeContext.Window.Features.Decorations.IsChromeless);
         await Assert.That(actual.GetProperty("transparent").GetBoolean()).IsEqualTo(RuntimeContext.Window.Features.Decorations.IsTransparent);
         await Assert.That(actual.GetProperty("title").GetString()).IsEqualTo(RuntimeContext.Window.Features.Decorations.Title);
@@ -54,9 +58,11 @@ public abstract class SharedWindowFeatureMirroringTests : InfiniFramePlaywrightT
     [Test]
     [NotInParallelInfiniAutomationTests]
     public async Task PositionFeature_Getters_ShouldMirrorNativeWindow(CancellationToken ct = default) {
+        // Arrange & Act
         IPage page = await GetRootPageAsync();
         JsonElement actual = await ProbeFeatureAsync(page, "position");
 
+        // Assert
         await Assert.That(actual.GetProperty("location").GetProperty("x").GetInt32()).IsEqualTo(RuntimeContext.Window.Features.Position.Location.X);
         await Assert.That(actual.GetProperty("location").GetProperty("y").GetInt32()).IsEqualTo(RuntimeContext.Window.Features.Position.Location.Y);
         await Assert.That(actual.GetProperty("top").GetInt32()).IsEqualTo(RuntimeContext.Window.Features.Position.Top);
@@ -66,9 +72,11 @@ public abstract class SharedWindowFeatureMirroringTests : InfiniFramePlaywrightT
     [Test]
     [NotInParallelInfiniAutomationTests]
     public async Task SizeFeature_Getters_ShouldMirrorNativeWindow(CancellationToken ct = default) {
+        // Arrange & Act
         IPage page = await GetRootPageAsync();
         JsonElement actual = await ProbeFeatureAsync(page, "size");
 
+        // Assert
         await Assert.That(actual.GetProperty("size").GetProperty("width").GetInt32()).IsEqualTo(RuntimeContext.Window.Features.Size.Width);
         await Assert.That(actual.GetProperty("size").GetProperty("height").GetInt32()).IsEqualTo(RuntimeContext.Window.Features.Size.Height);
         await Assert.That(actual.GetProperty("width").GetInt32()).IsEqualTo(RuntimeContext.Window.Features.Size.Width);
@@ -79,9 +87,11 @@ public abstract class SharedWindowFeatureMirroringTests : InfiniFramePlaywrightT
     [Test]
     [NotInParallelInfiniAutomationTests]
     public async Task StateFeature_Getters_ShouldMirrorNativeWindow(CancellationToken ct = default) {
+        // Arrange & Act
         IPage page = await GetRootPageAsync();
         JsonElement actual = await ProbeFeatureAsync(page, "state");
 
+        // Assert
         await Assert.That(actual.GetProperty("fullScreen").GetBoolean()).IsEqualTo(RuntimeContext.Window.Features.State.IsFullScreen);
         await Assert.That(actual.GetProperty("maximized").GetBoolean()).IsEqualTo(RuntimeContext.Window.Features.State.IsMaximized);
         await Assert.That(actual.GetProperty("minimized").GetBoolean()).IsEqualTo(RuntimeContext.Window.Features.State.IsMinimized);
@@ -93,9 +103,11 @@ public abstract class SharedWindowFeatureMirroringTests : InfiniFramePlaywrightT
     [Test]
     [NotInParallelInfiniAutomationTests]
     public async Task LifecycleAndMonitorFeatures_Getters_ShouldMirrorNativeWindow(CancellationToken ct = default) {
+        // Arrange & Act
         IPage page = await GetRootPageAsync();
         JsonElement actual = await ProbeFeatureAsync(page, "lifecycle-monitors");
 
+        // Assert
         await Assert.That(actual.GetProperty("closedOrClosing").GetBoolean()).IsEqualTo(RuntimeContext.Window.Features.Lifecycle.IsClosedOrClosing());
         await Assert.That((int)actual.GetProperty("dpi").GetDouble()).IsEqualTo(RuntimeContext.Window.Features.Monitors.GetMainMonitorScreenDpi());
     }
@@ -103,6 +115,7 @@ public abstract class SharedWindowFeatureMirroringTests : InfiniFramePlaywrightT
     [Test]
     [NotInParallelInfiniAutomationTests]
     public async Task StateCachedBounds_ShouldMirrorInBothDirectionsAndRestoreState(CancellationToken ct = default) {
+        // Arrange & Act
         IPage page = await GetRootPageAsync();
         IStateInfiniFrameWindowFeature state = RuntimeContext.Window.Features.State;
         Rectangle originalFullScreen = state.CachedPreFullScreenBounds;
@@ -127,6 +140,7 @@ public abstract class SharedWindowFeatureMirroringTests : InfiniFramePlaywrightT
             var returned = await page.EvaluateAsync<JsonElement>(
                 "async () => { const state = window.infiniframe.window.features.state; return { fullScreen: await state.getCachedPreFullScreenBoundsAsync(), maximized: await state.getCachedPreMaximizedBoundsAsync() }; }");
 
+            // Assert
             await AssertRectangleAsync(returned.GetProperty("fullScreen"), fromNativeFullScreen);
             await AssertRectangleAsync(returned.GetProperty("maximized"), fromNativeMaximized);
         }
