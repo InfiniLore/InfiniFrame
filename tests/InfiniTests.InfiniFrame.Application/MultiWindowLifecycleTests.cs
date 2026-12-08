@@ -59,10 +59,12 @@ public sealed class MultiWindowLifecycleTests {
     public async Task ClosingOneWindow_DoesNotCloseItsSiblings(CancellationToken ct = default) {
         if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS() || Environment.Version.Major < 8) return;
 
+        // Arrange
         await using InfiniFrameApplication application = InfiniFrameApplication.Initialize()
             .WithWindow("main", builder => builder.SetStartPageContent("<html><body>Main</body></html>"))
             .WithWindow("settings", builder => builder.SetStartPageContent("<html><body>Settings</body></html>"));
 
+        // Act
         Task runTask = application.RunAsync(ct);
         try {
             for (int attempt = 0; attempt < 100 && application.Windows.Count < 2; attempt++) {
@@ -70,14 +72,18 @@ public sealed class MultiWindowLifecycleTests {
                 await Task.Delay(100, ct);
             }
 
+            // Assert
             await Assert.That(application.Windows).Count().IsEqualTo(2);
             await Assert.That(application.TryGetWindow("unknown")).IsNull();
             await Assert.That(() => application.GetWindow("unknown")).Throws<KeyNotFoundException>();
+
+            // Act
             await application.GetWindow("main").CloseAsync();
 
             for (int attempt = 0; attempt < 100 && application.TryGetWindow("main") is not null; attempt++)
                 await Task.Delay(50, ct);
 
+            // Assert
             await Assert.That(application.TryGetWindow("main")).IsNull();
             await Assert.That(() => application.GetWindow("main")).Throws<KeyNotFoundException>();
             await Assert.That(application.TryGetWindow("settings")).IsNotNull();

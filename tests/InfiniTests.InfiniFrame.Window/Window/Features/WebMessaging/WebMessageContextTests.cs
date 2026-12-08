@@ -69,6 +69,7 @@ public class WebMessageContextTests {
 
     [Test]
     public async Task OnWebMessageReceived_RejectsRawMalformedUnsupportedAndOversizedMessages(CancellationToken ct = default) {
+        // Arrange
         var eventsStore = new InfiniFrameEventsStore();
         var events = new InfiniFrameEvents(eventsStore, NullLogger<InfiniFrameEvents>.Instance);
         var window = new RecordingInfiniFrameWindowSubstitute();
@@ -85,12 +86,14 @@ public class WebMessageContextTests {
             "text",
             "{broken",
             """{"id":"example","command":"Post","version":1,"data":"text"}""",
-            new string('x', InteropEnvelopeProtocol.MaxMessageSizeBytes + 1)
+            new('x', InteropEnvelopeProtocol.MaxMessageSizeBytes + 1)
         ];
 
+        // Act
         foreach (string message in invalidMessages)
             events.OnWebMessageReceived(message);
 
+        // Assert
         await Assert.That(postHandlerInvocations).IsEqualTo(0);
         await Assert.That(passThroughInvocations).IsEqualTo(0);
     }

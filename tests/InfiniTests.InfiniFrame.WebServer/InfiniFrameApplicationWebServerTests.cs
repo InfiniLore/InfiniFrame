@@ -156,6 +156,7 @@ public sealed class InfiniFrameApplicationWebServerTests {
     [NotInParallelInfiniTests]
     [Timeout(60_000)]
     public async Task WithWebServer_RunAsyncCancellationIsForwardedToIntegrationStartup(CancellationToken ct = default) {
+        // Arrange
         var startup = new CancellationObservingHostedService();
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         await using InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
@@ -167,10 +168,12 @@ public sealed class InfiniFrameApplicationWebServerTests {
             })
             .Build();
 
+        // Act
         Task runTask = application.RunAsync(cts.Token);
         await startup.Started.Task.WaitAsync(TimeSpan.FromSeconds(15), ct);
         cts.Cancel();
 
+        // Assert
         await Assert.That(async () => await runTask.WaitAsync(TimeSpan.FromSeconds(15), ct))
             .Throws<OperationCanceledException>();
         await startup.CancellationObserved.Task.WaitAsync(TimeSpan.FromSeconds(15), ct);
@@ -182,6 +185,7 @@ public sealed class InfiniFrameApplicationWebServerTests {
     [NotInParallelInfiniTests]
     [Timeout(60_000)]
     public async Task WithWebServer_ShutdownDuringStartupSkipsWindowConstruction(CancellationToken ct = default) {
+        // Arrange
         var startup = new GatedHostedService();
         await using InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
             .WithWindow("server", static _ => { })
@@ -192,6 +196,7 @@ public sealed class InfiniFrameApplicationWebServerTests {
             })
             .Build();
 
+        // Act
         Task runTask = application.RunAsync(ct);
         try {
             await startup.Started.Task.WaitAsync(TimeSpan.FromSeconds(15), ct);
@@ -199,6 +204,7 @@ public sealed class InfiniFrameApplicationWebServerTests {
             startup.Release.TrySetResult();
             await runTask.WaitAsync(TimeSpan.FromSeconds(15), ct);
 
+            // Assert
             await Assert.That(application.IsShutdownRequested).IsTrue();
             await Assert.That(application.Windows).IsEmpty();
             await Assert.That(application.TryGetWindow("server")).IsNull();
@@ -215,6 +221,7 @@ public sealed class InfiniFrameApplicationWebServerTests {
     [Timeout(60_000)]
     [SuppressMessage("ReSharper", "AccessToDisposedClosure")]
     public async Task WithWebServer_StartupFailureIsPropagatedAndServerIsDisposed(CancellationToken ct = default) {
+        // Arrange
         var startup = new FailingHostedService();
         await using InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
             .WithWindow("server", static _ => { })
@@ -225,10 +232,12 @@ public sealed class InfiniFrameApplicationWebServerTests {
             })
             .Build();
 
+        // Act & Assert
         await Assert.That(async () => await application.RunAsync(ct))
             .Throws<InvalidOperationException>()
             .WithMessageContaining("Intentional server startup failure");
 
+        // Assert
         await startup.Disposed.Task.WaitAsync(TimeSpan.FromSeconds(15), ct);
         await Assert.That(application.Windows).IsEmpty();
     }

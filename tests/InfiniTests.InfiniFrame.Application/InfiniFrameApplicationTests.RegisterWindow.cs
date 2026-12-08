@@ -30,8 +30,10 @@ public sealed partial class InfiniFrameApplicationTests {
     [NotInParallelInfiniTests]
     [SuppressMessage("ReSharper", "AccessToDisposedClosure")]
     public async Task RegisterWindow_RejectsEmptyWhitespaceAndNullIdentifiers(CancellationToken ct = default) {
+        // Arrange
         await using InfiniFrameApplication application = InfiniFrameApplication.Initialize();
 
+        // Act & Assert
         await Assert.That(() => application.RegisterWindow("", static _ => { }))
             .Throws<ArgumentException>();
         await Assert.That(() => application.RegisterWindow("  ", static _ => { }))
@@ -45,11 +47,14 @@ public sealed partial class InfiniFrameApplicationTests {
     [Test]
     [NotInParallelInfiniTests]
     public async Task RegisterWindow_IdentifiersAreOrdinalAndCaseSensitive(CancellationToken ct = default) {
+        // Arrange
         await using InfiniFrameApplication application = InfiniFrameApplication.Initialize();
 
+        // Act
         application.RegisterWindow("main", static _ => { });
         application.RegisterWindow("Main", static _ => { });
 
+        // Assert
         await Assert.That(application.WindowRegistrations).Count().IsEqualTo(2);
     }
     
