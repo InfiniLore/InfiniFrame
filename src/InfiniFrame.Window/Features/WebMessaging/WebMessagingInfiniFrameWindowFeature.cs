@@ -23,17 +23,6 @@ public class WebMessagingInfiniFrameWindowFeature : IWebMessagingInfiniFrameWind
     private readonly ILogger<WebMessagingInfiniFrameWindowFeature> logger;
     private readonly IInfiniFrameWindow window;
     private long _nextAcknowledgementId;
-    private readonly int _maximumMessageSizeBytes;
-
-    /// <summary>
-    ///     Initializes a new instance of the <see cref="WebMessagingInfiniFrameWindowFeature"/> class.
-    /// </summary>
-    /// <param name="window">The window instance to send web messages through.</param>
-    /// <param name="logger">The logger instance.</param>
-    public WebMessagingInfiniFrameWindowFeature(
-        IInfiniFrameWindow window,
-        ILogger<WebMessagingInfiniFrameWindowFeature> logger
-    ) : this(window, logger, WebMessageSizeLimits.DefaultSizeBytes) { }
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="WebMessagingInfiniFrameWindowFeature"/> class.
@@ -44,11 +33,11 @@ public class WebMessagingInfiniFrameWindowFeature : IWebMessagingInfiniFrameWind
     public WebMessagingInfiniFrameWindowFeature(
         IInfiniFrameWindow window,
         ILogger<WebMessagingInfiniFrameWindowFeature> logger,
-        int maximumMessageSizeBytes
+        int maximumMessageSizeBytes = WebMessageSizeLimits.DefaultSizeBytes
     ) {
         this.window = window;
         this.logger = logger;
-        _maximumMessageSizeBytes = maximumMessageSizeBytes;
+        MaximumMessageSizeBytes = maximumMessageSizeBytes;
         window.EventsStore.WebMessagePostData.Add(
             JsHandlerNames.WebMessageAckResponse,
             handler: (_, payload) => {
@@ -59,7 +48,7 @@ public class WebMessagingInfiniFrameWindowFeature : IWebMessagingInfiniFrameWind
     }
 
     /// <inheritdoc />
-    public int MaximumMessageSizeBytes => _maximumMessageSizeBytes;
+    public int MaximumMessageSizeBytes { get; }
     /// <inheritdoc cref="IWebMessagingInfiniFrameWindowFeature.SendWebMessage" />
     public void SendWebMessage(string message) {
         IReadOnlyList<string> frames = CreateFrames(message);
