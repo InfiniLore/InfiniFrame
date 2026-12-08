@@ -1,15 +1,21 @@
+// ---------------------------------------------------------------------------------------------------------------------
+// Imports
+// ---------------------------------------------------------------------------------------------------------------------
+using System.Diagnostics.CodeAnalysis;
 using InfiniFrame;
 using InfiniFrame.Application;
 
 namespace InfiniTests.InfiniFrame.Application;
-
+// ---------------------------------------------------------------------------------------------------------------------
+// Code
+// ---------------------------------------------------------------------------------------------------------------------
 [NotInParallelInfiniTests]
 public sealed class MultiWindowLifecycleTests {
     [Test]
     [NotInParallelInfiniTests]
     [Timeout(60_000)]
     public async Task FileUriWindow_LoadsAlongsidePlainWindow(CancellationToken ct = default) {
-        if ((!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()) || Environment.Version.Major < 8) return;
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS() || Environment.Version.Major < 8) return;
 
         string filePath = Path.Join(Path.GetTempPath(), $"{Guid.NewGuid():N}.html");
         await File.WriteAllTextAsync(filePath, "<html><body>File window</body></html>", ct);
@@ -49,13 +55,16 @@ public sealed class MultiWindowLifecycleTests {
     [Test]
     [NotInParallelInfiniTests]
     [Timeout(60_000)]
+    [SuppressMessage("ReSharper", "AccessToDisposedClosure")]
     public async Task ClosingOneWindow_DoesNotCloseItsSiblings(CancellationToken ct = default) {
-        if ((!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()) || Environment.Version.Major < 8) return;
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS() || Environment.Version.Major < 8) return;
 
+        // Arrange
         await using InfiniFrameApplication application = InfiniFrameApplication.Initialize()
             .WithWindow("main", builder => builder.SetStartPageContent("<html><body>Main</body></html>"))
             .WithWindow("settings", builder => builder.SetStartPageContent("<html><body>Settings</body></html>"));
 
+        // Act
         Task runTask = application.RunAsync(ct);
         try {
             for (int attempt = 0; attempt < 100 && application.Windows.Count < 2; attempt++) {
@@ -63,13 +72,20 @@ public sealed class MultiWindowLifecycleTests {
                 await Task.Delay(100, ct);
             }
 
+            // Assert
             await Assert.That(application.Windows).Count().IsEqualTo(2);
+            await Assert.That(application.TryGetWindow("unknown")).IsNull();
+            await Assert.That(() => application.GetWindow("unknown")).Throws<KeyNotFoundException>();
+
+            // Act
             await application.GetWindow("main").CloseAsync();
 
             for (int attempt = 0; attempt < 100 && application.TryGetWindow("main") is not null; attempt++)
                 await Task.Delay(50, ct);
 
+            // Assert
             await Assert.That(application.TryGetWindow("main")).IsNull();
+            await Assert.That(() => application.GetWindow("main")).Throws<KeyNotFoundException>();
             await Assert.That(application.TryGetWindow("settings")).IsNotNull();
         }
         finally {
@@ -82,13 +98,13 @@ public sealed class MultiWindowLifecycleTests {
     [NotInParallelInfiniTests]
     [Timeout(60_000)]
     public async Task WindowLifecycleEvents_AreRaisedOncePerWindow(CancellationToken ct = default) {
-        if ((!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()) || Environment.Version.Major < 8) return;
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS() || Environment.Version.Major < 8) return;
 
         await using InfiniFrameApplication application = InfiniFrameApplication.Initialize()
             .WithWindow("main", builder => builder.SetStartPageContent("<html><body>Main</body></html>"))
             .WithWindow("secondary", builder => builder.SetStartPageContent("<html><body>Secondary</body></html>"));
 
-        var lifecycleCounts = new int[2];
+        int[] lifecycleCounts = new int[2];
         application.WindowCreated += _ => Interlocked.Increment(ref lifecycleCounts[0]);
         application.WindowDestroyed += _ => Interlocked.Increment(ref lifecycleCounts[1]);
 
@@ -117,7 +133,7 @@ public sealed class MultiWindowLifecycleTests {
     [NotInParallelInfiniTests]
     [Timeout(60_000)]
     public async Task ShutdownAndDisposeWithMultipleWindows_CanBeRepeated(CancellationToken ct = default) {
-        if ((!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()) || Environment.Version.Major < 8) return;
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS() || Environment.Version.Major < 8) return;
 
         for (int iteration = 0; iteration < 2; iteration++) {
             await using InfiniFrameApplication application = InfiniFrameApplication.Initialize()

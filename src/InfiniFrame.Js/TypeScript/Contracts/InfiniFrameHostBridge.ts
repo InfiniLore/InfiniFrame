@@ -18,8 +18,12 @@ import type { InteropEnvelopeV1 } from "./EnvelopeProtocol";
  */
 export interface InfiniFrameHostBridge {
 	/**
-	 * Posts a message (envelope or raw string) to the native host asynchronously.
-	 * @param envelope - The envelope or string message to send.
+	 * Posts an application message to the native host.
+	 * Application messages must be a v2 envelope object or a string containing its
+	 * serialized JSON. Raw strings are reserved for internal transports such as Blazor;
+	 * an arbitrary string is not an application message and will not be routed to a
+	 * registered Post/Get handler.
+	 * @param envelope - A v2 envelope object or its serialized JSON.
 	 */
 	postData(envelope: InteropEnvelopeV1 | string): void;
 
@@ -30,9 +34,9 @@ export interface InfiniFrameHostBridge {
 	receiveCallback(callback: (message: string) => void): void;
 
 	/**
-	 * Sends a message to the host and returns a promise resolving to the host's response.
+	 * Sends a Get request to the host and returns a promise resolving to the response.
 	 * Only available on hosts that support async request/response (e.g. WebView2).
-	 * @param message - The envelope or string message to send.
+	 * @param message - A v2 Get envelope object, its serialized JSON, or a message ID.
 	 * @returns The host's response as a string.
 	 */
 	getDataAsync?(message: InteropEnvelopeV1 | string): Promise<string>;

@@ -15,8 +15,13 @@ namespace InfiniFrame.Application;
 // Code
 // ---------------------------------------------------------------------------------------------------------------------
 /// <summary>
-///     Application-level owner for lazily built InfiniFrame windows.
+///     Application-level owner for lazily built InfiniFrame windows and integrations.
 /// </summary>
+/// <remarks>
+///     The canonical concrete application API is in <c>InfiniFrame.Application</c>.
+///     Register windows before starting; each instance may be run once and is disposed
+///     when that run exits.
+/// </remarks>
 public sealed class InfiniFrameApplication : IInfiniFrameApplication {
     private readonly ILogger<InfiniFrameApplication> logger;
     private readonly NativeApplicationHandle _nativeHandle;
@@ -29,9 +34,9 @@ public sealed class InfiniFrameApplication : IInfiniFrameApplication {
         IServiceProvider? Provider
         )> _registrations = [];
     private readonly List<Func<Task>> _shutdownActions = [];
-    private readonly List<Func<Task>> _startupActions = [];
+    private readonly List<Func<CancellationToken, Task>> _startupActions = [];
     private readonly List<Task> _naturalWindowTeardowns = [];
-    private readonly Dictionary<string, IInfiniFrameWindow> _windows = [];
+    private readonly Dictionary<string, IInfiniFrameWindow> _windows = new(StringComparer.Ordinal);
     private IServiceProvider? _serviceProvider;
     private int _disposed;
     private int _runState;
@@ -80,17 +85,29 @@ public sealed class InfiniFrameApplication : IInfiniFrameApplication {
             InfiniFrameNative.GetLastErrorMessage() ?? "Could not configure native application.");
     }
 
-    /// <summary>Creates an application without requiring a dependency-injection container.</summary>
+    /// <summary>
+    ///     Creates an application immediately without a dependency-injection container.
+    ///     Register windows before calling <see cref="Run"/> or <see cref="RunAsync"/>.
+    /// </summary>
+    /// <remarks>
+    ///     Unlike <see cref="CreateBuilder"/>, this method constructs the native application
+    ///     handle immediately. Windows remain unconstructed until the application runs.
+    /// </remarks>
     public static InfiniFrameApplication Initialize()
         => new(NullLogger<InfiniFrameApplication>.Instance, new ApplicationConfiguration());
 
     internal static InfiniFrameApplication Initialize(ApplicationConfiguration configuration)
         => new(NullLogger<InfiniFrameApplication>.Instance, configuration);
 
+    /// <summary>Creates a managed builder for an InfiniFrame application.</summary>
+    /// <param name="args">Optional command-line arguments passed to registered integrations.</param>
+    /// <returns>A builder whose <see cref="InfiniFrameApplicationBuilder.Build"/> method creates the application.</returns>
     public static InfiniFrameApplicationBuilder CreateBuilder(string[]? args = null)
         => new(args);
 
-    /// <summary>Creates an application using the supplied logger.</summary>
+    /// <summary>Creates an application immediately using the supplied logger.</summary>
+    /// <param name="logger">The logger used by the application lifecycle.</param>
+    /// <returns>A new application with no windows registered.</returns>
     public static InfiniFrameApplication Initialize(ILogger<InfiniFrameApplication> logger) {
         ArgumentNullException.ThrowIfNull(logger);
         return new InfiniFrameApplication(logger, new ApplicationConfiguration());
@@ -146,7 +163,19 @@ public sealed class InfiniFrameApplication : IInfiniFrameApplication {
         }
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Runs this application synchronously. Registered windows are constructed immediately
+    ///     before the native event loop starts; this application is disposed when the run ends.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    ///     The application has already been run, or this is not a Windows STA thread.
+    /// </exception>
+    /// <exception cref="ObjectDisposedException">The application was disposed before this run began.</exception>
+    /// <remarks>
+    ///     An application instance can be run only once. On Windows, call this method from an
+    ///     STA thread. On macOS, AppKit work is dispatched to the process main thread, which
+    ///     must remain able to service its run loop. On Linux, GTK owns its own native UI thread.
+    /// </remarks>
     public void Run() {
         BeginRun();
         try {
@@ -156,7 +185,12 @@ public sealed class InfiniFrameApplication : IInfiniFrameApplication {
             if (IsShutdownRequested) return;
 
             StartRegisteredComponents();
+            if (IsShutdownRequested) return;
             BuildAllWindows();
+            if (IsShutdownRequested) {
+                CloseAll();
+                SignalNativeShutdown();
+            }
             RunNativeLoop();
         }
         finally {
@@ -164,14 +198,29 @@ public sealed class InfiniFrameApplication : IInfiniFrameApplication {
         }
     }
 
-    /// <inheritdoc />
+    /// <summary>
+    ///     Runs this application asynchronously. Integrations start before registered windows
+    ///     are constructed; this application is disposed when the run ends.
+    /// </summary>
+    /// <param name="ct">Cancels startup or requests shutdown while the application is running.</param>
+    /// <exception cref="InvalidOperationException">The application has already been run.</exception>
+    /// <exception cref="ObjectDisposedException">The application was disposed before this run began.</exception>
+    /// <exception cref="OperationCanceledException">Cancellation was requested before or during integration startup.</exception>
+    /// <remarks>
+    ///     An application instance can be run only once. Windows are built only after all
+    ///     registered integration startup actions complete. Cancellation is forwarded to
+    ///     startup actions; integrations that do not honor cancellation can delay shutdown.
+    ///     On Windows, window construction and the native loop run on an InfiniFrame-owned STA
+    ///     thread. On macOS, AppKit operations run on the process main thread. On Linux, GTK
+    ///     operations run on the process-owned GTK thread.
+    /// </remarks>
     public async Task RunAsync(CancellationToken ct = default) {
         BeginRun();
         await using CancellationTokenRegistration registration = ct.Register(Shutdown);
         Task? uiTask = null;
         try {
             ct.ThrowIfCancellationRequested();
-            await StartRegisteredComponentsAsync().ConfigureAwait(false);
+            await StartRegisteredComponentsAsync(ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
 
             if (OperatingSystem.IsMacOS()) {
@@ -456,7 +505,7 @@ public sealed class InfiniFrameApplication : IInfiniFrameApplication {
         }
     }
 
-    internal void RegisterStartupAction(Func<Task> action) {
+    internal void RegisterStartupAction(Func<CancellationToken, Task> action) {
         ArgumentNullException.ThrowIfNull(action);
         lock (_gate) {
             _startupActions.Add(action);
@@ -473,7 +522,8 @@ public sealed class InfiniFrameApplication : IInfiniFrameApplication {
         lock (_gate) {
             if (_built || Volatile.Read(ref _runState) != 0)
                 throw new InvalidOperationException("Cannot register windows after the application run has started.");
-            if (id is not null && _registrations.Any(registration => registration.Id == id))
+            if (id is not null && _registrations.Any(registration =>
+                    string.Equals(registration.Id, id, StringComparison.Ordinal)))
                 throw new ArgumentException($"A window with id '{id}' is already registered.", nameof(id));
 
             _registrations.Add((id, configure, builder, provider));
@@ -511,12 +561,13 @@ public sealed class InfiniFrameApplication : IInfiniFrameApplication {
     }
 
     private void BuildAllWindows() {
-        (string Id, IInfiniFrameWindow Window)[] built;
+        (string Id, IInfiniFrameWindow Window)[] built = [];
+        Exception? buildFailure = null;
+        var windows = new List<(string Id, IInfiniFrameWindow Window)>();
         lock (_gate) {
             ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
             if (_built) return;
 
-            var windows = new List<(string Id, IInfiniFrameWindow Window)>();
             try {
                 foreach ((string? id, Action<IInfiniFrameWindowBuilder>? configure, InfiniFrameWindowBuilder? registeredBuilder, IServiceProvider? provider) in _registrations) {
                     InfiniFrameWindowBuilder builder = registeredBuilder ?? new InfiniFrameWindowBuilder();
@@ -534,10 +585,55 @@ public sealed class InfiniFrameApplication : IInfiniFrameApplication {
                 _built = true;
                 built = [.. windows];
             }
-            catch {
-                foreach ((_, IInfiniFrameWindow window) in windows) (window as IDisposable)?.Dispose();
-                throw;
+            catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException) {
+                buildFailure = exception;
             }
+        }
+
+        if (buildFailure is not null) {
+            Exception? cleanupFailure = null;
+            if (windows.Count > 0) {
+                try {
+                    // Keep the native platform alive long enough to finish teardown.
+                    // AppKit's shutdown queues closes onto the main run loop; Windows
+                    // needs its message pump; GTK can synchronously destroy on its owner.
+                    Shutdown();
+                    if (!OperatingSystem.IsMacOS() && !OperatingSystem.IsLinux()) {
+                        foreach ((_, IInfiniFrameWindow window) in windows)
+                            window.Close();
+                    }
+
+                    if (OperatingSystem.IsLinux()) {
+                        foreach ((_, IInfiniFrameWindow window) in windows)
+                            (window as IDisposable)?.Dispose();
+                    }
+
+                    RunNativeLoop();
+                }
+                catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException) {
+                    cleanupFailure = exception;
+                    logger.LogWarning(exception, "Failed to drain native startup after a window build failure");
+                }
+            }
+
+            foreach ((_, IInfiniFrameWindow window) in windows) {
+                try {
+                    (window as IDisposable)?.Dispose();
+                    if (window.LifecycleState != InfiniFrameWindowLifecycleState.Disposed)
+                        WaitForWindowTeardown(window);
+                    if (window.LifecycleState != InfiniFrameWindowLifecycleState.Disposed)
+                        throw new InvalidOperationException("A partially built window did not complete native disposal.");
+                }
+                catch (Exception exception) when (exception is not OutOfMemoryException and not StackOverflowException) {
+                    cleanupFailure ??= exception;
+                    logger.LogWarning(exception, "Failed to clean up a window after application startup failed");
+                }
+            }
+
+            if (cleanupFailure is not null)
+                throw new AggregateException("Application window construction and partial-window cleanup both failed.", buildFailure, cleanupFailure);
+
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(buildFailure).Throw();
         }
 
         foreach ((_, IInfiniFrameWindow window) in built) {
@@ -677,21 +773,23 @@ public sealed class InfiniFrameApplication : IInfiniFrameApplication {
     }
 
     private void StartRegisteredComponents() {
-        Func<Task>[] actions;
+        Func<CancellationToken, Task>[] actions;
         lock (_gate) {
             actions = _startupActions.ToArray();
         }
 
-        foreach (Func<Task> action in actions) action().GetAwaiter().GetResult();
+        foreach (Func<CancellationToken, Task> action in actions)
+            action(CancellationToken.None).GetAwaiter().GetResult();
     }
 
-    private async Task StartRegisteredComponentsAsync() {
-        Func<Task>[] actions;
+    private async Task StartRegisteredComponentsAsync(CancellationToken ct) {
+        Func<CancellationToken, Task>[] actions;
         lock (_gate) {
             actions = _startupActions.ToArray();
         }
 
-        foreach (Func<Task> action in actions) await action().ConfigureAwait(false);
+        foreach (Func<CancellationToken, Task> action in actions)
+            await action(ct).ConfigureAwait(false);
     }
 
     private async Task StopRegisteredComponentsAsync() {

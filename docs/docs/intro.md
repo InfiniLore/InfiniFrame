@@ -12,6 +12,8 @@ InfiniFrame is a cross-platform .NET native window framework for building deskto
 - [Guides](guides/core-window.md) Window builder, features, and integrations
 - [API Reference](api.md) Central API navigation
 - [Migration Notes](migration/photino-breaking-changes.md) Upgrading from Photino
+- [0.62.x to 0.100.x Migration](migration/application-0100.md) Package, API, and platform changes
+- [Application Lifecycle](guides/application-lifecycle.md) Application hosting, threading, windows, and cleanup contract
 
 ## Window Features
 

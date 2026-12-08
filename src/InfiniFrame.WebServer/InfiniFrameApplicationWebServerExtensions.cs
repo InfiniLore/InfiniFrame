@@ -56,11 +56,11 @@ public static class InfiniFrameApplicationWebServerExtensions {
                     }
                 }
 
-                application.RegisterStartupAction(async () => {
+                application.RegisterStartupAction(async ct => {
                     try {
                         WebApplication server = configuration.BuildApplication();
                         webApplication = server;
-                        await server.StartAsync().ConfigureAwait(false);
+                        await server.StartAsync(ct).ConfigureAwait(false);
                         Uri address = ResolveStartedAddress(server);
                         application.ApplyWindowIntegration(windowIds, "WebServer", configure: windowBuilder => {
                             windowBuilder.SetStartPageUrl(address.ToString());

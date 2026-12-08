@@ -102,8 +102,8 @@ export interface InfiniFrameHostMessaging {
 	sendMessageToHost(id: SendToHostMessageId | string, data?: unknown): void;
 
 	/**
-	 * Sends a raw envelope or string message to the host and awaits a string response.
-	 * @param message - The envelope or string to send.
+	 * Sends a v2 Get envelope to the host and awaits a string response.
+	 * @param message - A v2 Get envelope object or its serialized JSON.
 	 * @returns The host's response as a string.
 	 */
 	getMessageFromHostRawAsync(

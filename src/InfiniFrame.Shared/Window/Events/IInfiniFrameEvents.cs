@@ -52,10 +52,16 @@ public interface IInfiniFrameEvents : IHasInfiniFrameEventsStore {
     void OnSizeChanged(int width, int height);
 
     /// <summary>
-    ///     Called when a web message is received from the web view.
+    ///     Processes an incoming web message from the web view.
     /// </summary>
     /// <param name="message">The message content received from the web view.</param>
     /// <param name="origin">The origin of the message, if available.</param>
+    /// <remarks>
+    ///     Application messages must use the versioned InfiniFrame JSON envelope and are
+    ///     routed by command and message ID. Malformed, non-envelope, unsupported-version,
+    ///     and oversized messages are logged and rejected. Blazor WebView's internal
+    ///     <c>__bwv:</c> transport is passed through separately.
+    /// </remarks>
     void OnWebMessageReceived(string message, string? origin = null);
 
     /// <summary>

@@ -8,15 +8,23 @@ namespace InfiniFrame.Application;
 // ---------------------------------------------------------------------------------------------------------------------
 // Code
 // ---------------------------------------------------------------------------------------------------------------------
-/// <summary>Composes an InfiniFrame application before it is built.</summary>
+/// <summary>Composes services, windows, and integrations before creating an InfiniFrame application.</summary>
+/// <remarks>
+///     <see cref="Build"/> creates the native application and dependency-injection provider,
+///     applies the configured integrations, and returns a ready-to-run application. It does
+///     not construct native windows or start integrations. A builder is single-use, including
+///     after a failed build; use a fresh builder for each app.
+/// </remarks>
 public sealed class InfiniFrameApplicationBuilder {
     private readonly List<Action<InfiniFrameApplication>> _integrations = [];
     private readonly List<(string? Id, Action<IInfiniFrameWindowBuilder> Configure)> _windows = [];
+    private int _buildStarted;
     private string? _webView2RuntimePath;
     private string? _notificationRegistrationId;
     private string? _appUserModelId;
     private string? _defaultNotificationIcon;
 
+    /// <summary>Gets the window registrations currently queued on this builder.</summary>
     public IReadOnlyCollection<(string? Id, Action<IInfiniFrameWindowBuilder> Configure)> WindowRegistrations
         => _windows.AsReadOnly();
 
@@ -29,14 +37,18 @@ public sealed class InfiniFrameApplicationBuilder {
     }
 
     internal string[] Args { get; }
+    /// <summary>Gets the service collection used to build the application's root provider.</summary>
     public IServiceCollection Services { get; }
 
+    /// <summary>Registers an unnamed window to be constructed when the application starts running.</summary>
     public InfiniFrameApplicationBuilder WithWindow(Action<IInfiniFrameWindowBuilder> configure) {
         ArgumentNullException.ThrowIfNull(configure);
         _windows.Add((null, configure));
         return this;
     }
 
+    /// <summary>Registers a named window to be constructed when the application starts running.</summary>
+    /// <remarks>Identifiers are compared using ordinal, case-sensitive equality.</remarks>
     public InfiniFrameApplicationBuilder WithWindow(string id, Action<IInfiniFrameWindowBuilder> configure) {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         ArgumentNullException.ThrowIfNull(configure);
@@ -76,7 +88,15 @@ public sealed class InfiniFrameApplicationBuilder {
         _integrations.Add(integration);
     }
 
+    /// <summary>Creates and configures the application without constructing windows or starting integrations.</summary>
+    /// <returns>The application that owns the provider and can be run once.</returns>
+    /// <exception cref="InvalidOperationException">
+    ///     An integration cannot be applied to the configured windows, or this builder was already used.
+    /// </exception>
     public InfiniFrameApplication Build() {
+        if (Interlocked.Exchange(ref _buildStarted, 1) != 0)
+            throw new InvalidOperationException("An application builder can be used to build only one application. Create a new builder.");
+
         InfiniFrameApplication? application = null;
         IServiceProvider? serviceProvider = null;
         bool serviceProviderAttached = false;

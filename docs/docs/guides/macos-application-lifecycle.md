@@ -19,13 +19,16 @@ single architecture.
 
 ## Ownership and Threading
 
-`InfiniFrameApplication.Register` initializes the process `NSApplication`, its
+The native registration performed by `InfiniFrameApplication.Run()` or
+`RunAsync()` initializes the process `NSApplication`, its
 delegate, menu, activation policy, and launch state. Window construction and all
 AppKit/WKWebView operations are dispatched to the AppKit main thread.
 
-`Run` owns the application event-loop boundary. `RunAsync` may be started from a
-thread-pool continuation; native execution schedules AppKit work on the process
-main thread and waits for the tracked logical windows to close. Closing one
+`Run` owns the application event-loop boundary. `RunAsync` may be awaited from an
+async method, and native registration/construction dispatches AppKit work to the
+process main thread. The process main run loop must remain available to service
+those operations; do not synchronously block it while waiting for `RunAsync`.
+Native loop completion waits for tracked logical windows to close. Closing one
 window removes only that window from the live set. The final live window stops
 the application loop, while the native window object remains registered until
 deferred destruction has completed.

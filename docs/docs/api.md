@@ -15,6 +15,7 @@ InfiniFrame API documentation is currently maintained inline in Docusaurus.
 
 | Feature | Builder | Runtime |
 |---------|---------|---------|
+| [Application Lifecycle](guides/application-lifecycle.md) | `InfiniFrameApplicationBuilder` | `InfiniFrameApplication` / `IInfiniFrameApplication` |
 | [Size](guides/size-feature.md) | `ISizeInfiniFrameWindowBuilderFeature` | `ISizeInfiniFrameWindowFeature` |
 | [Position](guides/position-feature.md) | `IPositionInfiniFrameWindowBuilderFeature` | `IPositionInfiniFrameWindowFeature` |
 | [State](guides/state-feature.md) | `IStateInfiniFrameWindowBuilderFeature` | `IStateInfiniFrameWindowFeature` |

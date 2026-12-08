@@ -18,6 +18,6 @@ The parity boundary is the 13 interfaces reachable through `IInfiniFrameWindowFe
 | Position            | All getters and mutations                                              | Point and numeric overloads share idiomatic JS methods                                                     |
 | Size                | All getters and mutations                                              | Size and numeric overloads share idiomatic JS methods                                                      |
 | State               | All getters and mutations, including both cached-bounds setters        | None                                                                                                       |
-| Web messaging       | Raw string web messages                                                | Sync/async C# pair shares one method                                                                       |
+| Web messaging       | Versioned JSON envelope messages (Post/Get)                            | Direct raw WebView messages are not a supported cross-platform contract                                    |
 
 Feature names are matched case-insensitively by the native router. Command and argument names are case-sensitive. DTO properties and enum values use exact camel-case web JSON shapes. The native parity test inventories every public member (including overload counts), so a new C# API member must be represented or added as a documented exclusion.

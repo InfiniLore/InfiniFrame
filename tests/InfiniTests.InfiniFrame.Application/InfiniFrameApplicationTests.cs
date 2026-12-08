@@ -5,6 +5,7 @@ using System.Diagnostics.CodeAnalysis;
 using InfiniFrame;
 using InfiniFrame.Application;
 using InfiniTests.Native;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace InfiniTests.InfiniFrame.Application;
 // ---------------------------------------------------------------------------------------------------------------------
@@ -63,7 +64,7 @@ public sealed partial class InfiniFrameApplicationTests {
     [Test]
     [NotInParallelInfiniTests]
     [OnlyRunOnWindows]
-    public async Task RunFromStaThreadFailsBeforeWindowCreation(CancellationToken ct = default) {
+    public async Task Run_FromMtaThreadFailsBeforeWindowCreation(CancellationToken ct = default) {
         // Arrange
         await using InfiniFrameApplication application = InfiniFrameApplication.Initialize();
 
@@ -75,6 +76,108 @@ public sealed partial class InfiniFrameApplicationTests {
                 await Task.Run(application.Run, ct);
             })
             .Throws<InvalidOperationException>();
+    }
+
+    [Test]
+    [NotInParallelInfiniTests]
+    [OnlyRunOnWindows]
+    [Timeout(60_000)]
+    public async Task RunAsync_ConstructsWindowsOnAnInfiniFrameOwnedStaThread(CancellationToken ct = default) {
+        // Arrange
+        var apartment = new TaskCompletionSource<ApartmentState>(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using InfiniFrameApplication application = InfiniFrameApplication.Initialize()
+            .WithWindow("main", builder => {
+                apartment.TrySetResult(Thread.CurrentThread.GetApartmentState());
+                builder.SetStartPageContent("<html><body>Main</body></html>");
+            });
+
+        // Act
+        Task runTask = application.RunAsync(ct);
+        try {
+            // Assert
+            await Assert.That(await apartment.Task.WaitAsync(TimeSpan.FromSeconds(30), ct))
+                .IsEqualTo(ApartmentState.STA);
+        }
+        finally {
+            application.Shutdown();
+            await runTask.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken.None);
+        }
+    }
+
+    [Test]
+    [NotInParallelInfiniTests]
+    [OnlyRunOnWindows]
+    [Timeout(60_000)]
+    [SuppressMessage("ReSharper", "AccessToDisposedClosure")]
+    [SuppressMessage("Interoperability", "CA1416:Validate platform compatibility")]
+    public async Task Run_DisposesWindowsSynchronouslyAfterShutdown(CancellationToken ct = default) {
+        // Arrange
+        var built = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var serviceDisposed = false;
+        InfiniFrameApplicationBuilder builder = InfiniFrameApplication.CreateBuilder()
+            .WithWindow("main", static window => window.SetStartPageContent("<html><body>Main</body></html>"));
+        builder.Services.AddSingleton(_ => new DisposalProbe(() => serviceDisposed = true));
+        await using InfiniFrameApplication application = builder.Build();
+        _ = application.RootServiceProvider.GetRequiredService<DisposalProbe>();
+        application.WindowCreated += _ => built.TrySetResult();
+        Exception? runFailure = null;
+        var runThread = new Thread(() => {
+            try { application.Run(); }
+            catch (Exception exception) { runFailure = exception; }
+        }) {
+            IsBackground = true,
+            Name = "InfiniFrame synchronous application test"
+        };
+        runThread.SetApartmentState(ApartmentState.STA);
+
+        // Act
+        runThread.Start();
+
+        try {
+            await built.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
+            application.Shutdown();
+            bool runThreadJoined = await Task.Run(() => runThread.Join(TimeSpan.FromSeconds(30)), ct);
+
+            // Assert
+            await Assert.That(runThreadJoined).IsTrue();
+            await Assert.That(runFailure).IsNull();
+            await Assert.That(application.Windows).IsEmpty();
+            await Assert.That(serviceDisposed).IsTrue();
+        }
+        finally {
+            application.Shutdown();
+            if (runThread.IsAlive)
+                await Task.Run(() => runThread.Join(TimeSpan.FromSeconds(30)), CancellationToken.None);
+        }
+    }
+
+    [Test]
+    [NotInParallelInfiniTests]
+    [OnlyRunOnLinux]
+    [Timeout(60_000)]
+    [SuppressMessage("ReSharper", "AccessToDisposedClosure")]
+    public async Task Run_OnLinuxDisposesWindowsAfterNativeGtkShutdown(CancellationToken ct = default) {
+        // Arrange
+        var built = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using InfiniFrameApplication application = InfiniFrameApplication.Initialize()
+            .WithWindow("main", static builder => builder.SetStartPageContent("<html><body>Main</body></html>"));
+        application.WindowCreated += _ => built.TrySetResult();
+
+        // Act
+        Task runTask = Task.Run(application.Run, ct);
+        try {
+            await built.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
+            application.Shutdown();
+            await runTask.WaitAsync(TimeSpan.FromSeconds(30), ct);
+
+            // Assert
+            await Assert.That(application.Windows).IsEmpty();
+            await Assert.That(() => application.GetWindow("main")).Throws<ObjectDisposedException>();
+        }
+        finally {
+            application.Shutdown();
+            await runTask.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken.None);
+        }
     }
 
     [Test]
@@ -151,10 +254,12 @@ public sealed partial class InfiniFrameApplicationTests {
     [Timeout(60_000)]
     [OnlyRunOnMacOs]
     public async Task RunAsyncCancellation_StopsRunLoop(CancellationToken ct = default) {
+        // Arrange
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         await using InfiniFrameApplication application = InfiniFrameApplication.Initialize()
             .WithWindow("main", configure: static builder => builder.SetStartPageContent("<html><body>Main</body></html>"));
 
+        // Act
         Task runTask = application.RunAsync(cts.Token);
         try {
             for (int attempt = 0; attempt < 100 && application.Windows.Count < 1; attempt++) {
@@ -197,6 +302,81 @@ public sealed partial class InfiniFrameApplicationTests {
     public async Task RunAsyncWithNoWindows_CompletesWithoutBlockingMainThread(CancellationToken ct = default) {
         await using InfiniFrameApplication application = InfiniFrameApplication.Initialize();
         await application.RunAsync(ct);
+    }
+
+    [Test]
+    [NotInParallelInfiniTests]
+    public async Task RunAsyncWithNoWindows_DisposesApplicationAndCannotBeRunAgain(CancellationToken ct = default) {
+        // Arrange
+        InfiniFrameApplication application = InfiniFrameApplication.Initialize();
+
+        // Act
+        await application.RunAsync(ct);
+
+        // Assert
+        await Assert.That(() => application.GetWindow("main")).Throws<ObjectDisposedException>();
+        await Assert.That(application.TryGetWindow("main")).IsNull();
+        await Assert.That(async () => await application.RunAsync(ct)).Throws<ObjectDisposedException>();
+    }
+
+    [Test]
+    [NotInParallelInfiniTests]
+    [Timeout(60_000)]
+    [SuppressMessage("ReSharper", "AccessToDisposedClosure")]
+    public async Task RunAsync_PartialWindowBuildFailureDisposesAlreadyBuiltWindows(CancellationToken ct = default) {
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS() || Environment.Version.Major < 8) return;
+
+        // Arrange
+        await using InfiniFrameApplication application = InfiniFrameApplication.Initialize()
+            .WithWindow("first", static builder => builder.SetStartPageContent("<html><body>First</body></html>"))
+            .WithWindow("failing", static _ => throw new InvalidOperationException("Intentional window configuration failure."));
+
+        // Act & Assert
+        await Assert.That(async () => await application.RunAsync(ct))
+            .Throws<InvalidOperationException>()
+            .WithMessageContaining("Intentional window configuration failure");
+
+        // Assert
+        await Assert.That(application.Windows).IsEmpty();
+        await Assert.That(application.TryGetWindow("first")).IsNull();
+    }
+
+    [Test]
+    [NotInParallelInfiniTests]
+    [SuppressMessage("ReSharper", "AccessToDisposedClosure")]
+    public async Task RunAsync_CancellationBeforeStartupDisposesApplication(CancellationToken ct = default) {
+        // Arrange
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        cts.Cancel();
+        InfiniFrameApplication application = InfiniFrameApplication.Initialize();
+
+        // Act & Assert
+        await Assert.That(async () => await application.RunAsync(cts.Token)).Throws<OperationCanceledException>();
+
+        // Assert
+        await Assert.That(application.TryGetWindow("main")).IsNull();
+        await Assert.That(() => application.GetWindow("main")).Throws<ObjectDisposedException>();
+    }
+
+    [Test]
+    [NotInParallelInfiniTests]
+    public async Task RunAsync_DisposesRegisteredServicesAfterSuccessfulShutdown(CancellationToken ct = default) {
+        // Arrange
+        bool disposed = false;
+        InfiniFrameApplicationBuilder builder = InfiniFrameApplication.CreateBuilder();
+        builder.Services.AddSingleton(_ => new DisposalProbe(() => disposed = true));
+        InfiniFrameApplication application = builder.Build();
+        _ = application.RootServiceProvider.GetRequiredService<DisposalProbe>();
+
+        // Act
+        await application.RunAsync(ct);
+
+        // Assert
+        await Assert.That(disposed).IsTrue();
+    }
+
+    private sealed class DisposalProbe(Action onDispose) : IDisposable {
+        public void Dispose() => onDispose();
     }
 
     [Test]

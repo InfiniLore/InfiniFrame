@@ -2,6 +2,7 @@
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
 using System.Text.Json;
+using InfiniFrame.Js.Interop;
 using InfiniFrame.NativeBridge.Parameters.Window;
 using InfiniFrame.Window.Events;
 using InfiniTests.Substitutes;
@@ -64,6 +65,37 @@ public class WebMessageContextTests {
         // Assert
         await Assert.That(observedMessage).IsEqualTo(blazorWebViewMessage);
         await Assert.That(observedOrigin).IsEqualTo("app://localhost/");
+    }
+
+    [Test]
+    public async Task OnWebMessageReceived_RejectsRawMalformedUnsupportedAndOversizedMessages(CancellationToken ct = default) {
+        // Arrange
+        var eventsStore = new InfiniFrameEventsStore();
+        var events = new InfiniFrameEvents(eventsStore, NullLogger<InfiniFrameEvents>.Instance);
+        var window = new RecordingInfiniFrameWindowSubstitute();
+        var nativeParameters = default(InfiniFrameNativeWindowParameters);
+        events.AssignToNativeParameters(ref nativeParameters);
+        events.AssignToWindow(window.Window);
+
+        int postHandlerInvocations = 0;
+        int passThroughInvocations = 0;
+        eventsStore.WebMessagePostData.Add("example", handler: (_, _) => postHandlerInvocations++);
+        eventsStore.WebMessageReceived.Add((_, _) => passThroughInvocations++);
+
+        string[] invalidMessages = [
+            "text",
+            "{broken",
+            """{"id":"example","command":"Post","version":1,"data":"text"}""",
+            new('x', InteropEnvelopeProtocol.MaxMessageSizeBytes + 1)
+        ];
+
+        // Act
+        foreach (string message in invalidMessages)
+            events.OnWebMessageReceived(message);
+
+        // Assert
+        await Assert.That(postHandlerInvocations).IsEqualTo(0);
+        await Assert.That(passThroughInvocations).IsEqualTo(0);
     }
 
     private static string CreatePostEnvelope(string id, string? data = null)

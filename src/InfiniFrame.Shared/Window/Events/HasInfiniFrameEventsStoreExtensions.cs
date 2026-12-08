@@ -100,10 +100,19 @@ public static class HasInfiniFrameEventsStoreExtensions {
     }
 
     /// <summary>
-    ///     Registers a handler for web messages received from the browser control.
+    ///     Registers a pass-through handler used by Blazor WebView for its internal
+    ///     <c>__bwv:</c> transport messages.
     /// </summary>
     /// <param name="obj">The object with an events store.</param>
     /// <param name="handler">The handler to invoke with the window and message string.</param>
+    /// <remarks>
+    ///     This is not a general raw-WebView callback: ordinary InfiniFrame Post/Get envelopes
+    ///     are routed to their ID-specific handlers, and malformed/non-envelope messages are
+    ///     It is not a general raw-WebView callback: ordinary InfiniFrame Post/Get envelopes
+    ///     are routed to their ID-specific handlers, and malformed/non-envelope messages are
+    ///     rejected before this event. Use <see cref="RegisterWebMessagePostHandler{T}"/> or
+    ///     <see cref="RegisterWebMessageGetHandler{T}"/> for application messages.
+    /// </remarks>
     /// <typeparam name="T">The type of the object with an events store.</typeparam>
     /// <returns>The same instance for chaining.</returns>
     public static T RegisterWebMessageReceivedHandler<T>(this T obj, Action<IInfiniFrameWindow, string> handler) where T : IHasInfiniFrameEventsStore {
@@ -116,6 +125,7 @@ public static class HasInfiniFrameEventsStoreExtensions {
     /// </summary>
     /// <param name="obj">The object with an events store.</param>
     /// <param name="handler">The handler to invoke with the window, message, and resolved service.</param>
+    /// <remarks>Receives Blazor's pass-through transport messages, not application Post/Get envelopes.</remarks>
     /// <typeparam name="T">The type of the object with an events store.</typeparam>
     /// <typeparam name="TService">The type of the service to resolve.</typeparam>
     /// <returns>The same instance for chaining.</returns>
@@ -129,6 +139,7 @@ public static class HasInfiniFrameEventsStoreExtensions {
     /// </summary>
     /// <param name="obj">The object with an events store.</param>
     /// <param name="handler">The handler to invoke with the window, message, and origin.</param>
+    /// <remarks>Receives Blazor's pass-through transport messages, not application Post/Get envelopes.</remarks>
     /// <typeparam name="T">The type of the object with an events store.</typeparam>
     /// <returns>The same instance for chaining.</returns>
     public static T RegisterWebMessageReceivedHandler<T>(this T obj, Action<IInfiniFrameWindow, string, string?> handler) where T : IHasInfiniFrameEventsStore {
@@ -141,6 +152,7 @@ public static class HasInfiniFrameEventsStoreExtensions {
     /// </summary>
     /// <param name="obj">The object with an events store.</param>
     /// <param name="handler">The handler to invoke with the window, message, origin, and resolved service.</param>
+    /// <remarks>Receives Blazor's pass-through transport messages, not application Post/Get envelopes.</remarks>
     /// <typeparam name="T">The type of the object with an events store.</typeparam>
     /// <typeparam name="TService">The type of the service to resolve.</typeparam>
     /// <returns>The same instance for chaining.</returns>
@@ -287,11 +299,16 @@ public static class HasInfiniFrameEventsStoreExtensions {
     }
 
     /// <summary>
-    ///     Registers a handler for web message post data with a specific message identifier.
+    ///     Registers a handler for a valid version-2 InfiniFrame envelope with command
+    ///     <c>Post</c> and the specified message identifier.
     /// </summary>
     /// <param name="obj">The object with an events store.</param>
     /// <param name="messageId">The message identifier to listen for.</param>
     /// <param name="handler">The handler to invoke with the window and posted data.</param>
+    /// <remarks>
+    ///     Only the envelope's <c>data</c> field is passed to the handler. Non-envelope,
+    ///     malformed, unsupported-version, oversized, and <c>Get</c> messages do not invoke it.
+    /// </remarks>
     /// <typeparam name="T">The type of the object with an events store.</typeparam>
     /// <returns>The same instance for chaining.</returns>
     public static T RegisterWebMessagePostHandler<T>(this T obj, string messageId, Action<IInfiniFrameWindow, string?> handler) where T : IHasInfiniFrameEventsStore {
@@ -300,11 +317,16 @@ public static class HasInfiniFrameEventsStoreExtensions {
     }
 
     /// <summary>
-    ///     Registers a handler for web message get data requests with a specific message identifier.
+    ///     Registers a handler for a valid version-2 InfiniFrame envelope with command
+    ///     <c>Get</c> and the specified message identifier.
     /// </summary>
     /// <param name="obj">The object with an events store.</param>
     /// <param name="messageId">The message identifier to listen for.</param>
     /// <param name="handler">The handler to invoke with the window and request data, returning a response.</param>
+    /// <remarks>
+    ///     Only the envelope's <c>data</c> field is passed to the handler. Non-envelope,
+    ///     malformed, unsupported-version, oversized, and <c>Post</c> messages do not invoke it.
+    /// </remarks>
     /// <typeparam name="T">The type of the object with an events store.</typeparam>
     /// <returns>The same instance for chaining.</returns>
     public static T RegisterWebMessageGetHandler<T>(this T obj, string messageId, Func<IInfiniFrameWindow, string?, string?> handler) where T : IHasInfiniFrameEventsStore {
