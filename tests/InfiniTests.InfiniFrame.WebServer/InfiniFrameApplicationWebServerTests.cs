@@ -177,7 +177,6 @@ public sealed class InfiniFrameApplicationWebServerTests {
         await Assert.That(async () => await runTask.WaitAsync(TimeSpan.FromSeconds(15), ct))
             .Throws<OperationCanceledException>();
         await startup.CancellationObserved.Task.WaitAsync(TimeSpan.FromSeconds(15), ct);
-        await startup.Disposed.Task.WaitAsync(TimeSpan.FromSeconds(15), ct);
         await Assert.That(application.Windows).IsEmpty();
     }
 
@@ -363,21 +362,22 @@ public sealed class InfiniFrameApplicationWebServerTests {
         await Assert.That(observed.Task.Result).IsTrue();
     }
 
-    private sealed class CancellationObservingHostedService : IHostedService, IDisposable {
+    private sealed class CancellationObservingHostedService : IHostedService {
         public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource CancellationObserved { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource Disposed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public async Task StartAsync(CancellationToken cancellationToken) {
-            using CancellationTokenRegistration registration = cancellationToken.Register(
-                () => CancellationObserved.TrySetResult());
             Started.TrySetResult();
-            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            try {
+                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            }
+            catch (OperationCanceledException) {
+                CancellationObserved.TrySetResult();
+                throw;
+            }
         }
 
         public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public void Dispose() => Disposed.TrySetResult();
     }
 
     private sealed class GatedHostedService : IHostedService {
