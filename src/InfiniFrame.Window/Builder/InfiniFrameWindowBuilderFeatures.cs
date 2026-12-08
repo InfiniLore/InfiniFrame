@@ -12,6 +12,7 @@ using InfiniFrame.Window.Features.PageNavigation;
 using InfiniFrame.Window.Features.Position;
 using InfiniFrame.Window.Features.Size;
 using InfiniFrame.Window.Features.State;
+using InfiniFrame.Window.Features.WebMessaging;
 
 namespace InfiniFrame.Window.Builder;
 // ---------------------------------------------------------------------------------------------------------------------
@@ -41,6 +42,8 @@ public sealed class InfiniFrameWindowBuilderFeatures : IInfiniFrameWindowBuilder
     public IInstanceArbitrationInfiniFrameWindowBuilderFeature InstanceArbitration { get; } = new InstanceArbitrationInfiniFrameWindowBuilderFeature();
     /// <inheritdoc cref="IInfiniFrameWindowBuilderFeatures.Menu" />
     public IMenuInfiniFrameWindowBuilderFeature Menu { get; } = new MenuInfiniFrameWindowBuilderFeature();
+    /// <inheritdoc cref="IInfiniFrameWindowBuilderFeatures.WebMessaging" />
+    public IWebMessagingInfiniFrameWindowBuilderFeature WebMessaging { get; } = new WebMessagingInfiniFrameWindowBuilderFeature();
 
 
     // -----------------------------------------------------------------------------------------------------------------

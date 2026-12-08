@@ -327,12 +327,20 @@ public class OpenExternalTargetWebMessageHandlerTests {
     ///     Minimal window stub that provides only the ServiceProvider needed by the handler.
     /// </summary>
     private sealed class WindowWithServiceProviderStub(IServiceProvider serviceProvider) : IInfiniFrameWindow {
+        private readonly IInfiniFrameWindowFeatures _features = CreateFeatures();
+
+        private static IInfiniFrameWindowFeatures CreateFeatures() {
+            Mock<IInfiniFrameWindowFeatures> features = MockFactory.CreateFeaturesMock();
+            features.WebMessaging.Returns(MockFactory.CreateWebMessagingMock().Object);
+            return features.Object;
+        }
+
         IServiceProvider IInfiniFrameWindow.ServiceProvider => serviceProvider;
         IInfiniFrameEvents IInfiniFrameWindow.Events => throw new NotSupportedException();
         IInfiniFrameEventsStore IHasInfiniFrameEventsStore.EventsStore => throw new NotSupportedException();
         IDebuggingInfiniFrameWindowFeature IInfiniFrameWindow.Debugging => throw new NotSupportedException();
         IInfiniFrameWindowConfiguration IInfiniFrameWindow.Configuration => throw new NotSupportedException();
-        IInfiniFrameWindowFeatures IInfiniFrameWindow.Features => throw new NotSupportedException();
+        IInfiniFrameWindowFeatures IInfiniFrameWindow.Features => _features;
         IntPtr IInfiniFrameWindow.MainProgramHandle => IntPtr.Zero;
         InfiniFrameWindowLifecycleState IInfiniFrameWindow.LifecycleState => InfiniFrameWindowLifecycleState.Running;
         IntPtr IInfiniFrameWindow.WindowHandle => IntPtr.Zero;

@@ -10,7 +10,7 @@ namespace InfiniFrame.Js.Interop;
 // ---------------------------------------------------------------------------------------------------------------------
 internal static class InteropEnvelopeProtocol {
     private const int CurrentVersion = 2;
-    internal const int MaxMessageSizeBytes = 1024 * 1024;
+    internal const int MaxMessageSizeBytes = WebMessageSizeLimits.DefaultSizeBytes;
     internal const string PostCommand = "Post";
     internal const string GetCommand = "Get";
 
@@ -20,6 +20,9 @@ internal static class InteropEnvelopeProtocol {
         MaxDepth = 16
     };
 
+    // -----------------------------------------------------------------------------------------------------------------
+    // Methods
+    // -----------------------------------------------------------------------------------------------------------------
     internal static string CreateEnvelopeMessage(string id, string? data = null, string command = PostCommand, string? requestId = null) {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         ArgumentException.ThrowIfNullOrWhiteSpace(command);
@@ -43,15 +46,24 @@ internal static class InteropEnvelopeProtocol {
         return Encoding.UTF8.GetString(stream.GetBuffer(), 0, (int)stream.Length);
     }
 
-    internal static InteropEnvelopeParseResult ParseIncomingMessage(string message) {
+    internal static InteropEnvelopeParseResult ParseIncomingMessage(string message)
+        => ParseIncomingMessageWithLimit(message, MaxMessageSizeBytes);
+
+    internal static InteropEnvelopeParseResult ParseIncomingMessageWithLimit(
+        string message,
+        int maxMessageSizeBytes
+    ) {
+        if (maxMessageSizeBytes is < WebMessageSizeLimits.MinimumSizeBytes or > WebMessageSizeLimits.MaximumSizeBytes)
+            return InteropEnvelopeParseResult.CreateFailure("Configured maximum web-message size is invalid.");
+
         if (string.IsNullOrWhiteSpace(message)) return InteropEnvelopeParseResult.CreateFailure("Message is empty.");
         if (message.StartsWith("__bwv:", StringComparison.Ordinal)) return InteropEnvelopeParseResult.BlazorMessage;
 
-        message = TryUnwrapJsonEncodedString(message);
-
         int byteCount = Encoding.UTF8.GetByteCount(message);
-        if (byteCount > MaxMessageSizeBytes)
-            return InteropEnvelopeParseResult.CreateFailure($"Message exceeds max size of {MaxMessageSizeBytes} bytes.");
+        if (byteCount > maxMessageSizeBytes)
+            return InteropEnvelopeParseResult.CreateFailure($"Message exceeds max size of {maxMessageSizeBytes} bytes.");
+
+        message = TryUnwrapJsonEncodedString(message);
 
         if (!LooksLikeJsonObject(message))
             return InteropEnvelopeParseResult.CreateFailure("Envelope root must be a JSON object.");

@@ -16,6 +16,10 @@ import {
 	InteropPostCommand,
 	parseIncomingMessage,
 } from "../EnvelopeProtocol/InteropEnvelopeProtocol";
+import {
+	createMessageChunks,
+	MessageChunkReassembler,
+} from "../EnvelopeProtocol/MessageChunkTransport";
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Code
@@ -25,6 +29,7 @@ const GetMessageTimeoutMs = 10_000;
 
 const receiveCallbacks = new Set<(message: string) => void>();
 let receiveBridgeAttached = false;
+const messageChunkReassembler = new MessageChunkReassembler();
 
 /**
  * Resets the internal bridge state, clearing all registered receive callbacks and the bridge-attached flag.
@@ -83,15 +88,15 @@ function dispatchEnvelopeToHost(
 	existingPostData?: (envelope: InteropEnvelopeV1 | string) => void,
 ): void {
 	if (typeof envelope === "string") {
-		const rawMessage = envelope.trim();
-		if (rawMessage.length === 0) {
+		if (envelope.trim().length === 0) {
 			console.warn("Ignoring empty host bridge payload.");
 			return;
 		}
 
+		const frames = createMessageChunks(envelope);
 		if (existingPostData) {
 			try {
-				existingPostData(rawMessage);
+				for (const frame of frames) existingPostData(frame);
 				return;
 			} catch (error) {
 				console.warn(
@@ -101,7 +106,7 @@ function dispatchEnvelopeToHost(
 			}
 		}
 
-		postToPlatform(rawMessage);
+		for (const frame of frames) postToPlatform(frame);
 		return;
 	}
 
@@ -111,27 +116,32 @@ function dispatchEnvelopeToHost(
 	}
 
 	const serializedEnvelope = JSON.stringify(normalized);
+	const frames = createMessageChunks(serializedEnvelope);
 
 	if (existingPostData) {
 		try {
 			// Prefer the string contract for host adapters that only accept raw messages.
-			existingPostData(serializedEnvelope);
+			for (const frame of frames) existingPostData(frame);
 			return;
 		} catch (error) {
-			try {
-				// Backward compatibility for adapters that still expect an envelope object.
-				existingPostData(normalized);
-				return;
-			} catch {
-				console.warn(
-					"Existing InfiniFrame host bridge failed. Falling back to platform adapters.",
-					error,
-				);
+			if (frames.length === 1) {
+				try {
+					// Backward compatibility for adapters that still expect an envelope object.
+					existingPostData(normalized);
+					return;
+				} catch {
+					// Continue with the native platform bridge below.
+				}
 			}
+
+			console.warn(
+				"Existing InfiniFrame host bridge failed. Falling back to platform adapters.",
+				error,
+			);
 		}
 	}
 
-	postToPlatform(serializedEnvelope);
+	for (const frame of frames) postToPlatform(frame);
 }
 
 /**
@@ -397,6 +407,15 @@ function attachReceiveBridgeOnce(
 	}
 
 	const dispatch = (message: string) => {
+		const chunkResult = messageChunkReassembler.accept(message);
+		if (chunkResult.kind === "pending") return;
+		if (chunkResult.kind === "rejected") {
+			console.warn("Rejected native web-message chunk.", chunkResult.reason);
+			return;
+		}
+
+		if (chunkResult.kind === "complete") message = chunkResult.message;
+
 		for (const callback of receiveCallbacks) {
 			callback(message);
 		}
@@ -446,17 +465,29 @@ function attachReceiveBridgeOnce(
  * @returns {void}
  */
 function postToPlatform(message: string): void {
-	if (window.chrome?.webview?.postMessage) {
-		window.chrome.webview.postMessage(message);
-		return;
-	}
+	try {
+		if (window.chrome?.webview?.postMessage) {
+			window.chrome.webview.postMessage(message);
+			return;
+		}
 
-	if (window.webkit?.messageHandlers?.infiniFrameInterop?.postMessage) {
-		window.webkit.messageHandlers.infiniFrameInterop.postMessage(message);
-		return;
-	}
+		if (window.webkit?.messageHandlers?.infiniFrameInterop?.postMessage) {
+			window.webkit.messageHandlers.infiniFrameInterop.postMessage(message);
+			return;
+		}
 
-	console.warn("[InfiniFrame] No native bridge available:", message);
+		console.warn("[InfiniFrame] No native bridge available:", message);
+	} catch (error) {
+		console.error(
+			"[InfiniFrame] Native WebView rejected a web-message frame.",
+			{ utf8Bytes: getUtf8ByteCount(message), error },
+		);
+		throw error;
+	}
+}
+
+function getUtf8ByteCount(message: string): number {
+	return new TextEncoder().encode(message).length;
 }
 
 /**

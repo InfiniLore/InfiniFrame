@@ -204,6 +204,8 @@ describe("InfiniFrameHostMessaging", () => {
 
 	it("sends readyAck and marks handshake as acknowledged", async () => {
 		const { messaging, getReceiveCallback } = await setupHostMessaging();
+		const protocol = await import("./Interop/EnvelopeProtocol/InteropEnvelopeProtocol");
+		const configuredLimit = 8 * 1024 * 1024;
 
 		expect(messaging.isReady).toBe(false);
 
@@ -211,11 +213,13 @@ describe("InfiniFrameHostMessaging", () => {
 			JSON.stringify({
 				id: ReceiveFromHostMessageIds.readyAck,
 				command: "Post",
+				data: String(configuredLimit),
 				version: 2,
 			}),
 		);
 
 		expect(messaging.isReady).toBe(true);
+		expect(protocol.getInteropMessageMaxSizeBytes()).toBe(configuredLimit);
 		await expect(messaging.ready).resolves.toBeUndefined();
 	});
 

@@ -113,7 +113,7 @@ public sealed partial class InfiniFrameApplicationTests {
     public async Task Run_DisposesWindowsSynchronouslyAfterShutdown(CancellationToken ct = default) {
         // Arrange
         var built = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var serviceDisposed = false;
+        bool serviceDisposed = false;
         InfiniFrameApplicationBuilder builder = InfiniFrameApplication.CreateBuilder()
             .WithWindow("main", static window => window.SetStartPageContent("<html><body>Main</body></html>"));
         builder.Services.AddSingleton(_ => new DisposalProbe(() => serviceDisposed = true));

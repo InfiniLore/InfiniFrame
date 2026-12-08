@@ -139,7 +139,9 @@ void InfiniFrameWindow::SendWebMessage(const char* message) {
     }
 
     std::wstring wideMessage = ToUTF16String(message);
-    m_impl->_webviewWindow->PostWebMessageAsString(wideMessage.c_str());
+    HRESULT postStatus = m_impl->_webviewWindow->PostWebMessageAsString(wideMessage.c_str());
+    if (FAILED(postStatus))
+        OutputDebugStringW(L"[InfiniFrame/Windows] WebView2 rejected an outbound web message.\n");
 }
 
 void InfiniFrameWindow::SetFullScreen(const bool fullScreen) {

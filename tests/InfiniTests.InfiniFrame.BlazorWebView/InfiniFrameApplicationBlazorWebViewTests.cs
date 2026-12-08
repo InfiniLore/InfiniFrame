@@ -1,3 +1,6 @@
+// ---------------------------------------------------------------------------------------------------------------------
+// Imports
+// ---------------------------------------------------------------------------------------------------------------------
 using InfiniFrame;
 using InfiniFrame.Application;
 using InfiniFrame.BlazorWebView;
@@ -6,6 +9,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace InfiniTests.InfiniFrame.BlazorWebView;
+// ---------------------------------------------------------------------------------------------------------------------
+// Code
+// ---------------------------------------------------------------------------------------------------------------------
 
 [NotInParallelInfiniTests]
 public sealed class InfiniFrameApplicationBlazorWebViewTests {
@@ -75,7 +81,7 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
 
         await using InfiniFrameApplication application = builder.Build();
 
-        IInfiniFrameRootComponentList resolved = application.RootServiceProvider.GetRequiredService<IInfiniFrameRootComponentList>();
+        var resolved = application.RootServiceProvider.GetRequiredService<IInfiniFrameRootComponentList>();
         await Assert.That(resolved).IsSameReferenceAs(capturedRootComponents!);
         await Assert.That(resolved).Count().IsEqualTo(1);
     }
@@ -136,7 +142,7 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
             }))
             .Build();
 
-        IOptions<InfiniFrameBlazorAppConfiguration> options =
+        var options =
             application.RootServiceProvider.GetRequiredService<IOptions<InfiniFrameBlazorAppConfiguration>>();
         await Assert.That(options.Value.AppBaseUri).IsEqualTo(customBaseUri);
         await Assert.That(options.Value.HostPage).IsEqualTo("custom.html");
@@ -150,7 +156,7 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
             .UseBlazorWebView(static _ => { })
             .Build();
 
-        IInfiniFrameWebViewManager manager = application.RootServiceProvider.GetRequiredService<IInfiniFrameWebViewManager>();
+        var manager = application.RootServiceProvider.GetRequiredService<IInfiniFrameWebViewManager>();
         await Assert.That(manager).IsNotNull();
         await Assert.That(application.Windows).IsEmpty();
     }
@@ -164,7 +170,7 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
             .UseBlazorWebView(configuration => configuration.Configure(options => options.AppBaseUri = customBaseUri))
             .Build();
 
-        HttpClient client = application.RootServiceProvider.GetRequiredService<HttpClient>();
+        var client = application.RootServiceProvider.GetRequiredService<HttpClient>();
 
         await Assert.That(client.BaseAddress).IsEqualTo(customBaseUri);
         await Assert.That(application.RootServiceProvider.GetRequiredService<IOptions<InfiniFrameBlazorAppConfiguration>>().Value.AppBaseUri)
@@ -234,7 +240,7 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
             .UseBlazorWebView(static _ => { })
             .Build();
 
-        IOptions<InfiniFrameBlazorAppConfiguration> options =
+        var options =
             application.RootServiceProvider.GetRequiredService<IOptions<InfiniFrameBlazorAppConfiguration>>();
         await Assert.That(options.Value.AppBaseUri).IsEqualTo(new Uri("app://localhost/"));
         await Assert.That(options.Value.HostPage).IsEqualTo("index.html");
@@ -253,7 +259,7 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
 
         await using InfiniFrameApplication application = builder.Build();
 
-        IInfiniFrameRootComponentList resolved = application.RootServiceProvider.GetRequiredService<IInfiniFrameRootComponentList>();
+        var resolved = application.RootServiceProvider.GetRequiredService<IInfiniFrameRootComponentList>();
         await Assert.That(resolved).Count().IsEqualTo(2);
     }
 
@@ -265,7 +271,7 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
             .UseBlazorWebView(static _ => { })
             .Build();
 
-        IInfiniFrameJsComponentConfiguration jsConfig =
+        var jsConfig =
             application.RootServiceProvider.GetRequiredService<IInfiniFrameJsComponentConfiguration>();
         await Assert.That(jsConfig).IsNotNull();
         await Assert.That(jsConfig.JSComponents).IsNotNull();
@@ -280,7 +286,7 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
             .UseBlazorWebView(config => config.Configure(opts => opts.AppBaseUri = customUri))
             .Build();
 
-        HttpClient client = application.RootServiceProvider.GetRequiredService<HttpClient>();
+        var client = application.RootServiceProvider.GetRequiredService<HttpClient>();
         await Assert.That(client.BaseAddress).IsEqualTo(customUri);
     }
 

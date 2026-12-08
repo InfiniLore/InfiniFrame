@@ -19,8 +19,36 @@ import { SendToHostMessageIds } from "../../Contracts";
 /** The current envelope protocol version. */
 export const InteropEnvelopeVersion = 2;
 
-/** Maximum allowed message size in bytes (1 MiB). */
-export const InteropMessageMaxSizeBytes = 1024 * 1024;
+/** Default per-window maximum message size in UTF-8 bytes (16 MiB). */
+export const InteropMessageMaxSizeBytes = 16 * 1024 * 1024;
+/** Smallest supported per-window message size (128 KiB). */
+export const InteropMessageMinSizeBytes = 128 * 1024;
+/** Largest supported per-window message size (64 MiB). */
+export const InteropMessageHardMaxSizeBytes = 64 * 1024 * 1024;
+/** Unencoded data bytes in each native-safe transport frame. */
+export const InteropMessageChunkDataSizeBytes = 64 * 1024;
+
+let effectiveMaxMessageSizeBytes = InteropMessageMaxSizeBytes;
+
+/** Gets the effective per-window message limit received during the ready handshake. */
+export function getInteropMessageMaxSizeBytes(): number {
+	return effectiveMaxMessageSizeBytes;
+}
+
+/**
+ * Configures the effective per-window message limit from the native ready handshake.
+ * @param maximumBytes - The negotiated maximum in UTF-8 bytes.
+ */
+export function setInteropMessageMaxSizeBytes(maximumBytes: number): void {
+	if (
+		!Number.isInteger(maximumBytes)
+		|| maximumBytes < InteropMessageMinSizeBytes
+		|| maximumBytes > InteropMessageHardMaxSizeBytes
+	) {
+		throw new RangeError("The configured web-message size limit is invalid.");
+	}
+	effectiveMaxMessageSizeBytes = maximumBytes;
+}
 
 /** The command identifier for fire-and-forget (post) messages. */
 export const InteropPostCommand: InteropEnvelopeCommand = "Post";
@@ -111,14 +139,15 @@ export function createEnvelopeMessage(
  */
 export function parseIncomingMessage(
 	message: string,
+	maxMessageSizeBytes: number = effectiveMaxMessageSizeBytes,
 ): ParsedInteropMessage | InteropParseError {
 	if (!message || message.trim().length === 0) {
 		return { error: "Message is empty." };
 	}
 
-	if (getUtf8ByteCount(message) > InteropMessageMaxSizeBytes) {
+	if (getUtf8ByteCount(message) > maxMessageSizeBytes) {
 		return {
-			error: `Message exceeds max size of ${InteropMessageMaxSizeBytes} bytes.`,
+			error: `Message exceeds max size of ${maxMessageSizeBytes} bytes.`,
 		};
 	}
 

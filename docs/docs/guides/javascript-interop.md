@@ -80,16 +80,38 @@ Handlers have distinct roles:
 
 For application messages (apart from Blazor's separately routed `__bwv:` transport),
 malformed JSON, non-envelope strings, missing/invalid required fields, unsupported
-versions or commands, and envelopes larger than 1 MiB are rejected before application
-handlers run. On the managed JS-to-host path, the parser logs a warning for rejected
-envelopes (empty/whitespace input is debug-logged) and drops them; no handler is invoked
-and no Post error response is generated. Some native adapters discard empty or
-non-string WebView payloads before managed parsing, so those may produce no managed log.
+versions or commands, and messages larger than the configured per-window limit are
+rejected before application handlers run. On the managed JS-to-host path, the parser
+logs a warning for rejected envelopes (empty/whitespace input is debug-logged) and drops
+them; no handler is invoked and no Post error response is generated. Some native adapters
+discard empty or non-string WebView payloads before managed parsing, so those may
+produce no managed log.
 
-The 1 MiB limit is measured in UTF-8 bytes over the **serialized envelope**, including
-its metadata and payload—not just the `data` field. The receiver enforces the limit;
-callers should keep the entire serialized message at or below 1 MiB. This limit is for
-the v2 envelope protocol; Blazor's internal `__bwv:` transport is handled separately.
+The default per-window limit is 16 MiB. Configure a different limit on the window
+builder, from 128 KiB through 64 MiB:
+
+```csharp
+var window = InfiniFrameWindowBuilder.Create()
+    .SetMaxWebMessageSizeBytes(8 * 1024 * 1024)
+    .Build();
+```
+
+The limit is measured in UTF-8 bytes over the **complete serialized message**, including
+envelope metadata and payload—not just the `data` field. Oversized C# sends throw an
+`ArgumentOutOfRangeException`; oversized JavaScript bridge sends throw a `RangeError`.
+The effective value is sent to JavaScript with the window-ready acknowledgement, so
+wait for `window.infiniframe.host`'s messaging-ready handshake before relying on a
+custom value.
+
+The bridge transparently splits messages into 64 KiB data chunks when needed and
+reassembles them before normal message routing. Each encoded native frame is kept below
+96 KiB. This avoids relying on the larger, platform-specific single-message limits:
+WebView2 has historically imposed a roughly 1 MiB page-to-host limit, while limits in
+the opposite direction and on WebKit-based adapters vary by runtime. Chunking applies
+in both directions when using InfiniFrame's bridge; calling a platform WebView API
+directly bypasses that protection. Native send failures are reported through the
+platform diagnostics/logging. Blazor's internal `__bwv:` transport remains separately
+routed.
 
 ### Sending from C# to JavaScript
 

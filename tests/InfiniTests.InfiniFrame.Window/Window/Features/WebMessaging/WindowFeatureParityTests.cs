@@ -155,6 +155,7 @@ public class WindowFeatureParityTests {
                 "SetTopMost"
             ),
             [typeof(IWebMessagingInfiniFrameWindowFeature)] = Included(
+                "MaximumMessageSizeBytes",
                 "SendWebMessage",
                 "SendWebMessageAsync",
                 "SendWebMessageWithAcknowledgementAsync"

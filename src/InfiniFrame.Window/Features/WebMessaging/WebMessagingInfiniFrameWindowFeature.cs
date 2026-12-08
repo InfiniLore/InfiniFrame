@@ -23,6 +23,7 @@ public class WebMessagingInfiniFrameWindowFeature : IWebMessagingInfiniFrameWind
     private readonly ILogger<WebMessagingInfiniFrameWindowFeature> logger;
     private readonly IInfiniFrameWindow window;
     private long _nextAcknowledgementId;
+    private readonly int _maximumMessageSizeBytes;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="WebMessagingInfiniFrameWindowFeature"/> class.
@@ -32,9 +33,22 @@ public class WebMessagingInfiniFrameWindowFeature : IWebMessagingInfiniFrameWind
     public WebMessagingInfiniFrameWindowFeature(
         IInfiniFrameWindow window,
         ILogger<WebMessagingInfiniFrameWindowFeature> logger
+    ) : this(window, logger, WebMessageSizeLimits.DefaultSizeBytes) { }
+
+    /// <summary>
+    ///     Initializes a new instance of the <see cref="WebMessagingInfiniFrameWindowFeature"/> class.
+    /// </summary>
+    /// <param name="window">The window instance to send web messages through.</param>
+    /// <param name="logger">The logger instance.</param>
+    /// <param name="maximumMessageSizeBytes">The maximum complete message size for this window.</param>
+    public WebMessagingInfiniFrameWindowFeature(
+        IInfiniFrameWindow window,
+        ILogger<WebMessagingInfiniFrameWindowFeature> logger,
+        int maximumMessageSizeBytes
     ) {
         this.window = window;
         this.logger = logger;
+        _maximumMessageSizeBytes = maximumMessageSizeBytes;
         window.EventsStore.WebMessagePostData.Add(
             JsHandlerNames.WebMessageAckResponse,
             handler: (_, payload) => {
@@ -43,17 +57,22 @@ public class WebMessagingInfiniFrameWindowFeature : IWebMessagingInfiniFrameWind
             }
         );
     }
+
+    /// <inheritdoc />
+    public int MaximumMessageSizeBytes => _maximumMessageSizeBytes;
     /// <inheritdoc cref="IWebMessagingInfiniFrameWindowFeature.SendWebMessage" />
     public void SendWebMessage(string message) {
+        IReadOnlyList<string> frames = CreateFrames(message);
         if (window.IsClosedOrClosing()) return;
 
-        NativeInvoke.InvokeSyncWithValidation(
-            logger,
-            window,
-            window.ManagedThreadId,
-            InfiniFrameNative.SendWebMessage,
-            message
-        );
+        foreach (string frame in frames)
+            NativeInvoke.InvokeSyncWithValidation(
+                logger,
+                window,
+                window.ManagedThreadId,
+                InfiniFrameNative.SendWebMessage,
+                frame
+            );
     }
 
     // ReSharper disable once ConvertIfStatementToReturnStatement
@@ -115,14 +134,18 @@ public class WebMessagingInfiniFrameWindowFeature : IWebMessagingInfiniFrameWind
     }
 
     private async ValueTask SendLocallyAsync(string message, CancellationToken ct) {
+        IReadOnlyList<string> frames = CreateFrames(message);
         if (window.IsClosedOrClosing()) return;
 
         InfiniFrameDispatchResult result = await window.DispatchAsync(
             callback: () => {
                 using NativeHandleLease lease = window.AcquireNativeHandle();
-                InfiniFrameNativeInteropStatus status = InfiniFrameNative.SendWebMessage(lease.Handle, message);
-                if (status != InfiniFrameNativeInteropStatus.Success)
-                    throw new InfiniFrameNativeInteropException(InfiniFrameNative.GetLastErrorMessage() ?? "Could not submit web message.");
+                foreach (string frame in frames) {
+                    InfiniFrameNativeInteropStatus status = InfiniFrameNative.SendWebMessage(lease.Handle, frame);
+                    if (status != InfiniFrameNativeInteropStatus.Success)
+                        throw new InfiniFrameNativeInteropException(
+                            InfiniFrameNative.GetLastErrorMessage() ?? "Could not submit web message.");
+                }
             },
             cancellationToken: ct
         ).ConfigureAwait(false);
@@ -131,6 +154,18 @@ public class WebMessagingInfiniFrameWindowFeature : IWebMessagingInfiniFrameWind
             throw new OperationCanceledException(ct);
         if (result is InfiniFrameDispatchResult.Failed or InfiniFrameDispatchResult.TimedOut)
             throw new InvalidOperationException($"Web-message submission ended with {result}.");
+    }
+
+    private IReadOnlyList<string> CreateFrames(string message) {
+        ArgumentNullException.ThrowIfNull(message);
+        int messageSizeBytes = Encoding.UTF8.GetByteCount(message);
+        if (messageSizeBytes > MaximumMessageSizeBytes)
+            throw new ArgumentOutOfRangeException(
+                nameof(message),
+                messageSizeBytes,
+                $"Serialized web message exceeds the configured {MaximumMessageSizeBytes}-byte per-window limit.");
+
+        return InteropMessageChunkProtocol.CreateFrames(message);
     }
 
     private static string CreateAcknowledgementPayload(ulong id, string message) {

@@ -237,7 +237,10 @@ void InfiniFrameWindow::FlushPendingWebMessages() {
     if (!m_impl->_pendingWebMessages.empty()) {
         for (const auto& js : m_impl->_pendingWebMessages) {
             NSString* nsJs = [NSString stringWithUTF8String: js.c_str()];
-            [m_impl->_webview evaluateJavaScript: nsJs completionHandler: nil];
+            [m_impl->_webview evaluateJavaScript: nsJs completionHandler:^(id, NSError* error) {
+                if (error != nil)
+                    NSLog(@"[InfiniFrame/macOS] WKWebView rejected an outbound web message: %@", error);
+            }];
         }
         m_impl->_pendingWebMessages.clear();
     }
@@ -275,7 +278,10 @@ void InfiniFrameWindow::SendWebMessage(const char* message)
     ];
 
     NSString *javaScriptToEval = [NSString stringWithFormat: @"__infiniframe_dispatch(%@)", nsmessageJson];
-    [m_impl->_webview evaluateJavaScript: javaScriptToEval completionHandler: nil];
+    [m_impl->_webview evaluateJavaScript: javaScriptToEval completionHandler:^(id, NSError* error) {
+        if (error != nil)
+            NSLog(@"[InfiniFrame/macOS] WKWebView rejected an outbound web message: %@", error);
+    }];
 }
 
 void InfiniFrameWindow::SetDevToolsEnabled(bool enabled)

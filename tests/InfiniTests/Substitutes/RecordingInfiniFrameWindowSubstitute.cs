@@ -67,6 +67,7 @@ public sealed class RecordingInfiniFrameWindowSubstitute {
     public RecordingInfiniFrameWindowSubstitute BindToBuilder(IInfiniFrameWindowBuilder builder) {
         _windowMock.Events.Returns(new InfiniFrameEvents(builder.EventsStore, NullLogger<InfiniFrameEvents>.Instance));
         _windowMock.EventsStore.Returns(builder.EventsStore);
+        WebMessaging.MaximumMessageSizeBytes.Returns(builder.Features.WebMessaging.MaximumMessageSizeBytes);
         return this;
     }
 

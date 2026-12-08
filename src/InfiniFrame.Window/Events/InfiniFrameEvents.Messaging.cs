@@ -11,109 +11,117 @@ namespace InfiniFrame.Window.Events;
 // Code
 // ---------------------------------------------------------------------------------------------------------------------
 public partial class InfiniFrameEvents {
+    private readonly InteropMessageChunkProtocol.Reassembler _webMessageReassembler = new();
+
+    // -----------------------------------------------------------------------------------------------------------------
+    // Methods
+    // -----------------------------------------------------------------------------------------------------------------
 
     /// <summary>
     ///     Invokes registered user-defined handler methods when the native window sends a message.
     /// </summary>
     public void OnWebMessageReceived(string message, string? origin = null) {
-        // Sender is a property of the events instance rather than a parameter of this method, so the failure is
-        // reported as an invalid state instead of an ArgumentNullException with a misleading parameter name.
-        IInfiniFrameWindow sender = Sender ?? throw new InvalidOperationException("The events instance is not attached to a window.");
-        ArgumentNullException.ThrowIfNull(message);
+        while (true) {
+            // Sender is a property of the events instance rather than a parameter of this method, so the failure is
+            // reported as an invalid state instead of an ArgumentNullException with a misleading parameter name.
+            IInfiniFrameWindow sender = Sender ?? throw new InvalidOperationException("The events instance is not attached to a window.");
+            ArgumentNullException.ThrowIfNull(message);
 
-        InfiniFrameWindowLifecycleState state = sender.LifecycleState;
-        // Document scripts can post during parsing, before NavigationCompleted
-        // advances the window from Creating to Ready. Native WebView message
-        // delivery itself proves that the transport is live; only reject work
-        // before creation or once close has been requested.
-        if (state is < InfiniFrameWindowLifecycleState.Creating or >= InfiniFrameWindowLifecycleState.CloseRequested) {
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(message)) {
-            Logger.LogDebug("Rejected empty web message");
-            return;
-        }
-
-        InteropEnvelopeParseResult parseResult = InteropEnvelopeProtocol.ParseIncomingMessage(message);
-
-        switch (parseResult) {
-            case { IsBlazor: true }:
-                EventsStore.WebMessageReceived.Invoke(
-                    sender,
-                    new InfiniFrameWebMessageReceivedEvent(message, origin)
-                );
+            InfiniFrameWindowLifecycleState state = sender.LifecycleState;
+            // Document scripts can post during parsing, before NavigationCompleted
+            // advances the window from Creating to Ready. Native WebView message
+            // delivery itself proves that the transport is live; only reject work
+            // before creation or once close has been requested.
+            if (state is < InfiniFrameWindowLifecycleState.Creating or >= InfiniFrameWindowLifecycleState.CloseRequested) {
                 return;
+            }
 
-            case { IsIgnored: true }:
-                EventsStore.WebMessageReceived.Invoke(
-                    sender,
-                    new InfiniFrameWebMessageReceivedEvent(message, origin)
-                );
+            if (string.IsNullOrWhiteSpace(message)) {
+                Logger.LogDebug("Rejected empty web message");
                 return;
+            }
 
-            case { IsSuccess: false }:
-                Logger.LogWarning(
-                    "Rejected invalid web message: {Reason}",
-                    parseResult.Error ?? "Unknown error"
-                );
-                return;
-        }
+            int maximumMessageSizeBytes = GetMaximumMessageSizeBytes(sender);
 
-        string messageId = parseResult.MessageId!;
-        string? payload = parseResult.Payload;
+            if (InteropMessageChunkProtocol.IsFrame(message)) {
+                InteropMessageChunkProtocol.ChunkResult chunk = _webMessageReassembler.Add(message, maximumMessageSizeBytes, origin);
+                if (chunk.IsInvalid) {
+                    Logger.LogWarning("Rejected web-message chunk: {Reason}", chunk.Error);
+                    return;
+                }
 
-        switch (parseResult.Command) {
-            case InteropEnvelopeProtocol.PostCommand:
-                try {
-                    if (!EventsStore.WebMessagePostData.TryInvoke(messageId, sender, payload)) {
-                        Logger.LogWarning(
-                            "Failed to handle post data request for message ID '{MessageId}'",
-                            messageId
-                        );
+                if (!chunk.IsComplete) return;
+
+                message = chunk.Message!;
+                continue;
+
+            }
+
+            InteropEnvelopeParseResult parseResult = InteropEnvelopeProtocol.ParseIncomingMessageWithLimit(message, maximumMessageSizeBytes);
+
+            switch (parseResult) {
+                case { IsBlazor: true }:
+                case { IsIgnored: true }:
+                    EventsStore.WebMessageReceived.Invoke(sender, new InfiniFrameWebMessageReceivedEvent(message, origin));
+                    return;
+
+                case { IsSuccess: false }:
+                    Logger.LogWarning("Rejected invalid web message: {Reason}", parseResult.Error ?? "Unknown error");
+                    return;
+            }
+
+            string messageId = parseResult.MessageId!;
+            string? payload = parseResult.Payload;
+
+            switch (parseResult.Command) {
+                case InteropEnvelopeProtocol.PostCommand:
+                    try {
+                        if (!EventsStore.WebMessagePostData.TryInvoke(messageId, sender, payload)) {
+                            Logger.LogWarning("Failed to handle post data request for message ID '{MessageId}'", messageId);
+                        }
                     }
-                }
-                catch (Exception ex) when (ExceptionsUtility.IsNonFatalException(ex)) {
-                    Logger.LogError(
-                        ex,
-                        "Unhandled exception while processing postMessage '{MessageId}'",
-                        messageId
-                    );
-                }
-
-                return;
-
-            case InteropEnvelopeProtocol.GetCommand:
-                try {
-                    if (!EventsStore.WebMessageGetData.TryInvoke(messageId, sender, payload, out string? response)) {
-                        SendError(sender, parseResult.RequestId,
-                            $"No getMessage handler is registered for message ID '{messageId}'.");
-                        return;
+                    catch (Exception ex) when (ExceptionsUtility.IsNonFatalException(ex)) {
+                        Logger.LogError(ex, "Unhandled exception while processing postMessage '{MessageId}'", messageId);
                     }
 
-                    SendSuccess(sender, parseResult.RequestId, response);
-                }
-                catch (Exception ex) when (ExceptionsUtility.IsNonFatalException(ex)) {
-                    Logger.LogError(
-                        ex,
-                        "Unhandled exception while processing getMessage '{MessageId}'",
-                        messageId
-                    );
+                    return;
 
-                    SendError(sender, parseResult.RequestId,
-                        $"Unhandled exception while processing '{messageId}'.");
-                }
+                case InteropEnvelopeProtocol.GetCommand:
+                    try {
+                        if (!EventsStore.WebMessageGetData.TryInvoke(messageId, sender, payload, out string? response)) {
+                            SendError(sender, parseResult.RequestId, $"No getMessage handler is registered for message ID '{messageId}'.");
+                            return;
+                        }
 
-                return;
+                        SendSuccess(sender, parseResult.RequestId, response);
+                    }
+                    catch (Exception ex) when (ExceptionsUtility.IsNonFatalException(ex)) {
+                        Logger.LogError(ex, "Unhandled exception while processing getMessage '{MessageId}'", messageId);
 
-            default:
-                Logger.LogWarning(
-                    "Unhandled command '{Command}' for message ID '{MessageId}'",
-                    parseResult.Command,
-                    messageId
-                );
-                return;
+                        SendError(sender, parseResult.RequestId, $"Unhandled exception while processing '{messageId}'.");
+                    }
+
+                    return;
+
+                default:
+                    Logger.LogWarning("Unhandled command '{Command}' for message ID '{MessageId}'", parseResult.Command, messageId);
+                    return;
+            }
         }
+    }
+
+    private static int GetMaximumMessageSizeBytes(IInfiniFrameWindow sender) {
+        try {
+            int configuredMaximum = sender.Features.WebMessaging.MaximumMessageSizeBytes;
+            if (configuredMaximum is >= WebMessageSizeLimits.MinimumSizeBytes
+                and <= WebMessageSizeLimits.MaximumSizeBytes)
+                return configuredMaximum;
+        }
+        catch (Exception exception) when (exception is NotSupportedException or NullReferenceException) {
+            // A minimal window implementation may not expose runtime features.
+        }
+
+        return WebMessageSizeLimits.DefaultSizeBytes;
     }
 
     private static void SendSuccess(IInfiniFrameWindow window, string? requestId, string? data) {

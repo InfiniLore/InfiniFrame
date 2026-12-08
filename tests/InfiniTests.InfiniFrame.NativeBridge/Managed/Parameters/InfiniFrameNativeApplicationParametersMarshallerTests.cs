@@ -13,7 +13,7 @@ public sealed class InfiniFrameNativeApplicationParametersMarshallerTests {
         MarshalParameters(InfiniFrameNativeApplicationParameters parameters) {
         var marshaller = new InfiniFrameNativeApplicationParametersMarshaller.ManagedToUnmanagedIn();
         marshaller.FromManaged(parameters);
-        InfiniFrameNativeApplicationParametersMarshaller.Unmanaged unmanaged = marshaller.ToUnmanaged();
+        var unmanaged = marshaller.ToUnmanaged();
         (int Size, bool, bool, bool, bool) result = (
             unmanaged.Size,
             unmanaged.WebView2RuntimePath != IntPtr.Zero,

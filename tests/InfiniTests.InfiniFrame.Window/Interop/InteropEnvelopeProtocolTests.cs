@@ -2,6 +2,8 @@
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
 using System.Text.Json;
+using System.Text;
+using InfiniFrame;
 using InfiniFrame.Js.Interop;
 
 namespace InfiniTests.InfiniFrame.Window.Interop;
@@ -106,5 +108,60 @@ public class InteropEnvelopeProtocolTests {
         // Assert
         await Assert.That(result.IsSuccess).IsFalse();
         await Assert.That(result.Error).Contains("exceeds max size");
+    }
+
+    [Test]
+    public async Task ParseEnvelope_AcceptsExactlyConfiguredUtf8ByteLimit() {
+        // Arrange
+        const int limit = WebMessageSizeLimits.MinimumSizeBytes;
+        const string prefix = "{\"id\":\"test\",\"command\":\"Post\",\"version\":2,\"data\":\"";
+        const string suffix = "\"}";
+        int payloadBytes = limit - Encoding.UTF8.GetByteCount(prefix) - Encoding.UTF8.GetByteCount(suffix);
+        string envelope = prefix + new string('a', payloadBytes) + suffix;
+
+        // Act
+        InteropEnvelopeParseResult result = InteropEnvelopeProtocol.ParseIncomingMessageWithLimit(envelope, limit);
+
+        // Assert
+        await Assert.That(Encoding.UTF8.GetByteCount(envelope)).IsEqualTo(limit);
+        await Assert.That(result.IsSuccess).IsTrue();
+    }
+
+    [Test]
+    public async Task ParseEnvelope_RejectsOneUtf8ByteOverConfiguredLimitIncludingEnvelopeOverhead() {
+        // Arrange
+        const int limit = WebMessageSizeLimits.MinimumSizeBytes;
+        const string prefix = "{\"id\":\"test\",\"command\":\"Post\",\"version\":2,\"data\":\"";
+        const string suffix = "\"}";
+        int payloadBytes = limit - Encoding.UTF8.GetByteCount(prefix) - Encoding.UTF8.GetByteCount(suffix);
+        string envelope = prefix + new string('a', payloadBytes + 1) + suffix;
+
+        // Act
+        InteropEnvelopeParseResult result = InteropEnvelopeProtocol.ParseIncomingMessageWithLimit(envelope, limit);
+
+        // Assert
+        await Assert.That(Encoding.UTF8.GetByteCount(envelope)).IsEqualTo(limit + 1);
+        await Assert.That(result.IsFailure).IsTrue();
+        await Assert.That(result.Error).Contains("exceeds max size");
+    }
+
+    [Test]
+    public async Task ParseEnvelope_CountsMultibyteUtf8AcrossEnvelopeAndPayload() {
+        // Arrange
+        const int limit = WebMessageSizeLimits.MinimumSizeBytes;
+        const string prefix = "{\"id\":\"test\",\"command\":\"Post\",\"version\":2,\"data\":\"";
+        const string suffix = "\"}";
+        int payloadBytes = limit - Encoding.UTF8.GetByteCount(prefix) - Encoding.UTF8.GetByteCount(suffix);
+        string payload = string.Concat(Enumerable.Repeat("é", payloadBytes / 2));
+        if (payloadBytes % 2 != 0)
+            payload += "a";
+        string envelope = prefix + payload + suffix;
+
+        // Act
+        InteropEnvelopeParseResult result = InteropEnvelopeProtocol.ParseIncomingMessageWithLimit(envelope, limit);
+
+        // Assert
+        await Assert.That(Encoding.UTF8.GetByteCount(envelope)).IsEqualTo(limit);
+        await Assert.That(result.IsSuccess).IsTrue();
     }
 }

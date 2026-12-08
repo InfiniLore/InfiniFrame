@@ -67,7 +67,8 @@ public class InfiniFrameWindowFeaturesFactory(IServiceProvider provider) {
             ),
             new WebMessagingInfiniFrameWindowFeature(
                 window,
-                GetLogger<WebMessagingInfiniFrameWindowFeature>(provider)
+                GetLogger<WebMessagingInfiniFrameWindowFeature>(provider),
+                originalBuilder.Features.WebMessaging.MaximumMessageSizeBytes
             ),
             new NotificationsInfiniFrameWindowFeature(
                 window,

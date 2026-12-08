@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------------------------------------------------
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	deleteTestProperty,
 	getTestWindow,
@@ -13,6 +13,15 @@ import {
 	installNativeInteropBridge,
 	resetNativeInteropBridgeState,
 } from "./NativeInteropBridge";
+import {
+	InteropMessageMaxSizeBytes,
+	InteropMessageMinSizeBytes,
+	setInteropMessageMaxSizeBytes,
+} from "../EnvelopeProtocol/InteropEnvelopeProtocol";
+import {
+	createMessageChunks,
+	MessageChunkReassembler,
+} from "../EnvelopeProtocol/MessageChunkTransport";
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Code
@@ -36,6 +45,8 @@ describe("NativeInteropBridge", () => {
 		resetNativeInteropBridgeState();
 		vi.restoreAllMocks();
 	});
+
+	afterEach(() => setInteropMessageMaxSizeBytes(InteropMessageMaxSizeBytes));
 
 	describe("initialization guard", () => {
 		it("does nothing if already initialized", () => {
@@ -726,6 +737,98 @@ describe("NativeInteropBridge", () => {
 			vi.advanceTimersByTime(11000);
 			await expect(promise).rejects.toThrow("Timed out");
 			vi.useRealTimers();
+		});
+	});
+
+	describe("large message transport", () => {
+		it("chunks page-to-host messages and reassembles host-to-page frames", () => {
+			const nativeMessageListeners: Array<(event: { data: string }) => void> = [];
+			const nativePostMessage = vi.fn();
+			const addEventListener = vi.fn((_type: string, handler: (event: { data: string }) => void) => {
+				nativeMessageListeners.push(handler);
+			});
+			getTestWindow().chrome = {
+				webview: {
+					postMessage: nativePostMessage,
+					addEventListener,
+				},
+			} as unknown as Window["chrome"];
+
+			installNativeInteropBridge(setup);
+			const host = requireValue(window.infiniframe.host);
+			const outboundEnvelope = {
+				id: "upload",
+				command: "Post" as const,
+				version: 2,
+				data: "🙂".repeat(300_000),
+			};
+
+			host.postData(outboundEnvelope);
+
+			const sentFrames = nativePostMessage.mock.calls.map(([frame]) => frame as string);
+			expect(sentFrames.length).toBeGreaterThan(1);
+			expect(sentFrames.every((frame) => frame.startsWith("__infiniframe:chunk:v1:"))).toBe(true);
+
+			const outboundReassembler = new MessageChunkReassembler();
+			let receivedByHost: string | undefined;
+			for (const frame of sentFrames) {
+				const result = outboundReassembler.accept(frame);
+				if (result.kind === "complete") receivedByHost = result.message;
+			}
+			expect(JSON.parse(receivedByHost ?? "null")).toEqual(outboundEnvelope);
+
+			const receivedByPage: string[] = [];
+			host.receiveCallback((message) => receivedByPage.push(message));
+			const inboundMessage = JSON.stringify({
+				id: "download",
+				command: "Post",
+				version: 2,
+				data: "é".repeat(300_000),
+			});
+			const receiveNativeMessageHandler = nativeMessageListeners[0];
+			if (!receiveNativeMessageHandler) throw new Error("Native message listener was not attached.");
+			for (const frame of createMessageChunks(inboundMessage).reverse())
+				receiveNativeMessageHandler({ data: frame });
+
+			expect(receivedByPage).toEqual([inboundMessage]);
+		});
+
+		it("rejects outgoing envelopes synchronously above the negotiated limit", () => {
+			setInteropMessageMaxSizeBytes(InteropMessageMinSizeBytes);
+			getTestWindow().chrome = {
+				webview: { postMessage: vi.fn(), addEventListener: vi.fn() },
+			} as unknown as Window["chrome"];
+			installNativeInteropBridge(setup);
+
+			expect(() => requireValue(window.infiniframe.host).postData({
+				id: "too-large",
+				command: "Post",
+				version: 2,
+				data: "x".repeat(InteropMessageMinSizeBytes),
+			})).toThrow(RangeError);
+		});
+
+		it("logs and surfaces native transport rejections", () => {
+			const rejection = new Error("native transport rejected the message");
+			const postMessage = vi.fn(() => {
+				throw rejection;
+			});
+			getTestWindow().chrome = {
+				webview: { postMessage, addEventListener: vi.fn() },
+			} as unknown as Window["chrome"];
+			installNativeInteropBridge(setup);
+			const errorLogger = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+			expect(() => requireValue(window.infiniframe.host).postData({
+				id: "native-rejection",
+				command: "Post",
+				version: 2,
+				data: "payload",
+			})).toThrow(rejection);
+			expect(errorLogger).toHaveBeenCalledWith(
+				"[InfiniFrame] Native WebView rejected a web-message frame.",
+				expect.objectContaining({ error: rejection }),
+			);
 		});
 	});
 });

@@ -1,9 +1,14 @@
+// ---------------------------------------------------------------------------------------------------------------------
+// Imports
+// ---------------------------------------------------------------------------------------------------------------------
 using System.Runtime.InteropServices;
 using InfiniFrame.NativeBridge;
 using InfiniFrame.NativeBridge.Parameters.Application;
 
 namespace InfiniTests.InfiniFrame.NativeBridge.Managed.Parameters;
-
+// ---------------------------------------------------------------------------------------------------------------------
+// Imports
+// ---------------------------------------------------------------------------------------------------------------------
 public sealed class InfiniFrameNativeApplicationParametersTests {
     [Test]
     public async Task ReturnAsIsPreservesApplicationParameters(CancellationToken ct = default) {
@@ -22,7 +27,7 @@ public sealed class InfiniFrameNativeApplicationParametersTests {
             );
 
             await Assert.That(status).IsEqualTo(InfiniFrameNativeInteropStatus.Success);
-            InfiniFrameNativeApplicationParameters actual =
+            var actual =
                 Marshal.PtrToStructure<InfiniFrameNativeApplicationParameters>(returned);
 
             await Assert.That(actual.WebView2RuntimePath).IsEqualTo(parameters.WebView2RuntimePath);

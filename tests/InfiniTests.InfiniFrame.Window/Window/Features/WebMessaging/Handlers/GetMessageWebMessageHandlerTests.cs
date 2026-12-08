@@ -170,13 +170,20 @@ public class GetMessageWebMessageHandlerTests {
     private static InteropEnvelopeParseResult GetLatestGetMessageResponse(
         RecordingInfiniFrameWindowSubstitute window
     ) {
-        InteropEnvelopeParseResult responseEnvelope = window.GetSentMessagesSnapshot()
+        IReadOnlyList<string> sentMessages = window.GetSentMessagesSnapshot();
+        InteropEnvelopeParseResult[] parseResults = sentMessages
             .Select(InteropEnvelopeProtocol.ParseIncomingMessage)
+            .ToArray();
+        InteropEnvelopeParseResult responseEnvelope = parseResults
             .LastOrDefault(r =>
                 r is { IsSuccess: true, MessageId: JsHandlerNames.GetResponse }
             );
 
-        Fail.When(!responseEnvelope.IsSuccess, "Expected a valid getMessage response envelope.");
+        Fail.When(
+            responseEnvelope.MessageId is null,
+            $"Expected a valid getMessage response envelope. Sent: {string.Join(" | ", sentMessages)} " +
+            $"Parse errors: {string.Join(" | ", parseResults.Select(result => result.Error ?? "<none>"))}"
+        );
 
         return responseEnvelope;
     }
