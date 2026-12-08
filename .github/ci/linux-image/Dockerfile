@@ -33,18 +33,36 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     pkg-config \
     tar \
     unzip \
-    zip \
-    && curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh \
-    && dotnet_first=1; for channel in $(jq -r '.dotnet[]' /tool-versions.json); do if [ "$dotnet_first" = 1 ]; then bash /tmp/dotnet-install.sh --channel "$channel" --install-dir /usr/share/dotnet; dotnet_first=0; else bash /tmp/dotnet-install.sh --channel "$channel" --install-dir /usr/share/dotnet --skip-non-versioned-files; fi; done \
-    && ln -sf /usr/share/dotnet/dotnet /usr/local/bin/dotnet \
-    && case "$TARGETARCH" in amd64) pwsh_arch=x64 ;; arm64) pwsh_arch=arm64 ;; *) echo "Unsupported architecture: $TARGETARCH" >&2; exit 1 ;; esac \
-    && powershell_version=$(jq -r '.powershell' /tool-versions.json) \
-    && curl -fsSL "https://github.com/PowerShell/PowerShell/releases/download/v${powershell_version}/powershell-${powershell_version}-linux-${pwsh_arch}.tar.gz" -o /tmp/powershell.tar.gz \
-    && mkdir -p /opt/microsoft/powershell/7 \
-    && tar -xzf /tmp/powershell.tar.gz -C /opt/microsoft/powershell/7 \
-    && ln -sf /opt/microsoft/powershell/7/pwsh /usr/local/bin/pwsh \
-    && rm -f /tmp/powershell.tar.gz \
-    && rm -f /tmp/dotnet-install.sh
+    zip
+
+COPY global.json /global.json
+ARG DOTNET_SDK_CACHE_BUST=local
+
+# Cache the SDK install independently from OS packages and deliberately refresh the
+# floating channel versions for every generated image. Install the exact global.json
+# SDK as well so the image always satisfies the repository's SDK resolver.
+RUN set -eu; \
+    echo "Refreshing .NET SDKs with cache key ${DOTNET_SDK_CACHE_BUST}"; \
+    curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh; \
+    dotnet_first=1; \
+    for channel in $(jq -r '.dotnet[]' /tool-versions.json); do \
+        if [ "$dotnet_first" = 1 ]; then \
+            bash /tmp/dotnet-install.sh --channel "$channel" --install-dir /usr/share/dotnet; \
+            dotnet_first=0; \
+        else \
+            bash /tmp/dotnet-install.sh --channel "$channel" --install-dir /usr/share/dotnet --skip-non-versioned-files; \
+        fi; \
+    done; \
+    global_sdk_version="$(jq -r '.sdk.version' /global.json)"; \
+    bash /tmp/dotnet-install.sh --version "$global_sdk_version" --install-dir /usr/share/dotnet --skip-non-versioned-files; \
+    ln -sf /usr/share/dotnet/dotnet /usr/local/bin/dotnet; \
+    case "$TARGETARCH" in amd64) pwsh_arch=x64 ;; arm64) pwsh_arch=arm64 ;; *) echo "Unsupported architecture: $TARGETARCH" >&2; exit 1 ;; esac; \
+    powershell_version="$(jq -r '.powershell' /tool-versions.json)"; \
+    curl -fsSL "https://github.com/PowerShell/PowerShell/releases/download/v${powershell_version}/powershell-${powershell_version}-linux-${pwsh_arch}.tar.gz" -o /tmp/powershell.tar.gz; \
+    mkdir -p /opt/microsoft/powershell/7; \
+    tar -xzf /tmp/powershell.tar.gz -C /opt/microsoft/powershell/7; \
+    ln -sf /opt/microsoft/powershell/7/pwsh /usr/local/bin/pwsh; \
+    rm -f /tmp/powershell.tar.gz /tmp/dotnet-install.sh
 
 # GTK4/WebKitGTK6, X11, Wayland, and software-rendering dependencies.
 RUN apt-get install -y --no-install-recommends \
@@ -102,6 +120,7 @@ RUN apt-get install -y --no-install-recommends \
 
 COPY .github/ci/linux-image/smoke-test.sh /usr/local/bin/infiniframe-linux-ci-smoke
 COPY tool-versions.json /usr/share/infiniframe/tool-versions.json
+COPY global.json /usr/share/infiniframe/global.json
 RUN chmod 0755 /usr/local/bin/infiniframe-linux-ci-smoke
 
 CMD ["/usr/local/bin/infiniframe-linux-ci-smoke"]

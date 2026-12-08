@@ -30,6 +30,7 @@ on:
             - core
         paths:
             - .github/ci/linux-image/**
+            - global.json
             - tool-versions.json
             - .github/workflows/ci-build-linux-images.yml
             - .github/workflows/shared-testing-linux.yml
@@ -78,6 +79,8 @@ jobs:
                   platforms: ${{ matrix.platform }}
                   load: true
                   tags: local/infiniframe-ci:${{ matrix.arch }}
+                  build-args: |
+                      DOTNET_SDK_CACHE_BUST=${{ github.run_id }}-${{ github.run_attempt }}
                   cache-from: type=gha,scope=linux-ci-${{ matrix.arch }}
                   cache-to: type=gha,mode=max,scope=linux-ci-${{ matrix.arch }}
             - name: Smoke test image
@@ -92,6 +95,8 @@ jobs:
                   platforms: ${{ matrix.platform }}
                   push: true
                   tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ matrix.arch }}-${{ env.IMAGE_VERSION }}
+                  build-args: |
+                      DOTNET_SDK_CACHE_BUST=${{ github.run_id }}-${{ github.run_attempt }}
                   cache-from: type=gha,scope=linux-ci-${{ matrix.arch }}
                   cache-to: type=gha,mode=max,scope=linux-ci-${{ matrix.arch }}
             - name: Save image digest

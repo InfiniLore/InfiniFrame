@@ -40,7 +40,7 @@ jobs:
                     required=false
                     while IFS= read -r path; do
                       case "$path" in
-                        .github/ci/linux-image/*|tool-versions.json|\
+                        .github/ci/linux-image/*|global.json|tool-versions.json|\
                         .github/workflows/ci-build-linux-images.yml|\
                         .github/workflows/shared-testing-linux.yml|\
                         .github/actions/setup-dependencies/action.yml|\
