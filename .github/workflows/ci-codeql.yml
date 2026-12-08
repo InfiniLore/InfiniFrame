@@ -117,6 +117,20 @@ jobs:
                           - 'scripts/**/setup.cfg'
                           - '.github/workflows/ci-codeql.yml'
                           - '.github/codeql-config.yml'
+
+    prepare-linux-image:
+        name: Prepare Linux CI image
+        uses: ./.github/workflows/ci-build-linux-images.yml
+        with:
+            pr_number: ${{ github.event_name == 'pull_request' && github.event.pull_request.number || '' }}
+            pr_sha: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || '' }}
+            build_if_changed: true
+            base_sha: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || (github.event_name == 'push' && github.event.before) || format('refs/remotes/origin/{0}', github.event.repository.default_branch) }}
+            head_sha: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+            publish: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+        permissions:
+            contents: read
+            packages: write
     
     analyze-actions:
         name: Analyze Actions
@@ -157,10 +171,12 @@ jobs:
     
     analyze-csharp:
         name: Analyze C#
-        needs: changes
+        needs:
+            - changes
+            - prepare-linux-image
         runs-on: ubuntu-26.04
         container:
-            image: ghcr.io/infinilore/infiniframe-ci:x64-${{ vars.LINUX_CI_IMAGE_VERSION }}@${{ vars.LINUX_CI_IMAGE_DIGEST_X64 }}
+            image: ${{ needs.prepare-linux-image.outputs.image_x64 }}
             credentials:
                 username: ${{ github.actor }}
                 password: ${{ secrets.GITHUB_TOKEN }}
@@ -286,10 +302,12 @@ jobs:
 
     analyze-cpp-linux:
         name: Analyze C/C++ (linux / ${{ matrix.arch }})
-        needs: changes
+        needs:
+            - changes
+            - prepare-linux-image
         runs-on: ${{ matrix.os }}
         container:
-            image: ghcr.io/infinilore/infiniframe-ci:${{ matrix.arch }}-${{ vars.LINUX_CI_IMAGE_VERSION }}@${{ matrix.arch == 'x64' && vars.LINUX_CI_IMAGE_DIGEST_X64 || vars.LINUX_CI_IMAGE_DIGEST_ARM64 }}
+            image: ${{ matrix.arch == 'x64' && needs.prepare-linux-image.outputs.image_x64 || needs.prepare-linux-image.outputs.image_arm64 }}
             credentials:
                 username: ${{ github.actor }}
                 password: ${{ secrets.GITHUB_TOKEN }}

@@ -6,6 +6,14 @@ on:
             tag_name:
                 type: string
                 required: true
+            linux_image_x64:
+                type: string
+                required: false
+                default: ''
+            linux_image_arm64:
+                type: string
+                required: false
+                default: ''
 
 permissions:
     contents: read
@@ -15,7 +23,7 @@ jobs:
         name: "CI: linux-${{ matrix.arch }}/build"
         runs-on: ${{ matrix.os }}
         container:
-            image: ghcr.io/infinilore/infiniframe-ci:${{ matrix.arch }}-${{ vars.LINUX_CI_IMAGE_VERSION }}@${{ matrix.arch == 'x64' && vars.LINUX_CI_IMAGE_DIGEST_X64 || vars.LINUX_CI_IMAGE_DIGEST_ARM64 }}
+            image: ${{ matrix.arch == 'x64' && (inputs.linux_image_x64 != '' && inputs.linux_image_x64 || format('ghcr.io/infinilore/infiniframe-ci:x64-{0}@{1}', vars.LINUX_CI_IMAGE_VERSION, vars.LINUX_CI_IMAGE_DIGEST_X64)) || (inputs.linux_image_arm64 != '' && inputs.linux_image_arm64 || format('ghcr.io/infinilore/infiniframe-ci:arm64-{0}@{1}', vars.LINUX_CI_IMAGE_VERSION, vars.LINUX_CI_IMAGE_DIGEST_ARM64)) }}
             credentials:
                 username: ${{ github.actor }}
                 password: ${{ secrets.GITHUB_TOKEN }}
