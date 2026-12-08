@@ -25,7 +25,7 @@ public class WebMessagingInfiniFrameWindowFeature : IWebMessagingInfiniFrameWind
     private long _nextAcknowledgementId;
 
     /// <summary>
-    ///     Initializes a new instance of the <see cref="WebMessagingInfiniFrameWindowFeature"/> class.
+    ///     Initializes a new instance of the <see cref="WebMessagingInfiniFrameWindowFeature" /> class.
     /// </summary>
     /// <param name="window">The window instance to send web messages through.</param>
     /// <param name="logger">The logger instance.</param>
@@ -54,7 +54,7 @@ public class WebMessagingInfiniFrameWindowFeature : IWebMessagingInfiniFrameWind
         IReadOnlyList<string> frames = CreateFrames(message);
         if (window.IsClosedOrClosing()) return;
 
-        foreach (string frame in frames)
+        foreach (string frame in frames) {
             NativeInvoke.InvokeSyncWithValidation(
                 logger,
                 window,
@@ -62,6 +62,7 @@ public class WebMessagingInfiniFrameWindowFeature : IWebMessagingInfiniFrameWind
                 InfiniFrameNative.SendWebMessage,
                 frame
             );
+        }
     }
 
     // ReSharper disable once ConvertIfStatementToReturnStatement
@@ -129,20 +130,20 @@ public class WebMessagingInfiniFrameWindowFeature : IWebMessagingInfiniFrameWind
         InfiniFrameDispatchResult result = await window.DispatchAsync(
             callback: () => {
                 using NativeHandleLease lease = window.AcquireNativeHandle();
-                foreach (string frame in frames) {
-                    InfiniFrameNativeInteropStatus status = InfiniFrameNative.SendWebMessage(lease.Handle, frame);
-                    if (status != InfiniFrameNativeInteropStatus.Success)
-                        throw new InfiniFrameNativeInteropException(
-                            InfiniFrameNative.GetLastErrorMessage() ?? "Could not submit web message.");
+                if (frames.Select(frame => InfiniFrameNative.SendWebMessage(lease.Handle, frame)).Any(status => status != InfiniFrameNativeInteropStatus.Success)) {
+                    throw new InfiniFrameNativeInteropException(
+                        InfiniFrameNative.GetLastErrorMessage() ?? "Could not submit web message.");
                 }
             },
             cancellationToken: ct
         ).ConfigureAwait(false);
 
-        if (result == InfiniFrameDispatchResult.Cancelled)
-            throw new OperationCanceledException(ct);
-        if (result is InfiniFrameDispatchResult.Failed or InfiniFrameDispatchResult.TimedOut)
-            throw new InvalidOperationException($"Web-message submission ended with {result}.");
+        switch (result) {
+            case InfiniFrameDispatchResult.Cancelled:
+                throw new OperationCanceledException(ct);
+            case InfiniFrameDispatchResult.Failed or InfiniFrameDispatchResult.TimedOut:
+                throw new InvalidOperationException($"Web-message submission ended with {result}.");
+        }
     }
 
     private IReadOnlyList<string> CreateFrames(string message) {
