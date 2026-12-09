@@ -64,6 +64,19 @@ public class LifecycleInfiniFrameWindowFeature(
         return source;
     }
 
+    /// <summary>
+    ///     Creates a close-attempt source whose fault is observed even when a synchronous close has no async waiter.
+    /// </summary>
+    private static TaskCompletionSource CreateCloseAttemptSource() {
+        TaskCompletionSource source = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        _ = source.Task.ContinueWith(
+            static task => _ = task.Exception,
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+        return source;
+    }
+
     /// <summary>Synchronization lock for thread-safe access to pending task state.</summary>
     private readonly Lock _closeAttemptLock = new();
 
@@ -284,7 +297,7 @@ public class LifecycleInfiniFrameWindowFeature(
         lock (_closeAttemptLock) {
             requested = window.RequestClose();
             if (requested)
-                _closeAttempt = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                _closeAttempt = CreateCloseAttemptSource();
         }
 
         if (!requested) {

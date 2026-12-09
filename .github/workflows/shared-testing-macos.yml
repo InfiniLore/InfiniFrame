@@ -132,6 +132,7 @@ jobs:
                           --no-ansi
                           --
                           --maximum-parallel-tests 1
+                          --fail-on-unobserved-task-exceptions
                         )
 
                         if [ "${{ inputs.enable_coverage }}" = "true" ] && [ "$framework" = "$coverage_framework" ]; then

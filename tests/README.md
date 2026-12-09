@@ -51,7 +51,7 @@ Python unit tests for repository scripts (in `tests/scripts/`):
 ### Run All Tests
 
 ```bash
-dotnet test --solution InfiniFrame.GitHubActions.Testing.slnf --max-parallel-test-modules 1
+dotnet test --solution InfiniFrame.GitHubActions.Testing.slnf --max-parallel-test-modules 1 -- --fail-on-unobserved-task-exceptions
 ```
 
 ### Run Specific Test Project

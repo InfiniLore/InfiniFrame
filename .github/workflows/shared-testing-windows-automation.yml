@@ -154,5 +154,7 @@ jobs:
                         --no-restore `
                         --framework $framework `
                         /p:InfiniFrameSkipNativeBuild=true `
-                        /p:InfiniFrameEnableTestExports=${{ inputs.enable_test_exports }}
+                        /p:InfiniFrameEnableTestExports=${{ inputs.enable_test_exports }} `
+                        -- `
+                        --fail-on-unobserved-task-exceptions
                     }

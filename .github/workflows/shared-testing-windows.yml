@@ -168,6 +168,7 @@ jobs:
                     $coverageFramework = $frameworks[-1]
 
                     foreach ($framework in $frameworks) {
+                      $testRunnerOptions = @()
                       $testArgs = @(
                         "test",
                         "--solution", "InfiniFrame.GitHubActions.Testing.slnf",
@@ -193,12 +194,13 @@ jobs:
                         $frameworkDiagRoot = Join-Path $env:GITHUB_WORKSPACE "artifacts\testdiag\$framework"
                         New-Item -ItemType Directory -Force -Path $frameworkDiagRoot | Out-Null
                         $testArgs += @(
-                          "--diagnostic-output-directory", $frameworkDiagRoot,
-                          "--",
-                          "--diagnostic",
-                          "--diagnostic-synchronous-write"
+                          "--diagnostic-output-directory", $frameworkDiagRoot
                         )
+                        $testRunnerOptions += @("--diagnostic", "--diagnostic-synchronous-write")
                       }
+
+                      $testArgs += @("--", "--fail-on-unobserved-task-exceptions")
+                      $testArgs += $testRunnerOptions
 
                       & dotnet @testArgs
                       if ($LASTEXITCODE -ne 0) { $exitCode = $LASTEXITCODE }

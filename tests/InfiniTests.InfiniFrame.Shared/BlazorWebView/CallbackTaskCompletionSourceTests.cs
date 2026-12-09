@@ -189,6 +189,7 @@ public class CallbackTaskCompletionSourceTests {
 
         // Assert
         await Assert.That(source.Task.IsCompletedSuccessfully).IsFalse();
+        await Assert.That(source.Task.Exception).IsNotNull();
     }
 
     [Test]
@@ -232,6 +233,7 @@ public class CallbackTaskCompletionSourceTests {
         source.SetException(new InvalidOperationException());
 
         // Assert
+        await Assert.That(source.Task.Exception).IsNotNull();
         await Assert.That(source.Callback).IsNotNull();
         await Assert.That(source.Callback()).IsEqualTo("still here");
     }
