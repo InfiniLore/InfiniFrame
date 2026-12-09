@@ -157,4 +157,48 @@ public class InProcessWebServerIntegrationTests {
         ]);
         await Assert.That(body).IsEqualTo("{\"message\":\"in-process\"}");
     }
+
+    [Test]
+    [DefaultTimeout(10_000)]
+    public async Task InProcessRequest_IsCanceledWhenTheServerStops(CancellationToken ct = default) {
+        // Arrange
+        var webApplicationBuilder = WebApplication.CreateBuilder();
+        var configuration = new InfiniFrameWebServerConfiguration(
+            webApplicationBuilder,
+            new ServiceCollection()
+        );
+        configuration.UseInProcessServer();
+        configuration.ConfigureWebApplication(application => application.MapGet(
+            "/api/wait",
+            async context => await Task.Delay(Timeout.InfiniteTimeSpan, context.RequestAborted)
+        ));
+        await using WebApplication application = configuration.BuildApplication();
+        await application.StartAsync(ct);
+        using var serverStopping = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        var request = new CustomSchemeRequest(
+            "app",
+            "app://localhost/api/wait",
+            "GET",
+            new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase),
+            null
+        );
+
+        // Act
+        Exception? failure = null;
+        try {
+            CustomSchemeResponse response = InfiniFrameApplicationWebServerExtensions.DispatchInProcessRequest(
+                application.GetTestServer(),
+                request,
+                TimeSpan.FromSeconds(5),
+                serverStopping.Token
+            );
+            response.Body?.Dispose();
+        }
+        catch (OperationCanceledException exception) {
+            failure = exception;
+        }
+
+        // Assert
+        await Assert.That(failure).IsTypeOf<OperationCanceledException>();
+    }
 }

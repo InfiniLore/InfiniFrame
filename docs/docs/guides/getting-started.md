@@ -245,7 +245,7 @@ ASP.NET Core `TestServer`:
 var app = InfiniFrameApplication.CreateBuilder(args)
     .WithWindow("web", static _ => { })
     .UseWebServer("web", web => {
-        web.UseInProcessServer(); // Serves the window from app://localhost/
+        web.UseInProcessServer(requestTimeout: TimeSpan.FromMinutes(2)); // app://localhost/, no port
         web.ConfigureWebApplication(application =>
             application.MapGet("/api/status", () => new { ready = true }));
     })
@@ -258,8 +258,10 @@ await app.RunAsync();
 default. The custom-scheme handler adapts ordinary HTTP methods, headers,
 bodies, status codes, and response headers to the ASP.NET Core pipeline without
 opening a local TCP listener. It uses synchronous, bounded request/response
-handling, so long-running endpoints can block the browser callback. WebSocket
-upgrades and streaming responses are not supported in this mode; see
+handling, so a request blocks the browser callback until it finishes. Requests
+are canceled after 30 seconds by default or when the application shuts down;
+set `requestTimeout` for endpoints such as long polling. WebSocket upgrades and
+streaming responses are not supported in this mode; see
 [custom-scheme transport limitations](page-navigation-feature.md#websockets-and-streaming).
 Calling `UseInProcessServer()` explicitly opts its scheme into the secure,
 authority-based custom-scheme settings needed for an application origin.

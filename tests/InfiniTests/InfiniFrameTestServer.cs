@@ -68,7 +68,10 @@ public sealed class InfiniFrameTestServer : IAsyncDisposable {
     public static InfiniFrameTestServer Create(
         Action<IWebHostBuilder>? appBuilder = null,
         Action<IInfiniFrameWindowBuilder>? windowBuilder = null,
-        CancellationToken cancellationToken = default
+        CancellationToken cancellationToken = default,
+        string? inProcessScheme = null,
+        Action<WebApplication>? configureApplication = null,
+        bool mapStaticAssets = true
     ) {
         var ready = new TaskCompletionSource<(IInfiniFrameWindow Window, WebApplication WebApplication)>(
             TaskCreationOptions.RunContinuationsAsynchronously);
@@ -80,13 +83,17 @@ public sealed class InfiniFrameTestServer : IAsyncDisposable {
                     TaskCreationOptions.RunContinuationsAsynchronously);
 
                 builder.UseWebServer(web => {
+                    if (inProcessScheme is not null)
+                        web.UseInProcessServer(inProcessScheme);
                     appBuilder?.Invoke(web.WebHost);
                     web.ConfigureWebApplication(webApp => {
                         webApp.UseDefaultFiles();
                         webApp.UseStaticFiles();
                         #if !NET8_0
-                        webApp.MapStaticAssets();
+                        if (mapStaticAssets)
+                            webApp.MapStaticAssets();
                         #endif
+                        configureApplication?.Invoke(webApp);
                         webApplicationReady.TrySetResult(webApp);
                     });
                 });

@@ -7,6 +7,7 @@ using InfiniFrame.Window.Features.WebMessaging.Handlers;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Primitives;
 
 namespace InfiniFrame.WebServer;
@@ -67,13 +68,21 @@ public static class InfiniFrameApplicationWebServerExtensions {
                         if (configuration.InProcessScheme is { } scheme) {
                             Uri origin = new($"{scheme}://localhost/");
                             TestServer testServer = server.GetTestServer();
+                            CancellationToken serverStopping = server.Services
+                                .GetRequiredService<IHostApplicationLifetime>()
+                                .ApplicationStopping;
                             CustomSchemeOptions options = GetInProcessSchemeOptions(scheme);
                             application.ApplyWindowIntegration(windowIds, "WebServer", configure: windowBuilder => {
                                 windowBuilder.SetStartPageUrl(origin.ToString());
                                 windowBuilder.RegisterCustomSchemeHandler(
                                     scheme,
                                     options,
-                                    (_, request) => DispatchInProcessRequest(testServer, request)
+                                    (_, request) => DispatchInProcessRequest(
+                                        testServer,
+                                        request,
+                                        configuration.InProcessRequestTimeout,
+                                        serverStopping
+                                    )
                                 );
                                 windowBuilder.RegisterGetWebMessageHandler();
                                 InfiniFrameUriSecurityPolicyRegistry.ConfigureForBuilder(
@@ -118,7 +127,9 @@ public static class InfiniFrameApplicationWebServerExtensions {
 
     internal static CustomSchemeResponse DispatchInProcessRequest(
         TestServer testServer,
-        CustomSchemeRequest request
+        CustomSchemeRequest request,
+        TimeSpan? requestTimeout = null,
+        CancellationToken serverStopping = default
     ) {
         if (!Uri.TryCreate(request.Uri, UriKind.Absolute, out Uri? uri))
             throw new InvalidDataException("The custom-scheme request URI is invalid.");
@@ -132,24 +143,35 @@ public static class InfiniFrameApplicationWebServerExtensions {
 
         var responseBody = new MemoryStream();
         try {
-            HttpContext context = Task.Run(() => testServer.SendAsync(
-                httpContext => {
-                    httpContext.Request.Method = request.Method;
-                    httpContext.Request.Scheme = uri.Scheme;
-                    httpContext.Request.Host = new HostString(uri.Authority);
-                    httpContext.Request.Path = PathString.FromUriComponent(uri.AbsolutePath);
-                    httpContext.Request.QueryString = QueryString.FromUriComponent(uri.Query);
-                    foreach ((string name, string[] values) in request.Headers)
-                        httpContext.Request.Headers[name] = new StringValues(values);
-                    if (requestBody is not null) {
-                        httpContext.Request.Body = requestBody;
-                        if (!httpContext.Request.Headers.ContainsKey("Content-Length"))
-                            httpContext.Request.ContentLength = requestBody.Length;
-                    }
+            using var timeoutSource = new CancellationTokenSource(
+                requestTimeout ?? TimeSpan.FromSeconds(30)
+            );
+            using var requestCancellation = CancellationTokenSource.CreateLinkedTokenSource(
+                serverStopping,
+                timeoutSource.Token
+            );
+            HttpContext context = Task.Run(
+                () => testServer.SendAsync(
+                    httpContext => {
+                        httpContext.Request.Method = request.Method;
+                        httpContext.Request.Scheme = uri.Scheme;
+                        httpContext.Request.Host = new HostString(uri.Authority);
+                        httpContext.Request.Path = PathString.FromUriComponent(uri.AbsolutePath);
+                        httpContext.Request.QueryString = QueryString.FromUriComponent(uri.Query);
+                        foreach ((string name, string[] values) in request.Headers)
+                            httpContext.Request.Headers[name] = new StringValues(values);
+                        if (requestBody is not null) {
+                            httpContext.Request.Body = requestBody;
+                            if (!httpContext.Request.Headers.ContainsKey("Content-Length"))
+                                httpContext.Request.ContentLength = requestBody.Length;
+                        }
 
-                    httpContext.Response.Body = responseBody;
-                }
-            )).GetAwaiter().GetResult();
+                        httpContext.Response.Body = responseBody;
+                    },
+                    requestCancellation.Token
+                ),
+                requestCancellation.Token
+            ).GetAwaiter().GetResult();
 
             responseBody.Position = 0;
             Dictionary<string, string[]> headers = context.Response.Headers
