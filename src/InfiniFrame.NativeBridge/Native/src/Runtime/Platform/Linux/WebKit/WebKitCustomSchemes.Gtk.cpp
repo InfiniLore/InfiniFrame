@@ -4,6 +4,8 @@
 #include <exception>
 #include <array>
 #include <cstring>
+#include <memory>
+#include <new>
 #include <string>
 #include <utility>
 #include <vector>
@@ -18,6 +20,135 @@
 // ---------------------------------------------------------------------------------------------------------------------
 namespace gtk_webkit {
     void FinishCustomSchemeError(WebKitURISchemeRequest* request, const GIOErrorEnum code, const char* message);
+
+    struct UnrefInputStream {
+        void operator()(GInputStream* stream) const {
+            if (stream != nullptr)
+                g_object_unref(stream);
+        }
+    };
+
+    int ReadCustomSchemeRequestBody(
+        void* bodyContext,
+        uint8_t* destination,
+        uint64_t capacity,
+        uint64_t* bytesRead
+    ) {
+        if (bodyContext == nullptr || destination == nullptr || bytesRead == nullptr
+            || capacity > static_cast<uint64_t>(G_MAXSSIZE))
+            return 0;
+
+        GError* readError = nullptr;
+        gssize read = g_input_stream_read(
+            static_cast<GInputStream*>(bodyContext),
+            destination,
+            static_cast<gsize>(capacity),
+            nullptr,
+            &readError
+        );
+        if (read < 0) {
+            if (readError != nullptr)
+                g_error_free(readError);
+            return 0;
+        }
+
+        *bytesRead = static_cast<uint64_t>(read);
+        return 1;
+    }
+
+    typedef struct _InfiniFrameResponseInputStream {
+        GInputStream ParentInstance;
+        CustomSchemeResponse* Response;
+    } InfiniFrameResponseInputStream;
+
+    typedef struct _InfiniFrameResponseInputStreamClass {
+        GInputStreamClass ParentClass;
+    } InfiniFrameResponseInputStreamClass;
+
+    G_DEFINE_TYPE(
+        InfiniFrameResponseInputStream,
+        infiniframe_response_input_stream,
+        G_TYPE_INPUT_STREAM
+    )
+
+    void ReleaseResponseInputStream(InfiniFrameResponseInputStream* stream) {
+        if (stream->Response == nullptr)
+            return;
+        if (stream->Response->OwnerContext != nullptr && stream->Response->Release != nullptr) {
+            stream->Response->Release(stream->Response->OwnerContext);
+            stream->Response->OwnerContext = nullptr;
+        }
+        delete stream->Response;
+        stream->Response = nullptr;
+    }
+
+    gssize ReadResponseInputStream(
+        GInputStream* inputStream,
+        void* buffer,
+        gsize count,
+        GCancellable* cancellable,
+        GError** error
+    ) {
+        auto* stream = reinterpret_cast<InfiniFrameResponseInputStream*>(inputStream);
+        if (stream->Response == nullptr) {
+            g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_CLOSED, "Custom scheme response stream is closed.");
+            return -1;
+        }
+        if (cancellable != nullptr && g_cancellable_is_cancelled(cancellable)) {
+            g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_CANCELLED, "Custom scheme response was cancelled.");
+            return -1;
+        }
+        if (count == 0)
+            return 0;
+
+        uint64_t bytesRead = 0;
+        const int succeeded = stream->Response->ReadBody(
+            stream->Response->OwnerContext,
+            static_cast<uint8_t*>(buffer),
+            static_cast<uint64_t>(count),
+            &bytesRead
+        );
+        if (succeeded == 0 || bytesRead > count) {
+            g_set_error_literal(error, G_IO_ERROR, G_IO_ERROR_FAILED, "Could not read the custom scheme response stream.");
+            return -1;
+        }
+        return static_cast<gssize>(bytesRead);
+    }
+
+    gboolean CloseResponseInputStream(GInputStream* inputStream, GCancellable*, GError**) {
+        ReleaseResponseInputStream(reinterpret_cast<InfiniFrameResponseInputStream*>(inputStream));
+        return TRUE;
+    }
+
+    void FinalizeResponseInputStream(GObject* object) {
+        ReleaseResponseInputStream(reinterpret_cast<InfiniFrameResponseInputStream*>(object));
+        G_OBJECT_CLASS(infiniframe_response_input_stream_parent_class)->finalize(object);
+    }
+
+    void infiniframe_response_input_stream_class_init(InfiniFrameResponseInputStreamClass* classData) {
+        auto* inputStreamClass = G_INPUT_STREAM_CLASS(classData);
+        inputStreamClass->read_fn = ReadResponseInputStream;
+        inputStreamClass->close_fn = CloseResponseInputStream;
+        G_OBJECT_CLASS(classData)->finalize = FinalizeResponseInputStream;
+    }
+
+    void infiniframe_response_input_stream_init(InfiniFrameResponseInputStream* stream) {
+        stream->Response = nullptr;
+    }
+
+    GInputStream* CreateResponseInputStream(const CustomSchemeResponse& response) {
+        auto* stream = static_cast<InfiniFrameResponseInputStream*>(
+            g_object_new(infiniframe_response_input_stream_get_type(), nullptr)
+        );
+        if (stream == nullptr)
+            return nullptr;
+        stream->Response = new (std::nothrow) CustomSchemeResponse(response);
+        if (stream->Response == nullptr) {
+            g_object_unref(stream);
+            return nullptr;
+        }
+        return G_INPUT_STREAM(stream);
+    }
 
     struct RequestHeaderAccumulator {
         std::vector<std::pair<std::string, std::string>> Headers;
@@ -99,38 +230,17 @@ namespace gtk_webkit {
             for (const auto& [name, value] : headerAccumulator.Headers)
                 abiHeaders.push_back({name.c_str(), value.c_str()});
 
-            std::vector<uint8_t> requestBody;
-            GInputStream* requestBodyStream = webkit_uri_scheme_request_get_http_body(request);
-            if (requestBodyStream != nullptr) {
-                std::array<uint8_t, 8192> buffer{};
-                while (true) {
-                    GError* readError = nullptr;
-                    gssize bytesRead = g_input_stream_read(
-                        requestBodyStream, buffer.data(), buffer.size(), nullptr, &readError
-                    );
-                    if (bytesRead < 0) {
-                        if (readError != nullptr)
-                            g_error_free(readError);
-                        g_object_unref(requestBodyStream);
-                        FinishCustomSchemeStatus(request, 400, "Could Not Read Request Body");
-                        return;
-                    }
-                    if (bytesRead == 0)
-                        break;
-                    if (requestBody.size() + static_cast<std::size_t>(bytesRead)
-                        > infiniframe::MaxCustomSchemeRequestBodyBytes) {
-                        g_object_unref(requestBodyStream);
-                        FinishCustomSchemeStatus(request, 413, "Request Entity Too Large");
-                        return;
-                    }
-                    requestBody.insert(
-                        requestBody.end(),
-                        buffer.begin(),
-                        buffer.begin() + bytesRead
-                    );
-                }
-                g_object_unref(requestBodyStream);
-            }
+            std::unique_ptr<GInputStream, UnrefInputStream> requestBodyStream(
+                webkit_uri_scheme_request_get_http_body(request)
+            );
+            goffset knownBodyLength = requestHeaders != nullptr
+                ? soup_message_headers_get_content_length(requestHeaders)
+                : -1;
+            uint64_t requestBodyLength = requestBodyStream == nullptr
+                ? 0
+                : knownBodyLength >= 0
+                    ? static_cast<uint64_t>(knownBodyLength)
+                    : CustomSchemeRequest::UnknownBodyLength;
 
             const char* requestMethod = method != nullptr ? method : "GET";
             CustomSchemeRequest managedRequest{
@@ -140,8 +250,12 @@ namespace gtk_webkit {
                 .MethodUtf8 = requestMethod,
                 .Headers = abiHeaders.empty() ? nullptr : abiHeaders.data(),
                 .HeaderCount = static_cast<uint32_t>(abiHeaders.size()),
-                .Body = requestBody.empty() ? nullptr : requestBody.data(),
-                .BodyLength = static_cast<uint64_t>(requestBody.size())
+                .Body = nullptr,
+                .BodyLength = requestBodyLength,
+                .ReadBody = requestBodyStream != nullptr
+                    ? gtk_webkit::ReadCustomSchemeRequestBody
+                    : nullptr,
+                .BodyContext = requestBodyStream.get()
             };
             CustomSchemeResponse managedResponse{};
             const int handled = webResourceRequestedCallback(&managedRequest, &managedResponse);
@@ -150,28 +264,50 @@ namespace gtk_webkit {
                 FinishCustomSchemeError(request, G_IO_ERROR_NOT_FOUND, "Custom scheme resource was not found.");
                 return;
             }
-            if (!infiniframe::IsValidBufferedCustomSchemeResponse(managedResponse)) {
+            if (!infiniframe::IsValidCustomSchemeResponse(managedResponse)) {
                 FinishCustomSchemeError(
                     request, G_IO_ERROR_FAILED, "Custom scheme handler returned an invalid response."
                     );
                 return;
             }
 
-            // GBytes copies producer-owned memory. The producer can therefore be released immediately after finish.
-            GBytes* bytes = g_bytes_new(managedResponse.Body, static_cast<gsize>(managedResponse.ContentLength));
-            if (bytes == nullptr) {
-                FinishCustomSchemeError(request, G_IO_ERROR_FAILED, "Could not copy custom scheme response data.");
-                return;
+            GInputStream* stream = nullptr;
+            gint64 responseLength = -1;
+            if (managedResponse.BodyKind == static_cast<uint32_t>(CustomSchemeBodyKind::Stream)) {
+                if (managedResponse.ContentLength != CustomSchemeResponse::UnknownContentLength) {
+                    if (managedResponse.ContentLength > static_cast<uint64_t>(G_MAXINT64)) {
+                        FinishCustomSchemeError(request, G_IO_ERROR_FAILED, "Custom scheme response length is invalid.");
+                        return;
+                    }
+                    responseLength = static_cast<gint64>(managedResponse.ContentLength);
+                }
+                stream = gtk_webkit::CreateResponseInputStream(managedResponse);
+                if (stream == nullptr) {
+                    FinishCustomSchemeError(request, G_IO_ERROR_FAILED, "Could not create custom scheme response stream.");
+                    return;
+                }
+                responseLease.TransferOwnership();
             }
-            GInputStream* stream = g_memory_input_stream_new_from_bytes(bytes);
-            g_bytes_unref(bytes);
+            else {
+                // GBytes copies producer-owned memory, so a buffered response can be released at callback exit.
+                GBytes* bytes = g_bytes_new(
+                    managedResponse.Body,
+                    static_cast<gsize>(managedResponse.ContentLength)
+                );
+                if (bytes == nullptr) {
+                    FinishCustomSchemeError(request, G_IO_ERROR_FAILED, "Could not copy custom scheme response data.");
+                    return;
+                }
+                stream = g_memory_input_stream_new_from_bytes(bytes);
+                g_bytes_unref(bytes);
+                responseLength = static_cast<gint64>(managedResponse.ContentLength);
+            }
             if (stream == nullptr) {
                 FinishCustomSchemeError(request, G_IO_ERROR_FAILED, "Could not create custom scheme response stream.");
                 return;
             }
 
-            WebKitURISchemeResponse* response = webkit_uri_scheme_response_new(
-                stream, static_cast<gint64>(managedResponse.ContentLength));
+            WebKitURISchemeResponse* response = webkit_uri_scheme_response_new(stream, responseLength);
             if (response == nullptr) {
                 g_object_unref(stream);
                 FinishCustomSchemeError(request, G_IO_ERROR_FAILED, "Could not create a custom scheme response.");

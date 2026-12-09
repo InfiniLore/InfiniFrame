@@ -32,7 +32,10 @@ const GetMessageResponseId = "__infiniframe:get:response";
 const GetMessageTimeoutMs = 10_000;
 
 const receiveCallbacks = new Set<(message: string) => void>();
+const internalReceiveCallbacks = new Set<(message: string) => boolean>();
 let receiveBridgeAttached = false;
+let internalReceiveBridgeAttached = false;
+const internalReceiveBridgeAnchor = (_message: string) => {};
 const messageChunkReassembler = new MessageChunkReassembler();
 const rawMessageChunkReassembler = new RawMessageChunkReassembler();
 
@@ -43,8 +46,22 @@ const rawMessageChunkReassembler = new RawMessageChunkReassembler();
  */
 export function resetNativeInteropBridgeState(): void {
 	receiveCallbacks.clear();
+	internalReceiveCallbacks.clear();
 	receiveBridgeAttached = false;
+	internalReceiveBridgeAttached = false;
 	rawMessageChunkReassembler.clear();
+}
+
+/** Registers an internal protocol consumer that may prevent a host message from reaching public raw callbacks. */
+export function registerInternalWebMessageHandler(
+	callback: (message: string) => boolean,
+): () => void {
+	internalReceiveCallbacks.add(callback);
+	if (!internalReceiveBridgeAttached && window.infiniframe?.host?.receiveCallback) {
+		window.infiniframe.host.receiveCallback(internalReceiveBridgeAnchor);
+		internalReceiveBridgeAttached = true;
+	}
+	return () => internalReceiveCallbacks.delete(callback);
 }
 
 /**
@@ -459,6 +476,14 @@ function attachReceiveBridgeOnce(
 			}
 
 			if (chunkResult.kind === "complete") message = chunkResult.message;
+		}
+
+		for (const internalCallback of internalReceiveCallbacks) {
+			try {
+				if (internalCallback(message)) return;
+			} catch (error) {
+				console.warn("Internal native web-message handler failed.", error);
+			}
 		}
 
 		for (const callback of receiveCallbacks) {

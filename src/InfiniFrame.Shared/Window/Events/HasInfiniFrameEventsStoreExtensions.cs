@@ -444,6 +444,11 @@ public static class HasInfiniFrameEventsStoreExtensions {
     private static void ValidateCustomSchemeOptions(CustomSchemeOptions options) {
         if (options.AllowedOrigins is null)
             throw new ArgumentException("AllowedOrigins cannot be null.", nameof(options));
+        if (options.MaximumRequestBodyBytes is <= 0)
+            throw new ArgumentOutOfRangeException(
+                nameof(options),
+                "MaximumRequestBodyBytes must be greater than zero or null."
+            );
         if (options.AllowedOrigins.Count > 64)
             throw new ArgumentOutOfRangeException(nameof(options), "No more than 64 custom-scheme origins can be allowed.");
 

@@ -3,11 +3,14 @@
 // ---------------------------------------------------------------------------------------------------------------------
 using System.Text;
 using System.Text.Json;
+using System.Threading.Channels;
+using System.Net.WebSockets;
 using InfiniFrame;
 using InfiniFrame.WebServer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -17,6 +20,8 @@ namespace InfiniTests.InfiniFrame.Window.Events;
 // ---------------------------------------------------------------------------------------------------------------------
 [NotInParallelInfiniTests]
 public class InProcessWebServerIntegrationTests {
+    private const string WebSocketTunnelPrefix = "__infiniframe:websocket-tunnel:v1\n";
+
     [Test]
     [DefaultTimeout(30_000)]
     public async Task UseInProcessServer_ServesWebViewRequestsWithoutBindingTcp(CancellationToken ct = default) {
@@ -46,10 +51,17 @@ public class InProcessWebServerIntegrationTests {
                                         },
                                         body: "{\"message\":\"in-process\"}"
                                     });
+                                    const largeBody = "x".repeat(16 * 1024 * 1024 + 17);
+                                    const largeResponse = await fetch("/api/count", {
+                                        method: "POST",
+                                        headers: { "Content-Type": "text/plain" },
+                                        body: largeBody
+                                    });
                                     const result = {
                                         status: response.status,
                                         header: response.headers.get("X-Response-Id"),
-                                        body: await response.text()
+                                        body: await response.text(),
+                                        largeRequestLength: await largeResponse.text()
                                     };
                                     await fetch("/_in-process-test-result?payload=" + encodeURIComponent(JSON.stringify(result)));
                                 } catch (error) {
@@ -72,6 +84,14 @@ public class InProcessWebServerIntegrationTests {
                         $"{context.Request.Scheme}://{context.Request.Host}{context.Request.Path}{context.Request.QueryString}";
                     context.Response.ContentType = "application/json";
                     await context.Response.WriteAsync(requestBody, context.RequestAborted);
+                });
+                application.MapPost("/api/count", async context => {
+                    long totalBytes = 0;
+                    var buffer = new byte[64 * 1024];
+                    int bytesRead;
+                    while ((bytesRead = await context.Request.Body.ReadAsync(buffer, context.RequestAborted)) > 0)
+                        totalBytes += bytesRead;
+                    await context.Response.WriteAsync(totalBytes.ToString(), context.RequestAborted);
                 });
                 application.MapGet("/_in-process-test-result", context => {
                     if (context.Request.Query["stage"] == "started")
@@ -99,6 +119,8 @@ public class InProcessWebServerIntegrationTests {
         await Assert.That(resultDocument.RootElement.GetProperty("header").GetString()).IsEqualTo("server-123");
         await Assert.That(resultDocument.RootElement.GetProperty("body").GetString())
             .IsEqualTo("{\"message\":\"in-process\"}");
+        await Assert.That(resultDocument.RootElement.GetProperty("largeRequestLength").GetString())
+            .IsEqualTo((16 * 1024 * 1024 + 17).ToString());
     }
 
     [Test]
@@ -166,6 +188,99 @@ public class InProcessWebServerIntegrationTests {
 
     [Test]
     [DefaultTimeout(10_000)]
+    public async Task InProcessResponse_StreamsLargeGeneratedBodyWithBackpressure(CancellationToken ct = default) {
+        // Arrange
+        const int chunkLength = 16 * 1024;
+        const int chunkCount = 256;
+        byte[] chunk = Enumerable.Repeat((byte)'r', chunkLength).ToArray();
+        var webApplicationBuilder = WebApplication.CreateBuilder();
+        var configuration = new InfiniFrameWebServerConfiguration(
+            webApplicationBuilder,
+            new ServiceCollection()
+        );
+        configuration.UseInProcessServer();
+        configuration.ConfigureWebApplication(application => application.MapGet(
+            "/api/stream",
+            async context => {
+                for (int index = 0; index < chunkCount; index++)
+                    await context.Response.Body.WriteAsync(chunk, context.RequestAborted);
+            }
+        ));
+        await using WebApplication application = configuration.BuildApplication();
+        await application.StartAsync(ct);
+        var request = new CustomSchemeRequest(
+            "app",
+            "app://localhost/api/stream",
+            "GET",
+            new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase),
+            null
+        );
+
+        // Act
+        CustomSchemeResponse response = InfiniFrameApplicationWebServerExtensions.DispatchInProcessRequest(
+            application.GetTestServer(),
+            request
+        );
+        await using Stream responseBody = response.Body!;
+        var buffer = new byte[32 * 1024];
+        long totalBytes = 0;
+        int read;
+        while ((read = await responseBody.ReadAsync(buffer, ct)) > 0)
+            totalBytes += read;
+
+        // Assert
+        await Assert.That(responseBody.CanSeek).IsFalse();
+        await Assert.That(totalBytes).IsEqualTo((long)chunkLength * chunkCount);
+    }
+
+    [Test]
+    [DefaultTimeout(10_000)]
+    public async Task InProcessRequest_StreamsGeneratedBodyIntoAspNetCore(CancellationToken ct = default) {
+        // Arrange
+        const int bodyLength = 2 * 1024 * 1024;
+        var webApplicationBuilder = WebApplication.CreateBuilder();
+        var configuration = new InfiniFrameWebServerConfiguration(
+            webApplicationBuilder,
+            new ServiceCollection()
+        );
+        configuration.UseInProcessServer();
+        configuration.ConfigureWebApplication(application => application.MapPost(
+            "/api/count",
+            async context => {
+                long totalBytes = 0;
+                var buffer = new byte[32 * 1024];
+                int read;
+                while ((read = await context.Request.Body.ReadAsync(buffer, context.RequestAborted)) > 0)
+                    totalBytes += read;
+                await context.Response.WriteAsync(totalBytes.ToString(), context.RequestAborted);
+            }
+        ));
+        await using WebApplication application = configuration.BuildApplication();
+        await application.StartAsync(ct);
+        using var requestBody = new GeneratedRequestBodyStream(bodyLength);
+        var request = new CustomSchemeRequest(
+            "app",
+            "app://localhost/api/count",
+            "POST",
+            new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase),
+            requestBody
+        );
+
+        // Act
+        CustomSchemeResponse response = InfiniFrameApplicationWebServerExtensions.DispatchInProcessRequest(
+            application.GetTestServer(),
+            request
+        );
+        await using Stream responseBody = response.Body!;
+        using var responseReader = new StreamReader(responseBody);
+        string? actualLength = await responseReader.ReadToEndAsync(ct);
+
+        // Assert
+        await Assert.That(actualLength).IsEqualTo(bodyLength.ToString());
+    }
+
+    [Test]
+    [DefaultTimeout(10_000)]
     public async Task InProcessRequest_IsCanceledWhenTheServerStops(CancellationToken ct = default) {
         // Arrange
         var webApplicationBuilder = WebApplication.CreateBuilder();
@@ -206,5 +321,362 @@ public class InProcessWebServerIntegrationTests {
 
         // Assert
         await Assert.That(failure).IsTypeOf<OperationCanceledException>();
+    }
+
+    [Test]
+    [DefaultTimeout(15_000)]
+    public async Task InProcessWebSocketTunnel_RelaysFragmentedMessagesWithBackpressure(CancellationToken ct = default) {
+        // Arrange
+        var webApplicationBuilder = WebApplication.CreateBuilder();
+        var configuration = new InfiniFrameWebServerConfiguration(
+            webApplicationBuilder,
+            new ServiceCollection()
+        );
+        configuration.UseInProcessServer();
+        configuration.ConfigureWebApplication(application => {
+            application.UseWebSockets();
+            application.MapGet("/socket", async context => {
+                using WebSocket socket = await context.WebSockets.AcceptWebSocketAsync();
+                byte[] buffer = new byte[32 * 1024];
+                while (true) {
+                    WebSocketReceiveResult received = await socket.ReceiveAsync(buffer, context.RequestAborted);
+                    if (received.MessageType == WebSocketMessageType.Close) {
+                        await socket.CloseOutputAsync(
+                            socket.CloseStatus ?? WebSocketCloseStatus.NormalClosure,
+                            socket.CloseStatusDescription,
+                            context.RequestAborted
+                        );
+                        return;
+                    }
+
+                    await socket.SendAsync(
+                        buffer.AsMemory(0, received.Count),
+                        received.MessageType,
+                        received.EndOfMessage,
+                        context.RequestAborted
+                    );
+                }
+            });
+        });
+        await using WebApplication application = configuration.BuildApplication();
+        await application.StartAsync(ct);
+
+        var sentFrames = Channel.CreateUnbounded<string>();
+        Guid windowId = Guid.NewGuid();
+        var windowMock = MockFactory.CreateWindowMock();
+        var featuresMock = MockFactory.CreateFeaturesMock();
+        var messagingMock = MockFactory.CreateWebMessagingMock();
+        windowMock.Id.Returns(windowId);
+        windowMock.Features.Returns(featuresMock.Object);
+        featuresMock.WebMessaging.Returns(messagingMock.Object);
+        messagingMock.SendWebMessageText(Any<string>())
+            .Callback(message => sentFrames.Writer.TryWrite(message));
+
+        await using var tunnel = new InProcessWebSocketTunnel(
+            application.GetTestServer(),
+            "app",
+            MockFactory.CreateLoggerMock<InProcessWebSocketTunnel>().Object,
+            ct
+        );
+        var window = windowMock.Object;
+        const string origin = "app://localhost";
+        const string connectionId = "0123456789abcdef0123456789abcdef";
+
+        // Act
+        tunnel.HandleMessage(window, "__infiniframe:websocket-tunnel:ready:v1", "https://untrusted.example");
+        await Assert.That(sentFrames.Reader.TryRead(out _)).IsFalse();
+        tunnel.HandleMessage(window, "__infiniframe:websocket-tunnel:ready:v1", origin);
+        string enabled = await sentFrames.Reader.ReadAsync(ct);
+        tunnel.HandleMessage(
+            window,
+            CreateTunnelFrame(new {
+                type = "open",
+                id = connectionId,
+                url = "ws://localhost/socket",
+                protocols = Array.Empty<string>()
+            }),
+            origin
+        );
+        string opened = await sentFrames.Reader.ReadAsync(ct);
+
+        tunnel.HandleMessage(
+            window,
+            CreateTunnelFrame(new {
+                type = "send",
+                id = connectionId,
+                messageId = "11111111111111111111111111111111",
+                fragmentIndex = 0,
+                opcode = "text",
+                end = false
+            }, "Hello "),
+            origin
+        );
+        string firstEcho = await ReadUntilSendAcknowledgementAsync(
+            sentFrames.Reader,
+            tunnel,
+            window,
+            connectionId,
+            0,
+            expectedEnd: false,
+            ct
+        );
+
+        tunnel.HandleMessage(
+            window,
+            CreateTunnelFrame(new {
+                type = "send",
+                id = connectionId,
+                messageId = "11111111111111111111111111111111",
+                fragmentIndex = 1,
+                opcode = "text",
+                end = true
+            }, "tunnel"),
+            origin
+        );
+        string secondEcho = await ReadUntilSendAcknowledgementAsync(
+            sentFrames.Reader,
+            tunnel,
+            window,
+            connectionId,
+            1,
+            expectedEnd: true,
+            ct
+        );
+
+        tunnel.HandleMessage(
+            window,
+            CreateTunnelFrame(new {
+                type = "close",
+                id = connectionId,
+                code = 1000,
+                reason = ""
+            }),
+            origin
+        );
+
+        // Assert
+        await Assert.That(enabled).IsEqualTo(InProcessWebSocketTunnel.EnableMessage);
+        using (JsonDocument openedHeader = GetTunnelHeader(opened))
+            await Assert.That(openedHeader.RootElement.GetProperty("type").GetString()).IsEqualTo("open");
+        await Assert.That(firstEcho + secondEcho).IsEqualTo("Hello tunnel");
+
+        while (true) {
+            string frame = await sentFrames.Reader.ReadAsync(ct);
+            using JsonDocument header = GetTunnelHeader(frame);
+            if (header.RootElement.GetProperty("type").GetString() == "close")
+                break;
+        }
+    }
+
+    [Test]
+    [DefaultTimeout(15_000)]
+    public async Task InProcessWebSocketTunnel_CompletesSignalRJsonHandshakeAndHubInvocation(CancellationToken ct = default) {
+        // Arrange
+        var webApplicationBuilder = WebApplication.CreateBuilder();
+        webApplicationBuilder.Services.AddSignalR();
+        var configuration = new InfiniFrameWebServerConfiguration(
+            webApplicationBuilder,
+            new ServiceCollection()
+        );
+        configuration.UseInProcessServer();
+        configuration.ConfigureWebApplication(application => application.MapHub<SignalREchoHub>("/hub"));
+        await using WebApplication application = configuration.BuildApplication();
+        await application.StartAsync(ct);
+
+        using HttpClient client = application.GetTestServer().CreateClient();
+        using var negotiateRequest = new HttpRequestMessage(HttpMethod.Post, "/hub/negotiate?negotiateVersion=1");
+        using HttpResponseMessage negotiateResponse = await client.SendAsync(negotiateRequest, ct);
+        negotiateResponse.EnsureSuccessStatusCode();
+        using JsonDocument negotiateDocument = JsonDocument.Parse(await negotiateResponse.Content.ReadAsStringAsync(ct));
+        string connectionToken = negotiateDocument.RootElement.GetProperty("connectionToken").GetString()!;
+
+        var sentFrames = Channel.CreateUnbounded<string>();
+        Guid windowId = Guid.NewGuid();
+        var windowMock = MockFactory.CreateWindowMock();
+        var featuresMock = MockFactory.CreateFeaturesMock();
+        var messagingMock = MockFactory.CreateWebMessagingMock();
+        windowMock.Id.Returns(windowId);
+        windowMock.Features.Returns(featuresMock.Object);
+        featuresMock.WebMessaging.Returns(messagingMock.Object);
+        messagingMock.SendWebMessageText(Any<string>())
+            .Callback(message => sentFrames.Writer.TryWrite(message));
+        await using var tunnel = new InProcessWebSocketTunnel(
+            application.GetTestServer(),
+            "app",
+            MockFactory.CreateLoggerMock<InProcessWebSocketTunnel>().Object,
+            ct
+        );
+        var window = windowMock.Object;
+        const string connectionId = "22222222222222222222222222222222";
+
+        // Act
+        tunnel.HandleMessage(
+            window,
+            CreateTunnelFrame(new {
+                type = "open",
+                id = connectionId,
+                url = $"ws://localhost/hub?id={Uri.EscapeDataString(connectionToken)}",
+                protocols = Array.Empty<string>()
+            }),
+            "app://localhost"
+        );
+        _ = await sentFrames.Reader.ReadAsync(ct); // WebSocket open
+
+        tunnel.HandleMessage(
+            window,
+            CreateTunnelFrame(new {
+                type = "send",
+                id = connectionId,
+                messageId = "22222222222222222222222222222223",
+                fragmentIndex = 0,
+                opcode = "text",
+                end = true
+            }, "{\"protocol\":\"json\",\"version\":1}\u001e"),
+            "app://localhost"
+        );
+        string handshakeResponse = await ReadUntilSendAcknowledgementAsync(
+            sentFrames.Reader,
+            tunnel,
+            window,
+            connectionId,
+            0,
+            expectedEnd: true,
+            ct
+        );
+
+        tunnel.HandleMessage(
+            window,
+            CreateTunnelFrame(new {
+                type = "send",
+                id = connectionId,
+                messageId = "22222222222222222222222222222224",
+                fragmentIndex = 0,
+                opcode = "text",
+                end = true
+            }, "{\"type\":1,\"target\":\"Echo\",\"arguments\":[\"Hello SignalR\"]}\u001e"),
+            "app://localhost"
+        );
+        string hubInvocation = await ReadUntilSendAcknowledgementAsync(
+            sentFrames.Reader,
+            tunnel,
+            window,
+            connectionId,
+            0,
+            expectedEnd: true,
+            ct
+        );
+
+        tunnel.HandleMessage(
+            window,
+            CreateTunnelFrame(new { type = "close", id = connectionId, code = 1000, reason = "" }),
+            "app://localhost"
+        );
+
+        // Assert
+        await Assert.That(handshakeResponse).IsEqualTo("{}\u001e");
+        await Assert.That(hubInvocation).Contains("\"target\":\"Echo\"");
+        await Assert.That(hubInvocation).Contains("\"Hello SignalR\"");
+        while (true) {
+            string frame = await sentFrames.Reader.ReadAsync(ct);
+            using JsonDocument header = GetTunnelHeader(frame);
+            if (header.RootElement.GetProperty("type").GetString() == "close")
+                break;
+            if (header.RootElement.GetProperty("type").GetString() == "message") {
+                tunnel.HandleMessage(
+                    window,
+                    CreateTunnelFrame(new {
+                        type = "received",
+                        id = connectionId,
+                        messageId = header.RootElement.GetProperty("messageId").GetString(),
+                        fragmentIndex = header.RootElement.GetProperty("fragmentIndex").GetInt32()
+                    }),
+                    "app://localhost"
+                );
+            }
+        }
+    }
+
+    private static async Task<string> ReadUntilSendAcknowledgementAsync(
+        ChannelReader<string> frames,
+        InProcessWebSocketTunnel tunnel,
+        IInfiniFrameWindow window,
+        string connectionId,
+        int acknowledgedFragment,
+        bool expectedEnd,
+        CancellationToken ct
+    ) {
+        var echoedText = new StringBuilder();
+        bool sawAcknowledgement = false;
+        bool sawExpectedMessageEnd = false;
+        while (true) {
+            string frame = await frames.ReadAsync(ct);
+            using JsonDocument header = GetTunnelHeader(frame);
+            JsonElement root = header.RootElement;
+            string type = root.GetProperty("type").GetString()!;
+            if (type == "message") {
+                echoedText.Append(GetTunnelBody(frame));
+                sawExpectedMessageEnd |= root.GetProperty("end").GetBoolean() == expectedEnd;
+                tunnel.HandleMessage(
+                    window,
+                    CreateTunnelFrame(new {
+                        type = "received",
+                        id = connectionId,
+                        messageId = root.GetProperty("messageId").GetString(),
+                        fragmentIndex = root.GetProperty("fragmentIndex").GetInt32()
+                    }),
+                    "app://localhost"
+                );
+            }
+            else if (type == "ack"
+                && root.GetProperty("fragmentIndex").GetInt32() == acknowledgedFragment) {
+                sawAcknowledgement = true;
+            }
+            if (sawAcknowledgement && sawExpectedMessageEnd)
+                return echoedText.ToString();
+        }
+    }
+
+    private static string CreateTunnelFrame(object header, string body = "")
+        => $"{WebSocketTunnelPrefix}{JsonSerializer.Serialize(header)}\n{body}";
+
+    private static JsonDocument GetTunnelHeader(string frame) {
+        int separator = frame.IndexOf('\n', WebSocketTunnelPrefix.Length);
+        return JsonDocument.Parse(frame.Substring(WebSocketTunnelPrefix.Length, separator - WebSocketTunnelPrefix.Length));
+    }
+
+    private static string GetTunnelBody(string frame) {
+        int separator = frame.IndexOf('\n', WebSocketTunnelPrefix.Length);
+        return frame[(separator + 1)..];
+    }
+
+    public sealed class SignalREchoHub : Hub {
+        public Task Echo(string message) => Clients.Caller.SendAsync("Echo", message);
+    }
+
+    private sealed class GeneratedRequestBodyStream(int length) : Stream {
+        private int _position;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) {
+            int bytesToRead = Math.Min(count, length - _position);
+            if (bytesToRead <= 0)
+                return 0;
+            Array.Fill(buffer, (byte)'u', offset, bytesToRead);
+            _position += bytesToRead;
+            return bytesToRead;
+        }
+
+        public override void Flush() {}
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

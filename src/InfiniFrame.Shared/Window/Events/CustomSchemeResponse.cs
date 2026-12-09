@@ -20,6 +20,9 @@ public sealed record CustomSchemeResponse {
     public IReadOnlyDictionary<string, string[]> Headers { get; init; }
         = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>The response body stream. It is consumed and disposed before the handler returns.</summary>
+    /// <summary>
+    ///     The response body stream. It is consumed before the native response completes and then disposed.
+    ///     Schemes with streaming responses enabled pull from this stream in bounded chunks.
+    /// </summary>
     public Stream? Body { get; init; }
 }

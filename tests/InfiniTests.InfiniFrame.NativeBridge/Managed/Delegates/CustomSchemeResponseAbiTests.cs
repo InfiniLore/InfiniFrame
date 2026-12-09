@@ -41,10 +41,10 @@ public class CustomSchemeResponseAbiTests {
     }
 
     [Test]
-    public async Task Layout_MatchesNativeVersionTwoAbi(CancellationToken ct = default) {
+    public async Task Layout_MatchesNativeVersionThreeAbi(CancellationToken ct = default) {
         // Arrange
         // Act
-        int expectedSize = IntPtr.Size == 8 ? 72 : 48;
+        int expectedSize = IntPtr.Size == 8 ? 80 : 52;
 
         // Assert
         await Assert.That(Marshal.SizeOf<CustomSchemeResponseDescriptor>()).IsEqualTo(expectedSize);
@@ -52,22 +52,26 @@ public class CustomSchemeResponseAbiTests {
             .IsEqualTo(16);
         await Assert.That(Marshal.OffsetOf<CustomSchemeResponseDescriptor>(nameof(CustomSchemeResponseDescriptor.Body)).ToInt32())
             .IsEqualTo(24);
+        await Assert.That(Marshal.OffsetOf<CustomSchemeResponseDescriptor>(nameof(CustomSchemeResponseDescriptor.ReadBody)).ToInt32())
+            .IsEqualTo(IntPtr.Size == 8 ? 72 : 48);
     }
 
     [Test]
-    public async Task RequestLayout_MatchesNativeVersionOneAbi(CancellationToken ct = default) {
+    public async Task RequestLayout_MatchesNativeVersionTwoAbi(CancellationToken ct = default) {
         // Arrange
         // Act
         // Assert
         if (IntPtr.Size == 8) {
-            await Assert.That(Marshal.SizeOf<CustomSchemeRequestDescriptor>()).IsEqualTo(56);
+            await Assert.That(Marshal.SizeOf<CustomSchemeRequestDescriptor>()).IsEqualTo(72);
             await Assert.That(Marshal.OffsetOf<CustomSchemeRequestDescriptor>(
                 nameof(CustomSchemeRequestDescriptor.Body)).ToInt32()).IsEqualTo(40);
+            await Assert.That(Marshal.OffsetOf<CustomSchemeRequestDescriptor>(
+                nameof(CustomSchemeRequestDescriptor.ReadBody)).ToInt32()).IsEqualTo(56);
             await Assert.That(Marshal.SizeOf<CustomSchemeHeaderDescriptor>()).IsEqualTo(16);
         }
 
 #pragma warning disable TUnitAssertions0005
-        await Assert.That(CustomSchemeRequestDescriptor.CurrentAbiVersion).IsEqualTo(1U);
+        await Assert.That(CustomSchemeRequestDescriptor.CurrentAbiVersion).IsEqualTo(2U);
 #pragma warning restore TUnitAssertions0005
     }
 
@@ -77,8 +81,9 @@ public class CustomSchemeResponseAbiTests {
         // Assert
 #pragma warning disable TUnitAssertions0005
 
-        await Assert.That(CustomSchemeResponseDescriptor.CurrentAbiVersion).IsEqualTo(2U);
+        await Assert.That(CustomSchemeResponseDescriptor.CurrentAbiVersion).IsEqualTo(3U);
         await Assert.That(CustomSchemeResponseDescriptor.BufferedBodyKind).IsEqualTo(1U);
+        await Assert.That(CustomSchemeResponseDescriptor.StreamBodyKind).IsEqualTo(2U);
         await Assert.That(CustomSchemeResponseDescriptor.MaxBufferedBodyBytes).IsLessThanOrEqualTo((ulong)int.MaxValue);
         await Assert.That(CustomSchemeResponseDescriptor.MaxContentTypeBytes).IsEqualTo(1024);
 

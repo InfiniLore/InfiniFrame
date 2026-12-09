@@ -14,11 +14,13 @@ import {
 	initCustomElements,
 } from "./Interop/NativeInterop/customElements";
 import { installNativeInteropBridge } from "./Interop/NativeInterop/NativeInteropBridge";
+import { installInProcessWebSocketTunnelSupport } from "./Interop/NativeInterop/WebSocketTunnel";
 import { getSetupGuard } from "./Interop/NativeInterop/setupGuard";
 import windowChrome from "./Window/WindowChrome";
 
 const setup = getSetupGuard();
 installNativeInteropBridge(setup);
+installInProcessWebSocketTunnelSupport();
 initWindowExternalBridge(setup);
 initBlazorModulesFetchPatch(setup);
 initBlazorCustomElementsPatch(setup);

@@ -27,6 +27,20 @@ public sealed record CustomSchemeOptions {
     /// </summary>
     public bool EnableManagedCookieJar { get; init; }
 
+    /// <summary>
+    ///     Enables pull-based response-body streaming for this scheme. Native WebViews read the
+    ///     response in bounded chunks instead of requiring a single contiguous response buffer.
+    ///     Request bodies remain subject to the native transport limit.
+    /// </summary>
+    public bool EnableStreamingResponses { get; init; }
+
+    /// <summary>
+    ///     Maximum request-body bytes delivered to the handler. Defaults to 16 MiB.
+    ///     Set to <see langword="null"/> to enforce no total byte quota while the request
+    ///     body is consumed as a stream.
+    /// </summary>
+    public long? MaximumRequestBodyBytes { get; init; } = CustomSchemeTransportLimits.MaximumRequestBodyBytes;
+
     /// <summary>The legacy application-scheme defaults retained for <c>app://localhost</c>.</summary>
     public static CustomSchemeOptions ApplicationDefaults { get; } = new() {
         HasAuthorityComponent = true,

@@ -208,10 +208,8 @@ By default, this integration starts an ASP.NET Core web server in a background
 thread and opens a native window pointing at it. It's ideal when you want the
 full ASP.NET Core pipeline (middleware, controllers, SignalR, etc.).
 
-This is the network-backed Web Server integration. If you instead serve API
-requests through a custom URI scheme, that handler currently uses synchronous,
-buffered request/response semantics and does not support WebSocket upgrades or
-streaming responses. See [custom-scheme transport limitations](page-navigation-feature.md#websockets-and-streaming).
+This is the network-backed Web Server integration. For an in-memory server
+without a TCP listener, use the opt-in in-process mode below.
 
 ### Install
 
@@ -258,11 +256,19 @@ await app.RunAsync();
 default. The custom-scheme handler adapts ordinary HTTP methods, headers,
 bodies, status codes, and response headers to the ASP.NET Core pipeline without
 opening a local TCP listener. It uses synchronous, bounded request/response
-handling, so a request blocks the browser callback until it finishes. Requests
+handling, so a request blocks the browser callback until response headers are
+available. Request and response bodies stream through bounded pipes with
+backpressure; request bodies have no byte quota in this opt-in mode. Requests
 are canceled after 30 seconds by default or when the application shuts down;
-set `requestTimeout` for endpoints such as long polling. WebSocket upgrades and
-streaming responses are not supported in this mode; see
-[custom-scheme transport limitations](page-navigation-feature.md#websockets-and-streaming).
+set `requestTimeout` for endpoints such as long polling.
+
+The in-process integration also bridges same-origin browser WebSockets to
+ASP.NET Core `UseWebSockets()` over InfiniFrame web messages. This does not open
+a port or implement a custom-scheme WebSocket upgrade. Each server-to-page
+WebSocket message and the queued page-to-server send buffer are limited to
+256 MiB; split larger application payloads into multiple WebSocket messages.
+See
+[custom-scheme transport details](page-navigation-feature.md#websockets-and-streaming).
 The in-process scheme uses an InfiniFrame-managed cookie jar so `Set-Cookie`
 headers from its pipeline are included on later matching requests.
 Calling `UseInProcessServer()` explicitly opts its scheme into the secure,

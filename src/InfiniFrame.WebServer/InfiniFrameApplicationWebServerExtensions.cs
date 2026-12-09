@@ -1,6 +1,8 @@
 // ---------------------------------------------------------------------------------------------------------------------
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
+using System.Buffers;
+using System.IO.Pipelines;
 using InfiniFrame.Application;
 using InfiniFrame.Security;
 using InfiniFrame.Window.Features.WebMessaging.Handlers;
@@ -8,6 +10,7 @@ using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Primitives;
 
 namespace InfiniFrame.WebServer;
@@ -46,6 +49,7 @@ public static class InfiniFrameApplicationWebServerExtensions {
             builder.AddIntegration(application => {
                 application.ValidateWindowIntegrationTargets(windowIds, "WebServer");
                 WebApplication? webApplication = null;
+                InProcessWebSocketTunnel? webSocketTunnel = null;
                 int serverCleanupStarted = 0;
 
                 async Task StopServerAsync() {
@@ -53,6 +57,8 @@ public static class InfiniFrameApplicationWebServerExtensions {
                     if (webApplication is null) return;
 
                     try {
+                        if (webSocketTunnel is not null)
+                            await webSocketTunnel.DisposeAsync().ConfigureAwait(false);
                         await webApplication.StopAsync(CancellationToken.None).ConfigureAwait(false);
                     }
                     finally {
@@ -71,6 +77,13 @@ public static class InfiniFrameApplicationWebServerExtensions {
                             CancellationToken serverStopping = server.Services
                                 .GetRequiredService<IHostApplicationLifetime>()
                                 .ApplicationStopping;
+                            var tunnel = new InProcessWebSocketTunnel(
+                                testServer,
+                                scheme,
+                                server.Services.GetRequiredService<ILogger<InProcessWebSocketTunnel>>(),
+                                serverStopping
+                            );
+                            webSocketTunnel = tunnel;
                             CustomSchemeOptions options = GetInProcessSchemeOptions(scheme);
                             application.ApplyWindowIntegration(windowIds, "WebServer", configure: windowBuilder => {
                                 windowBuilder.SetStartPageUrl(origin.ToString());
@@ -84,6 +97,10 @@ public static class InfiniFrameApplicationWebServerExtensions {
                                         serverStopping
                                     )
                                 );
+                                windowBuilder.RegisterRawWebMessageReceivedHandler(
+                                    (window, message, origin) => tunnel.HandleMessage(window, message, origin)
+                                );
+                                windowBuilder.RegisterWindowClosedHandler(window => tunnel.CloseWindow(window.Id));
                                 windowBuilder.RegisterGetWebMessageHandler();
                                 InfiniFrameUriSecurityPolicyRegistry.ConfigureForBuilder(
                                     windowBuilder,
@@ -117,12 +134,18 @@ public static class InfiniFrameApplicationWebServerExtensions {
 
     private static CustomSchemeOptions GetInProcessSchemeOptions(string scheme)
         => string.Equals(scheme, "app", StringComparison.Ordinal)
-            ? CustomSchemeOptions.ApplicationDefaults with { EnableManagedCookieJar = true }
+            ? CustomSchemeOptions.ApplicationDefaults with {
+                EnableManagedCookieJar = true,
+                EnableStreamingResponses = true,
+                MaximumRequestBodyBytes = null
+            }
             : new CustomSchemeOptions {
                 HasAuthorityComponent = true,
                 TreatAsSecure = true,
                 EnableCors = true,
                 EnableManagedCookieJar = true,
+                EnableStreamingResponses = true,
+                MaximumRequestBodyBytes = null,
                 AllowedOrigins = Array.AsReadOnly(new[] { $"{scheme}://localhost" })
             };
 
@@ -135,24 +158,36 @@ public static class InfiniFrameApplicationWebServerExtensions {
         if (!Uri.TryCreate(request.Uri, UriKind.Absolute, out Uri? uri))
             throw new InvalidDataException("The custom-scheme request URI is invalid.");
 
-        MemoryStream? requestBody = null;
-        if (request.Body is not null) {
-            requestBody = new MemoryStream();
-            request.Body.CopyTo(requestBody);
-            requestBody.Position = 0;
-        }
-
-        var responseBody = new MemoryStream();
+        var responsePipe = new Pipe(new PipeOptions(
+            pauseWriterThreshold: 1024 * 1024,
+            resumeWriterThreshold: 512 * 1024,
+            minimumSegmentSize: 64 * 1024
+        ));
+        var responseHead = new TaskCompletionSource<InProcessResponseHead>(
+            TaskCreationOptions.RunContinuationsAsynchronously
+        );
+        var lifetime = new InProcessResponseLifetime(
+            requestTimeout ?? TimeSpan.FromSeconds(30),
+            request.Body,
+            serverStopping
+        );
+        var responseWriter = new PipeResponseWriterStream(responsePipe.Writer);
+        Pipe? requestPipe = request.Body is null
+            ? null
+            : new Pipe(new PipeOptions(
+                pauseWriterThreshold: 1024 * 1024,
+                resumeWriterThreshold: 512 * 1024,
+                minimumSegmentSize: 64 * 1024
+            ));
+        PipeInputStream? requestPipeReader = requestPipe is null
+            ? null
+            : new PipeInputStream(requestPipe.Reader, lifetime.RequestCancellationToken);
+        long? knownRequestBodyLength = request.Body?.CanSeek == true
+            ? checked(request.Body.Length - request.Body.Position)
+            : null;
+        Task<HttpContext> requestTask;
         try {
-            using var timeoutSource = new CancellationTokenSource(
-                requestTimeout ?? TimeSpan.FromSeconds(30)
-            );
-            using var requestCancellation = CancellationTokenSource.CreateLinkedTokenSource(
-                serverStopping,
-                timeoutSource.Token
-            );
-            HttpContext context = Task.Run(
-                () => testServer.SendAsync(
+            requestTask = Task.Run(() => testServer.SendAsync(
                     httpContext => {
                         httpContext.Request.Method = request.Method;
                         httpContext.Request.Scheme = uri.Scheme;
@@ -161,42 +196,147 @@ public static class InfiniFrameApplicationWebServerExtensions {
                         httpContext.Request.QueryString = QueryString.FromUriComponent(uri.Query);
                         foreach ((string name, string[] values) in request.Headers)
                             httpContext.Request.Headers[name] = new StringValues(values);
-                        if (requestBody is not null) {
-                            httpContext.Request.Body = requestBody;
-                            if (!httpContext.Request.Headers.ContainsKey("Content-Length"))
-                                httpContext.Request.ContentLength = requestBody.Length;
+                        if (requestPipe is not null) {
+                            if (!httpContext.Request.Headers.ContainsKey("Content-Length")
+                                && knownRequestBodyLength.HasValue)
+                                httpContext.Request.ContentLength = knownRequestBodyLength.Value;
+                            httpContext.Request.Body = requestPipeReader!;
                         }
+                        else
+                            httpContext.Request.Body = Stream.Null;
 
-                        httpContext.Response.Body = responseBody;
+                        responseWriter.SetResponseStarter(cancellationToken => {
+                            responseHead.TrySetResult(CaptureResponseHead(httpContext));
+                            return httpContext.Response.StartAsync(cancellationToken);
+                        });
+                        httpContext.Response.Body = responseWriter;
+                        httpContext.Response.OnStarting(() => {
+                            responseHead.TrySetResult(CaptureResponseHead(httpContext));
+                            return Task.CompletedTask;
+                        });
                     },
-                    requestCancellation.Token
+                    lifetime.RequestCancellationToken
                 ),
-                requestCancellation.Token
-            ).GetAwaiter().GetResult();
+                CancellationToken.None
+            );
+            _ = requestTask.ContinueWith(
+                task => {
+                    if (task.IsFaulted) {
+                        Exception exception = task.Exception?.GetBaseException()
+                            ?? new InvalidOperationException("The in-process HTTP request failed.");
+                        responseWriter.Complete(exception);
+                        responseHead.TrySetException(exception);
+                    }
+                    else if (task.IsCanceled) {
+                        responseWriter.Complete(new OperationCanceledException(lifetime.RequestCancellationToken));
+                        responseHead.TrySetCanceled(lifetime.RequestCancellationToken);
+                    }
+                    else {
+                        responseHead.TrySetResult(CaptureResponseHead(task.Result));
+                        responseWriter.Complete();
+                    }
 
-            responseBody.Position = 0;
-            Dictionary<string, string[]> headers = context.Response.Headers
-                .Where(static header => !IsHopByHopHeader(header.Key))
-                .ToDictionary(
-                    static header => header.Key,
-                    static header => header.Value.Select(static value => value ?? string.Empty).ToArray(),
-                    StringComparer.OrdinalIgnoreCase
-                );
-            string? reasonPhrase = context.Features.Get<IHttpResponseFeature>()?.ReasonPhrase;
+                    lifetime.RequestCompleted();
+                    requestPipeReader?.Dispose();
+                },
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default
+            );
+
+            if (requestPipe is not null && request.Body is not null)
+                PumpRequestBody(request.Body, requestPipe.Writer, responseHead.Task, lifetime.RequestCancellationToken);
+            else
+                requestPipe?.Writer.Complete();
+
+            InProcessResponseHead head = responseHead.Task
+                .WaitAsync(lifetime.RequestCancellationToken)
+                .GetAwaiter()
+                .GetResult();
             return new CustomSchemeResponse {
-                StatusCode = context.Response.StatusCode,
-                ReasonPhrase = reasonPhrase,
-                Headers = headers,
-                Body = responseBody
+                StatusCode = head.StatusCode,
+                ReasonPhrase = head.ReasonPhrase,
+                Headers = head.Headers,
+                Body = new PipeResponseBodyStream(responsePipe.Reader, lifetime)
             };
         }
         catch {
-            responseBody.Dispose();
+            responseWriter.Complete();
+            responsePipe.Reader.Complete();
+            if (requestPipe is not null) {
+                try {
+                    requestPipe.Writer.Complete();
+                    requestPipe.Reader.Complete();
+                }
+                catch (InvalidOperationException) {
+                }
+            }
+            lifetime.Dispose();
             throw;
         }
-        finally {
-            requestBody?.Dispose();
+    }
+
+    private static void PumpRequestBody(
+        Stream requestBody,
+        PipeWriter destination,
+        Task<InProcessResponseHead> responseHead,
+        CancellationToken requestCancellation
+    ) {
+        var writer = new PipeResponseWriterStream(destination);
+        var earlyResponseCancellation = CancellationTokenSource.CreateLinkedTokenSource(
+            requestCancellation
+        );
+        _ = responseHead.ContinueWith(
+            static (_, state) => {
+                var cancellation = (CancellationTokenSource)state!;
+                try {
+                    cancellation.Cancel();
+                }
+                catch (ObjectDisposedException) {
+                }
+                finally {
+                    cancellation.Dispose();
+                }
+            },
+            earlyResponseCancellation,
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default
+        );
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(64 * 1024);
+        try {
+            while (!responseHead.IsCompleted && !earlyResponseCancellation.IsCancellationRequested) {
+                int bytesRead = requestBody.Read(buffer, 0, buffer.Length);
+                if (bytesRead == 0)
+                    break;
+                writer.WriteAsync(
+                    buffer.AsMemory(0, bytesRead),
+                    earlyResponseCancellation.Token
+                ).AsTask().GetAwaiter().GetResult();
+            }
         }
+        catch (OperationCanceledException) when (responseHead.IsCompleted) {
+            // A handler that answered without consuming the request body no longer needs upload bytes.
+        }
+        catch (IOException) when (responseHead.IsCompleted) {
+            // The server stopped reading once it had enough data to produce its response.
+        }
+        finally {
+            ArrayPool<byte>.Shared.Return(buffer);
+            writer.Complete();
+        }
+    }
+
+    private static InProcessResponseHead CaptureResponseHead(HttpContext context) {
+        Dictionary<string, string[]> headers = context.Response.Headers
+            .Where(static header => !IsHopByHopHeader(header.Key))
+            .ToDictionary(
+                static header => header.Key,
+                static header => header.Value.Select(static value => value ?? string.Empty).ToArray(),
+                StringComparer.OrdinalIgnoreCase
+            );
+        string? reasonPhrase = context.Features.Get<IHttpResponseFeature>()?.ReasonPhrase;
+        return new InProcessResponseHead(context.Response.StatusCode, reasonPhrase, headers);
     }
 
     private static bool IsHopByHopHeader(string name)

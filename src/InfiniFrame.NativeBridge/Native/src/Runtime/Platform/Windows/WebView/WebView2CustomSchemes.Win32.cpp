@@ -2,7 +2,12 @@
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
 #include <WebView2EnvironmentOptions.h>
+#include <algorithm>
 #include <array>
+#include <atomic>
+#include <cstring>
+#include <limits>
+#include <new>
 #include <string>
 #include <utility>
 #include <vector>
@@ -14,6 +19,176 @@
 // Code
 // ---------------------------------------------------------------------------------------------------------------------
 using namespace Microsoft::WRL;
+
+namespace {
+    int ReadWebView2RequestBody(
+        void* bodyContext,
+        uint8_t* destination,
+        uint64_t capacity,
+        uint64_t* bytesRead
+    ) {
+        if (bodyContext == nullptr || destination == nullptr || bytesRead == nullptr
+            || capacity > std::numeric_limits<ULONG>::max())
+            return 0;
+
+        ULONG read = 0;
+        const HRESULT status = static_cast<IStream*>(bodyContext)->Read(
+            destination,
+            static_cast<ULONG>(capacity),
+            &read
+        );
+        if (FAILED(status))
+            return 0;
+
+        *bytesRead = read;
+        return 1;
+    }
+
+    class ManagedCustomSchemeResponseStream final : public IStream {
+        public:
+        explicit ManagedCustomSchemeResponseStream(const CustomSchemeResponse& response) :
+            _response(response) {}
+
+        HRESULT STDMETHODCALLTYPE QueryInterface(REFIID interfaceId, void** result) override {
+            if (result == nullptr)
+                return E_POINTER;
+            *result = nullptr;
+            if (interfaceId == IID_IUnknown || interfaceId == IID_ISequentialStream || interfaceId == IID_IStream) {
+                *result = static_cast<IStream*>(this);
+                AddRef();
+                return S_OK;
+            }
+            return E_NOINTERFACE;
+        }
+
+        ULONG STDMETHODCALLTYPE AddRef() override {
+            return ++_referenceCount;
+        }
+
+        ULONG STDMETHODCALLTYPE Release() override {
+            ULONG references = --_referenceCount;
+            if (references == 0) {
+                ReleaseOwner();
+                delete this;
+            }
+            return references;
+        }
+
+        HRESULT STDMETHODCALLTYPE Read(void* buffer, ULONG bytesToRead, ULONG* bytesRead) override {
+            if (bytesRead != nullptr)
+                *bytesRead = 0;
+            if (bytesToRead == 0)
+                return S_OK;
+            if (buffer == nullptr || _response.ReadBody == nullptr || _response.OwnerContext == nullptr)
+                return E_POINTER;
+
+            uint64_t read = 0;
+            if (_response.ReadBody(_response.OwnerContext, static_cast<uint8_t*>(buffer), bytesToRead, &read) == 0
+                || read > bytesToRead)
+                return E_FAIL;
+
+            _position += read;
+            if (bytesRead != nullptr)
+                *bytesRead = static_cast<ULONG>(read);
+            return read == bytesToRead ? S_OK : S_FALSE;
+        }
+
+        HRESULT STDMETHODCALLTYPE Write(const void*, ULONG, ULONG*) override { return STG_E_ACCESSDENIED; }
+
+        HRESULT STDMETHODCALLTYPE Seek(LARGE_INTEGER move, DWORD origin, ULARGE_INTEGER* newPosition) override {
+            if (origin == STREAM_SEEK_CUR && move.QuadPart == 0) {
+                if (newPosition != nullptr)
+                    newPosition->QuadPart = _position;
+                return S_OK;
+            }
+            if (origin == STREAM_SEEK_SET && move.QuadPart >= 0
+                && static_cast<uint64_t>(move.QuadPart) == _position) {
+                if (newPosition != nullptr)
+                    newPosition->QuadPart = _position;
+                return S_OK;
+            }
+            return STG_E_INVALIDFUNCTION;
+        }
+
+        HRESULT STDMETHODCALLTYPE SetSize(ULARGE_INTEGER) override { return STG_E_ACCESSDENIED; }
+
+        HRESULT STDMETHODCALLTYPE CopyTo(
+            IStream* destination,
+            ULARGE_INTEGER bytesToCopy,
+            ULARGE_INTEGER* bytesRead,
+            ULARGE_INTEGER* bytesWritten
+        ) override {
+            if (destination == nullptr)
+                return STG_E_INVALIDPOINTER;
+            if (bytesRead != nullptr)
+                bytesRead->QuadPart = 0;
+            if (bytesWritten != nullptr)
+                bytesWritten->QuadPart = 0;
+
+            std::array<uint8_t, 64 * 1024> buffer{};
+            uint64_t totalRead = 0;
+            uint64_t totalWritten = 0;
+            while (totalRead < bytesToCopy.QuadPart) {
+                ULONG requested = static_cast<ULONG>(std::min<uint64_t>(
+                    buffer.size(),
+                    bytesToCopy.QuadPart - totalRead
+                ));
+                ULONG read = 0;
+                HRESULT readResult = Read(buffer.data(), requested, &read);
+                totalRead += read;
+                if (read > 0) {
+                    ULONG written = 0;
+                    HRESULT writeResult = destination->Write(buffer.data(), read, &written);
+                    totalWritten += written;
+                    if (FAILED(writeResult))
+                        return writeResult;
+                    if (written != read)
+                        return STG_E_MEDIUMFULL;
+                }
+                if (FAILED(readResult))
+                    return readResult;
+                if (readResult == S_FALSE)
+                    break;
+            }
+
+            if (bytesRead != nullptr)
+                bytesRead->QuadPart = totalRead;
+            if (bytesWritten != nullptr)
+                bytesWritten->QuadPart = totalWritten;
+            return totalRead == bytesToCopy.QuadPart ? S_OK : S_FALSE;
+        }
+
+        HRESULT STDMETHODCALLTYPE Commit(DWORD) override { return S_OK; }
+        HRESULT STDMETHODCALLTYPE Revert() override { return STG_E_REVERTED; }
+        HRESULT STDMETHODCALLTYPE LockRegion(ULARGE_INTEGER, ULARGE_INTEGER, DWORD) override { return STG_E_INVALIDFUNCTION; }
+        HRESULT STDMETHODCALLTYPE UnlockRegion(ULARGE_INTEGER, ULARGE_INTEGER, DWORD) override { return STG_E_INVALIDFUNCTION; }
+
+        HRESULT STDMETHODCALLTYPE Stat(STATSTG* statistics, DWORD) override {
+            if (statistics == nullptr)
+                return E_POINTER;
+            std::memset(statistics, 0, sizeof(*statistics));
+            statistics->type = STGTY_STREAM;
+            if (_response.ContentLength != CustomSchemeResponse::UnknownContentLength)
+                statistics->cbSize.QuadPart = _response.ContentLength;
+            statistics->grfMode = STGM_READ;
+            return S_OK;
+        }
+
+        HRESULT STDMETHODCALLTYPE Clone(IStream**) override { return E_NOTIMPL; }
+
+        private:
+        void ReleaseOwner() noexcept {
+            if (_response.OwnerContext != nullptr && _response.Release != nullptr) {
+                _response.Release(_response.OwnerContext);
+                _response.OwnerContext = nullptr;
+            }
+        }
+
+        std::atomic<ULONG> _referenceCount{1};
+        CustomSchemeResponse _response;
+        uint64_t _position = 0;
+    };
+}
 
 bool InfiniFrameWindow::RegisterCustomSchemesOnOptions(ICoreWebView2EnvironmentOptions* options) {
     bool requiresCustomSchemeRegistration = std::any_of(
@@ -223,29 +398,13 @@ void InfiniFrameWindow::AttachCustomSchemeHandler() {
                         for (const auto& [name, value] : copiedHeaders)
                             requestHeaders.push_back({name.c_str(), value.c_str()});
 
-                        std::vector<uint8_t> requestBody;
                         wil::com_ptr<IStream> requestContent;
+                        uint64_t requestBodyLength = 0;
                         if (SUCCEEDED(req->get_Content(&requestContent)) && requestContent) {
-                            std::array<uint8_t, 8192> buffer{};
-                            while (true) {
-                                ULONG bytesRead = 0;
-                                if (FAILED(requestContent->Read(buffer.data(), static_cast<ULONG>(buffer.size()), &bytesRead)))
-                                    return S_OK;
-                                if (bytesRead == 0)
-                                    break;
-                                if (requestBody.size() + bytesRead > CustomSchemeRequest::MaxBodyBytes) {
-                                    wil::com_ptr<IStream> emptyBody;
-                                    emptyBody.attach(SHCreateMemStream(nullptr, 0));
-                                    wil::com_ptr<ICoreWebView2WebResourceResponse> oversizedResponse;
-                                    if (emptyBody && SUCCEEDED(m_impl->_webviewEnvironment->CreateWebResourceResponse(
-                                            emptyBody.get(), 413, L"Payload Too Large",
-                                            L"Content-Type: text/plain; charset=utf-8\r\n", &oversizedResponse))
-                                        && oversizedResponse)
-                                        args->put_Response(oversizedResponse.get());
-                                    return S_OK;
-                                }
-                                requestBody.insert(requestBody.end(), buffer.begin(), buffer.begin() + bytesRead);
-                            }
+                            STATSTG bodyStatistics{};
+                            requestBodyLength = SUCCEEDED(requestContent->Stat(&bodyStatistics, STATFLAG_NONAME))
+                                ? bodyStatistics.cbSize.QuadPart
+                                : CustomSchemeRequest::UnknownBodyLength;
                         }
 
                         CustomSchemeResponse managedResponse{};
@@ -258,14 +417,16 @@ void InfiniFrameWindow::AttachCustomSchemeHandler() {
                             .MethodUtf8 = methodUtf8.c_str(),
                             .Headers = requestHeaders.empty() ? nullptr : requestHeaders.data(),
                             .HeaderCount = static_cast<uint32_t>(requestHeaders.size()),
-                            .Body = requestBody.empty() ? nullptr : requestBody.data(),
-                            .BodyLength = static_cast<uint64_t>(requestBody.size())
+                            .Body = nullptr,
+                            .BodyLength = requestBodyLength,
+                            .ReadBody = requestContent ? ReadWebView2RequestBody : nullptr,
+                            .BodyContext = requestContent.get()
                         };
                         const int handled = m_impl->common._customSchemeCallback(
                             &request, &managedResponse
                         );
                         infiniframe::CustomSchemeResponseLease responseLease(managedResponse);
-                        if (handled == 0 || !infiniframe::IsValidBufferedCustomSchemeResponse(managedResponse))
+                        if (handled == 0 || !infiniframe::IsValidCustomSchemeResponse(managedResponse))
                             return S_OK;
 
                         std::wstring contentTypeWS = Utf8ToWide(managedResponse.ContentTypeUtf8);
@@ -275,11 +436,20 @@ void InfiniFrameWindow::AttachCustomSchemeHandler() {
                             return S_OK;
 
                         wil::com_ptr<IStream> dataStream;
-                        dataStream.attach(
-                            SHCreateMemStream(
-                                reinterpret_cast<const BYTE*>(managedResponse.Body),
-                                static_cast<UINT>(managedResponse.ContentLength)
+                        if (managedResponse.BodyKind == static_cast<uint32_t>(CustomSchemeBodyKind::Stream)) {
+                            auto* stream = new (std::nothrow) ManagedCustomSchemeResponseStream(managedResponse);
+                            if (stream == nullptr)
+                                return S_OK;
+                            dataStream.attach(stream);
+                            responseLease.TransferOwnership();
+                        }
+                        else {
+                            dataStream.attach(
+                                SHCreateMemStream(
+                                    reinterpret_cast<const BYTE*>(managedResponse.Body),
+                                    static_cast<UINT>(managedResponse.ContentLength)
                                 ));
+                        }
                         if (!dataStream)
                             return S_OK;
 

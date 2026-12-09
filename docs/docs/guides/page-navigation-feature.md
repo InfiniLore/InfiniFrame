@@ -154,7 +154,15 @@ builder.RegisterCustomSchemeHandler(
 
 `CustomSchemeOptions` is applied at window creation. `app` retains its compatibility defaults (`HasAuthorityComponent`, secure-context treatment, and CORS enabled for `app://localhost`). Other schemes default to non-secure, no authority component, and CORS disabled; opt in explicitly. `AllowedOrigins` is an exact origin allow-list. With CORS enabled and the list empty, only same-origin requests receive CORS response headers.
 
-The callback is synchronous and uses bounded buffering. Request bodies are limited to 16 MiB, with up to 128 headers and 32 KiB of combined request-header text. The request body stream is valid only during the callback. Response bodies are limited to 256 MiB; InfiniFrame consumes and disposes the response stream before returning to the native browser callback.
+The custom-scheme callback is synchronous. Request bodies are exposed as streams;
+the default per-scheme limit is 16 MiB and can be changed through
+`CustomSchemeOptions.MaximumRequestBodyBytes` (set it to `null` to remove the
+total-byte quota while retaining streaming). Headers are limited to 128 entries
+and 32 KiB of combined text. The request body stream is valid only during the
+callback. Response bodies are limited to 256 MiB when buffered. Schemes with
+`CustomSchemeOptions.EnableStreamingResponses` enabled use a pull-based native
+stream instead of allocating one contiguous native response buffer; memory use
+is bounded by the WebView's read chunks and the producer's backpressure.
 
 Custom-scheme handlers can inspect incoming `Cookie` headers and return
 `Set-Cookie` headers. By default, InfiniFrame does not rely on the WebView's
@@ -187,17 +195,33 @@ When CORS is enabled, InfiniFrame adds `Access-Control-Allow-Origin`, `Access-Co
 
 ### WebSockets and streaming
 
-Custom schemes use a synchronous, bounded request/response handler. They do
-not provide a WebSocket upgrade or a streaming response, so a `ws://` or
-`wss://` connection cannot be carried by an `app://` handler. SignalR's
-WebSocket transport therefore requires a separate network-backed endpoint.
+Custom schemes do not provide native WebSocket upgrades. The in-process Web
+Server integration is a specific exception at the API level: it installs an
+opt-in, same-origin WebSocket facade that relays frames to ASP.NET Core
+`UseWebSockets()` through InfiniFrame web messages, without binding a port.
+Same-origin `ws://`/`wss://` endpoints (or relative WebSocket URLs) are routed
+through this tunnel; other destinations retain the platform WebSocket behavior.
+This supports WebSocket-based SignalR clients when their server is configured
+for WebSockets.
 
-SignalR Long Polling may be an option for an in-process custom-scheme backend,
-but validate it with the application's handler: the callback is synchronous,
-and waiting for a long poll can block the browser/native callback thread. For
-push-style application events, use InfiniFrame web messaging. If the
-application requires WebSockets, use a transport that supports them, such as
-the network-backed [Web Server integration](getting-started.md#option-3-web-server).
+Tunnel data is fragmented into bounded web-message frames and acknowledged
+before the next fragment is sent, providing backpressure. A single
+server-to-page WebSocket message and the queued page-to-server send buffer are
+limited to 256 MiB. The receive limit exists because the browser WebSocket API
+delivers complete messages; split larger payloads at the application level.
+The tunnel does not promise unlimited message sizes.
+
+For custom-scheme handlers outside the in-process Web Server integration,
+streaming response bodies are available only when `EnableStreamingResponses`
+is enabled. Request bodies default to a 16 MiB quota; the in-process server
+instead streams request bodies into its pipeline without a total-byte quota.
+
+SignalR Long Polling may be an option for other custom-scheme backends, but
+validate it with the application's handler: the callback is synchronous, and
+waiting for a long poll can block the browser/native callback thread. For
+push-style application events, use InfiniFrame web messaging. The network-backed
+[Web Server integration](getting-started.md#option-3-web-server) remains an
+alternative when a real local HTTP/WebSocket endpoint is appropriate.
 
 ## Navigation Result
 
