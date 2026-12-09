@@ -141,9 +141,16 @@ export function parseIncomingMessage(
 	message: string,
 	maxMessageSizeBytes: number = effectiveMaxMessageSizeBytes,
 ): ParsedInteropMessage | InteropParseError {
-	if (!message || message.trim().length === 0) {
+	if (!message) {
 		return { error: "Message is empty." };
 	}
+
+	const firstContentIndex = findFirstJsonContentIndex(message);
+	if (firstContentIndex === message.length)
+		return { error: "Message is empty." };
+
+	if (message[firstContentIndex] !== "{")
+		return { error: "Envelope root must be a JSON object." };
 
 	if (getUtf8ByteCount(message) > maxMessageSizeBytes) {
 		return {
@@ -196,6 +203,18 @@ export function parseIncomingMessage(
 	} catch {
 		return { error: "Envelope JSON is malformed." };
 	}
+}
+
+function findFirstJsonContentIndex(message: string): number {
+	let index = 0;
+	while (index < message.length) {
+		const codePoint = message.charCodeAt(index);
+		if (codePoint !== 0x20 && codePoint !== 0x09 && codePoint !== 0x0a && codePoint !== 0x0d)
+			return index;
+		index++;
+	}
+
+	return index;
 }
 
 /**

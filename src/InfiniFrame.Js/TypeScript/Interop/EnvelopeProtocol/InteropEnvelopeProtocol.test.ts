@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------------------------------------------------
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	createEnvelopeMessage,
 	InteropMessageMaxSizeBytes,
@@ -69,12 +69,26 @@ describe("InteropEnvelopeProtocol", () => {
 	});
 
 	it("rejects oversize messages", () => {
-		const message = "a".repeat(InteropMessageMaxSizeBytes + 1);
+		const message = `{"id":"test","command":"Post","version":2,"data":"${"a".repeat(InteropMessageMaxSizeBytes)}"}`;
 		const result = parseIncomingMessage(message);
 		expect("error" in result).toBe(true);
 		if ("error" in result) {
 			expect(result.error).toContain("exceeds max size");
 		}
+	});
+
+	it("ignores large non-envelope strings before UTF-8 encoding", () => {
+		// Arrange
+		const encode = vi.spyOn(TextEncoder.prototype, "encode");
+		const message = `ck:http\n${"x".repeat(InteropMessageMaxSizeBytes)}`;
+
+		// Act
+		const result = parseIncomingMessage(message);
+
+		// Assert
+		expect(result).toEqual({ error: "Envelope root must be a JSON object." });
+		expect(encode).not.toHaveBeenCalled();
+		encode.mockRestore();
 	});
 
 	it("accepts exactly the configured limit and rejects one byte over including envelope overhead", () => {
