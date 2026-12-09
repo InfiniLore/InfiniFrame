@@ -31,7 +31,7 @@ public class WebKitJavaScriptDispatchIntegrationTests {
             <!doctype html>
             <meta charset="utf-8">
             <script>
-            window.__infiniframe_dispatch = value => {
+            window.infiniframe.host.receiveCallback(value => {
                 let hash = 2166136261;
                 for (let index = 0; index < value.length; index++) {
                     hash ^= value.charCodeAt(index);
@@ -43,7 +43,7 @@ public class WebKitJavaScriptDispatchIntegrationTests {
                     version: 2,
                     data: `${value.length}:${hash >>> 0}`
                 }));
-            };
+            });
             window.webkit.messageHandlers.infiniFrameInterop.postMessage(JSON.stringify({
                 id: "dispatch-ready",
                 command: "Post",

@@ -288,7 +288,12 @@ static std::string escapeJsonString(const std::string_view input) {
     return result;
 }
 
-static void webview_call_javascript_finished(GObject* object, GAsyncResult* result, gpointer) {
+struct WebMessageDispatchContext {
+    GVariant* Arguments;
+};
+
+static void webview_call_javascript_finished(GObject* object, GAsyncResult* result, gpointer userData) {
+    auto* context = static_cast<WebMessageDispatchContext*>(userData);
     infiniframe::linux_gtk::RunGtkCallbackNoThrow(
         "call-async-javascript-finished", [&] {
             if (object == nullptr || result == nullptr)
@@ -305,6 +310,11 @@ static void webview_call_javascript_finished(GObject* object, GAsyncResult* resu
                 g_error_free(error);
             }
         });
+    if (context != nullptr) {
+        if (context->Arguments != nullptr)
+            g_variant_unref(context->Arguments);
+        delete context;
+    }
 }
 
 static void DispatchWebMessage(WebKitWebView* webView, const std::string& message) {
@@ -316,7 +326,8 @@ static void DispatchWebMessage(WebKitWebView* webView, const std::string& messag
         "message",
         g_variant_new_string(message.c_str())
     );
-    GVariant* arguments = g_variant_builder_end(&argumentsBuilder);
+    GVariant* arguments = g_variant_ref_sink(g_variant_builder_end(&argumentsBuilder));
+    auto* context = new WebMessageDispatchContext{arguments};
 
     // Keep executable source constant and pass user-controlled content as a typed argument.
     constexpr char dispatchBody[] = "window.__infiniframe_dispatch(message);";
@@ -329,9 +340,8 @@ static void DispatchWebMessage(WebKitWebView* webView, const std::string& messag
         nullptr,
         nullptr,
         webview_call_javascript_finished,
-        nullptr
+        context
     );
-    g_variant_unref(arguments);
 }
 
 void InfiniFrameWindow::FlushPendingWebMessages() {
