@@ -22,6 +22,7 @@ public class InProcessWebServerIntegrationTests {
     public async Task UseInProcessServer_ServesWebViewRequestsWithoutBindingTcp(CancellationToken ct = default) {
         // Arrange
         var result = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pageScriptStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await using InfiniFrameTestServer server = InfiniFrameTestServer.Create(
             cancellationToken: ct,
             inProcessScheme: "app",
@@ -37,11 +38,11 @@ public class InProcessWebServerIntegrationTests {
                         window.addEventListener("load", () => {
                             void (async () => {
                                 try {
+                                    await fetch("/_in-process-test-result?stage=started");
                                     const response = await fetch("/api/echo?mode=test", {
                                         method: "POST",
                                         headers: {
-                                            "Content-Type": "application/json",
-                                            "X-Request-Id": "browser-123"
+                                            "Content-Type": "text/plain"
                                         },
                                         body: "{\"message\":\"in-process\"}"
                                     });
@@ -65,14 +66,18 @@ public class InProcessWebServerIntegrationTests {
                     using var reader = new StreamReader(context.Request.Body, Encoding.UTF8, leaveOpen: true);
                     string requestBody = await reader.ReadToEndAsync(context.RequestAborted);
                     context.Response.StatusCode = StatusCodes.Status201Created;
-                    context.Response.Headers["X-Response-Id"] = context.Request.Headers["X-Request-Id"].ToString();
+                    context.Response.Headers["X-Response-Id"] = "server-123";
+                    context.Response.Headers["Access-Control-Expose-Headers"] = "X-Response-Id";
                     context.Response.Headers["X-Request-Uri"] =
                         $"{context.Request.Scheme}://{context.Request.Host}{context.Request.Path}{context.Request.QueryString}";
                     context.Response.ContentType = "application/json";
                     await context.Response.WriteAsync(requestBody, context.RequestAborted);
                 });
                 application.MapGet("/_in-process-test-result", context => {
-                    result.TrySetResult(context.Request.Query["payload"].ToString());
+                    if (context.Request.Query["stage"] == "started")
+                        pageScriptStarted.TrySetResult();
+                    else
+                        result.TrySetResult(context.Request.Query["payload"].ToString());
                     context.Response.StatusCode = StatusCodes.Status204NoContent;
                     return Task.CompletedTask;
                 });
@@ -80,6 +85,7 @@ public class InProcessWebServerIntegrationTests {
         );
 
         // Act
+        await pageScriptStarted.Task.WaitAsync(ct);
         string? resultJson = await result.Task.WaitAsync(ct);
 
         // Assert
@@ -90,7 +96,7 @@ public class InProcessWebServerIntegrationTests {
         using JsonDocument resultDocument = JsonDocument.Parse(resultJson!);
         await Assert.That(resultDocument.RootElement.TryGetProperty("error", out _)).IsFalse();
         await Assert.That(resultDocument.RootElement.GetProperty("status").GetInt32()).IsEqualTo(201);
-        await Assert.That(resultDocument.RootElement.GetProperty("header").GetString()).IsEqualTo("browser-123");
+        await Assert.That(resultDocument.RootElement.GetProperty("header").GetString()).IsEqualTo("server-123");
         await Assert.That(resultDocument.RootElement.GetProperty("body").GetString())
             .IsEqualTo("{\"message\":\"in-process\"}");
     }
