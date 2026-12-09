@@ -66,6 +66,7 @@ jobs:
             contents: read
         outputs:
             required: ${{ steps.detect.outputs.required }}
+            dotnet_sdk_version: ${{ steps.detect.outputs.dotnet_sdk_version }}
         steps:
             -   uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
                 with:
@@ -79,10 +80,14 @@ jobs:
                     BASE_SHA: ${{ inputs.base_sha }}
                     HEAD_SHA: ${{ inputs.head_sha != '' && inputs.head_sha || github.sha }}
                     EVENT_NAME: ${{ github.event_name }}
+                    CORE_DOTNET_SDK_VERSION: ${{ vars.LINUX_CI_IMAGE_DOTNET_SDK_VERSION }}
                 run: |
                     set -euo pipefail
 
                     required=false
+                    dotnet_sdk_version="$(jq -r '.sdk.version' global.json)"
+                    echo "dotnet_sdk_version=$dotnet_sdk_version" >> "$GITHUB_OUTPUT"
+
                     if [[ "$BUILD_IF_CHANGED" != "true" || -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
                       required=true
                     else
@@ -106,6 +111,14 @@ jobs:
                             ;;
                         esac
                       done <<< "$changed_paths"
+                    fi
+
+                    # Core image refs are updated after an image push completes. A PR can
+                    # otherwise start while global.json has advanced but the shared image
+                    # variables still point at an older SDK.
+                    if [[ "$dotnet_sdk_version" != "$CORE_DOTNET_SDK_VERSION" ]]; then
+                      echo "Pinned SDK $dotnet_sdk_version differs from shared image SDK ${CORE_DOTNET_SDK_VERSION:-<unset>}; building a fresh image."
+                      required=true
                     fi
 
                     echo "required=$required" >> "$GITHUB_OUTPUT"
@@ -181,7 +194,9 @@ jobs:
     manifest:
         name: Publish multi-platform manifest
         if: ${{ (github.event_name != 'workflow_call' || inputs.publish == true) && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
-        needs: build
+        needs:
+            - detect-linux-image-changes
+            - build
         runs-on: ubuntu-26.04
         outputs:
             image: ${{ steps.publish.outputs.image }}
@@ -224,6 +239,7 @@ jobs:
                     echo "gh variable set LINUX_CI_IMAGE_VERSION --repo \"${GITHUB_REPOSITORY}\" --body \"${IMAGE_VERSION}\""
                     echo "gh variable set LINUX_CI_IMAGE_DIGEST_X64 --repo \"${GITHUB_REPOSITORY}\" --body \"${x64_digest}\""
                     echo "gh variable set LINUX_CI_IMAGE_DIGEST_ARM64 --repo \"${GITHUB_REPOSITORY}\" --body \"${arm64_digest}\""
+                    echo "gh variable set LINUX_CI_IMAGE_DOTNET_SDK_VERSION --repo \"${GITHUB_REPOSITORY}\" --body \"${{ needs.detect-linux-image-changes.outputs.dotnet_sdk_version }}\""
                     echo '```'
                   } >> "$GITHUB_STEP_SUMMARY"
 
