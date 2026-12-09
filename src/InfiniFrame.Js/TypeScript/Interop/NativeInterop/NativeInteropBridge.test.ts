@@ -22,6 +22,10 @@ import {
 	createMessageChunks,
 	MessageChunkReassembler,
 } from "../EnvelopeProtocol/MessageChunkTransport";
+import {
+	createRawMessageChunks,
+	RawMessageChunkReassembler,
+} from "../EnvelopeProtocol/RawMessageChunkTransport";
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Code
@@ -153,6 +157,38 @@ describe("NativeInteropBridge", () => {
 			requireValue(window.infiniframe.host).postData("hello");
 
 			expect(chromePost).toHaveBeenCalledWith("hello");
+		});
+	});
+
+	describe("postText - raw payload", () => {
+		it("sends chunk-framed raw UTF-8 text without base64 payloads", () => {
+			// Arrange
+			const postMessage = vi.fn();
+			window.chrome = {
+				webview: { postMessage, addEventListener: vi.fn() },
+			} as unknown as Window["chrome"];
+			installNativeInteropBridge(setup);
+			const message = `ck:http\n{"method":"POST"}\n${"🙂é".repeat(40_000)}`;
+
+			// Act
+			requireValue(window.infiniframe.host).postText(message);
+			const frames = postMessage.mock.calls.map(([frame]) => frame as string);
+			const reassembler = new RawMessageChunkReassembler();
+			const results = [...frames].reverse().map((frame) => reassembler.accept(frame));
+
+			// Assert
+			expect(frames.length).toBeGreaterThan(1);
+			for (const frame of frames) {
+				const prefix = "__infiniframe:raw-chunk:v1:";
+				expect(frame.startsWith(prefix)).toBe(true);
+				const separator = frame.indexOf("\n", prefix.length);
+				const header = JSON.parse(frame.slice(prefix.length, separator)) as Record<string, unknown>;
+				expect(header).not.toHaveProperty("data");
+			}
+			expect(results.find((result) => result.kind === "complete")).toEqual({
+				kind: "complete",
+				message,
+			});
 		});
 	});
 
@@ -403,6 +439,33 @@ describe("NativeInteropBridge", () => {
 
 			nativeReceiver({ data: rawMessage });
 
+			expect(received).toHaveBeenCalledTimes(1);
+			expect(received).toHaveBeenCalledWith(rawMessage);
+		});
+
+		it("reassembles raw host text before delivering it to raw subscribers", () => {
+			// Arrange
+			const nativeMessageListeners: Array<(event: { data: string }) => void> = [];
+			window.chrome = {
+				webview: {
+					postMessage: vi.fn(),
+					addEventListener: vi.fn((_type: string, handler: (event: { data: string }) => void) => {
+						nativeMessageListeners.push(handler);
+					}),
+				},
+			} as unknown as Window["chrome"];
+			installNativeInteropBridge(setup);
+			const received = vi.fn();
+			requireValue(window.infiniframe.host).receiveCallback(received);
+			const nativeReceiver = nativeMessageListeners[0];
+			if (!nativeReceiver) throw new Error("Native message listener was not attached.");
+			const rawMessage = `ck:http\n{"status":201}\n${"résultat🙂".repeat(12_000)}`;
+
+			// Act
+			for (const frame of createRawMessageChunks(rawMessage).reverse())
+				nativeReceiver({ data: frame });
+
+			// Assert
 			expect(received).toHaveBeenCalledTimes(1);
 			expect(received).toHaveBeenCalledWith(rawMessage);
 		});

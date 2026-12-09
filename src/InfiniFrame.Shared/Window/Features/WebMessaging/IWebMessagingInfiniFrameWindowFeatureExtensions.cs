@@ -25,6 +25,14 @@ public static class IWebMessagingInfiniFrameWindowFeatureExtensions {
         /// <param name="ct">A cancellation token to cancel the operation.</param>
         /// <returns>A <see cref="ValueTask" /> representing the asynchronous operation.</returns>
         public ValueTask SendWebMessageAsync(string message, CancellationToken ct = default) => window.Features.WebMessaging.SendWebMessageAsync(message, ct);
+        /// <summary>Sends raw UTF-8 text without wrapping it in an envelope.</summary>
+        /// <param name="message">The complete application-framed text message.</param>
+        public void SendWebMessageText(string message) => window.Features.WebMessaging.SendWebMessageText(message);
+        /// <summary>Asynchronously submits raw UTF-8 text without wrapping it in an envelope.</summary>
+        /// <param name="message">The complete application-framed text message.</param>
+        /// <param name="ct">A cancellation token to cancel local submission.</param>
+        public ValueTask SendWebMessageTextAsync(string message, CancellationToken ct = default)
+            => window.Features.WebMessaging.SendWebMessageTextAsync(message, ct);
         /// <summary>
         ///     Sends a web message and waits for the JavaScript router to acknowledge receipt.
         /// </summary>

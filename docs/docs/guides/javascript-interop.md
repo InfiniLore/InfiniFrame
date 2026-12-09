@@ -140,6 +140,38 @@ versioned envelopes, so it silently ignores non-envelope or malformed messages
 without invoking a named handler. This is the host-to-page behavior; the
 JavaScript-to-host validation and logging behavior is described above.
 
+### Raw text messages
+
+Use the raw-text APIs when an application already owns its message format and
+does not want InfiniFrame to wrap the payload in a JSON envelope:
+
+```js
+window.infiniframe.host.postText(
+    'ck:http\n{"method":"POST"}\n{"value":42}'
+);
+```
+
+Register a raw handler in C#:
+
+```csharp
+window.RegisterRawWebMessageReceivedHandler((window, message, origin) => {
+    // Parse the application-defined header and payload here.
+});
+```
+
+The reverse direction uses `SendWebMessageText`; the page receives the complete
+text through `receiveCallback`:
+
+```csharp
+window.SendWebMessageText("ck:http\n{\"status\":200}\n{\"value\":42}");
+```
+
+These APIs preserve the text payload without base64 encoding or envelope
+wrapping. InfiniFrame may divide large messages into bounded transport frames;
+frames are reassembled before delivery, and the configured per-window message
+size limit still applies. `postData` and `SendWebMessage` retain their existing
+envelope/routing behavior.
+
 ### Sending from JavaScript to C#
 
 ```js

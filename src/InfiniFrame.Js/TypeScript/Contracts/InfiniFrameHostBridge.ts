@@ -28,6 +28,13 @@ export interface InfiniFrameHostBridge {
 	postData(envelope: InteropEnvelopeV1 | string): void;
 
 	/**
+	 * Posts raw UTF-8 text to the native host without wrapping or base64-encoding its payload.
+	 * Use an application-defined header in the text when routing metadata is needed.
+	 * @param message - The complete raw message text.
+	 */
+	postText(message: string): void;
+
+	/**
 	 * Registers a callback that receives messages from the native host.
 	 * @param callback - Function invoked with each incoming message string.
 	 */

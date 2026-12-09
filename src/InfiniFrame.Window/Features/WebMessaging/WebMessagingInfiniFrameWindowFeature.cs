@@ -54,15 +54,15 @@ public class WebMessagingInfiniFrameWindowFeature : IWebMessagingInfiniFrameWind
         IReadOnlyList<string> frames = CreateFrames(message);
         if (window.IsClosedOrClosing()) return;
 
-        foreach (string frame in frames) {
-            NativeInvoke.InvokeSyncWithValidation(
-                logger,
-                window,
-                window.ManagedThreadId,
-                InfiniFrameNative.SendWebMessage,
-                frame
-            );
-        }
+        SendFrames(frames);
+    }
+
+    /// <inheritdoc />
+    public void SendWebMessageText(string message) {
+        IReadOnlyList<string> frames = CreateRawFrames(message);
+        if (window.IsClosedOrClosing()) return;
+
+        SendFrames(frames);
     }
 
     // ReSharper disable once ConvertIfStatementToReturnStatement
@@ -73,6 +73,15 @@ public class WebMessagingInfiniFrameWindowFeature : IWebMessagingInfiniFrameWind
             return ValueTask.FromCanceled(ct);
 
         return SendLocallyAsync(message, ct);
+    }
+
+    /// <inheritdoc />
+    public ValueTask SendWebMessageTextAsync(string message, CancellationToken ct = default) {
+        ArgumentNullException.ThrowIfNull(message);
+        if (ct.IsCancellationRequested)
+            return ValueTask.FromCanceled(ct);
+
+        return SendRawTextLocallyAsync(message, ct);
     }
 
     public async Task SendWebMessageWithAcknowledgementAsync(string message, CancellationToken ct = default) {
@@ -125,6 +134,15 @@ public class WebMessagingInfiniFrameWindowFeature : IWebMessagingInfiniFrameWind
 
     private async ValueTask SendLocallyAsync(string message, CancellationToken ct) {
         IReadOnlyList<string> frames = CreateFrames(message);
+        await SendFramesLocallyAsync(frames, ct).ConfigureAwait(false);
+    }
+
+    private async ValueTask SendRawTextLocallyAsync(string message, CancellationToken ct) {
+        IReadOnlyList<string> frames = CreateRawFrames(message);
+        await SendFramesLocallyAsync(frames, ct).ConfigureAwait(false);
+    }
+
+    private async ValueTask SendFramesLocallyAsync(IReadOnlyList<string> frames, CancellationToken ct) {
         if (window.IsClosedOrClosing()) return;
 
         InfiniFrameDispatchResult result = await window.DispatchAsync(
@@ -146,6 +164,18 @@ public class WebMessagingInfiniFrameWindowFeature : IWebMessagingInfiniFrameWind
         }
     }
 
+    private void SendFrames(IEnumerable<string> frames) {
+        foreach (string frame in frames) {
+            NativeInvoke.InvokeSyncWithValidation(
+                logger,
+                window,
+                window.ManagedThreadId,
+                InfiniFrameNative.SendWebMessage,
+                frame
+            );
+        }
+    }
+
     private IReadOnlyList<string> CreateFrames(string message) {
         ArgumentNullException.ThrowIfNull(message);
         int messageSizeBytes = Encoding.UTF8.GetByteCount(message);
@@ -156,6 +186,11 @@ public class WebMessagingInfiniFrameWindowFeature : IWebMessagingInfiniFrameWind
                 $"Serialized web message exceeds the configured {MaximumMessageSizeBytes}-byte per-window limit.");
 
         return InteropMessageChunkProtocol.CreateFrames(message);
+    }
+
+    private IReadOnlyList<string> CreateRawFrames(string message) {
+        ArgumentNullException.ThrowIfNull(message);
+        return RawMessageChunkProtocol.CreateFrames(message, MaximumMessageSizeBytes);
     }
 
     private static string CreateAcknowledgementPayload(ulong id, string message) {

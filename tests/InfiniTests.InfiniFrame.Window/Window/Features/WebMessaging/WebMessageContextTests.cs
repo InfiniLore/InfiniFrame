@@ -2,6 +2,7 @@
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
 using System.Text.Json;
+using InfiniFrame;
 using InfiniFrame.Js.Interop;
 using InfiniFrame.NativeBridge.Parameters.Window;
 using InfiniFrame.Window.Events;
@@ -64,6 +65,41 @@ public class WebMessageContextTests {
 
         // Assert
         await Assert.That(observedMessage).IsEqualTo(blazorWebViewMessage);
+        await Assert.That(observedOrigin).IsEqualTo("app://localhost/");
+    }
+
+    [Test]
+    public async Task OnWebMessageReceived_ReassemblesRawTextAndPreservesOrigin(CancellationToken ct = default) {
+        // Arrange
+        var eventsStore = new InfiniFrameEventsStore();
+        var events = new InfiniFrameEvents(eventsStore, NullLogger<InfiniFrameEvents>.Instance);
+        var window = new RecordingInfiniFrameWindowSubstitute();
+        var nativeParameters = default(InfiniFrameNativeWindowParameters);
+        events.AssignToNativeParameters(ref nativeParameters);
+        events.AssignToWindow(window.Window);
+
+        string? observedMessage = null;
+        string? observedOrigin = null;
+        int invocationCount = 0;
+        eventsStore.RawWebMessageReceived.Add((_, payload) => {
+            observedMessage = payload.Message;
+            observedOrigin = payload.Origin;
+            invocationCount++;
+        });
+        string rawMessage = $"ck:http\n{{\"method\":\"POST\"}}\n{string.Concat(Enumerable.Repeat("résultat🙂", 20_000))}";
+        IReadOnlyList<string> frames = RawMessageChunkProtocol.CreateFrames(
+            rawMessage,
+            WebMessageSizeLimits.DefaultSizeBytes
+        );
+
+        // Act
+        foreach (string frame in frames.Reverse())
+            events.OnWebMessageReceived(frame, "app://localhost/");
+
+        // Assert
+        await Assert.That(frames.Count).IsGreaterThan(1);
+        await Assert.That(invocationCount).IsEqualTo(1);
+        await Assert.That(observedMessage).IsEqualTo(rawMessage);
         await Assert.That(observedOrigin).IsEqualTo("app://localhost/");
     }
 

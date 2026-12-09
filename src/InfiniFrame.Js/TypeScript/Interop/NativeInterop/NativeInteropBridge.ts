@@ -20,6 +20,10 @@ import {
 	createMessageChunks,
 	MessageChunkReassembler,
 } from "../EnvelopeProtocol/MessageChunkTransport";
+import {
+	createRawMessageChunks,
+	RawMessageChunkReassembler,
+} from "../EnvelopeProtocol/RawMessageChunkTransport";
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Code
@@ -30,6 +34,7 @@ const GetMessageTimeoutMs = 10_000;
 const receiveCallbacks = new Set<(message: string) => void>();
 let receiveBridgeAttached = false;
 const messageChunkReassembler = new MessageChunkReassembler();
+const rawMessageChunkReassembler = new RawMessageChunkReassembler();
 
 /**
  * Resets the internal bridge state, clearing all registered receive callbacks and the bridge-attached flag.
@@ -39,6 +44,7 @@ const messageChunkReassembler = new MessageChunkReassembler();
 export function resetNativeInteropBridgeState(): void {
 	receiveCallbacks.clear();
 	receiveBridgeAttached = false;
+	rawMessageChunkReassembler.clear();
 }
 
 /**
@@ -55,11 +61,15 @@ export function installNativeInteropBridge(setup: InfiniFrameSetup): void {
 	window.infiniframe = window.infiniframe ?? ({} as Window["infiniframe"]);
 	const host = (window.infiniframe.host ?? {}) as InfiniFrameHostBridge;
 	const existingPostData = host.postData;
+	const existingPostText = host.postText;
 	const existingReceiveCallback = host.receiveCallback;
 	const existingGetData = host.getDataAsync;
 
 	host.postData = (envelope: InteropEnvelopeV1 | string) => {
 		dispatchEnvelopeToHost(envelope, existingPostData);
+	};
+	host.postText = (message: string) => {
+		dispatchRawTextToHost(message, existingPostText);
 	};
 	host.receiveCallback = (callback: (message: string) => void) => {
 		registerWebMessageReceiver(callback, existingReceiveCallback);
@@ -74,6 +84,31 @@ export function installNativeInteropBridge(setup: InfiniFrameSetup): void {
 	};
 
 	window.infiniframe.host = host;
+}
+
+function dispatchRawTextToHost(
+	message: string,
+	existingPostText?: (message: string) => void,
+): void {
+	if (typeof message !== "string") {
+		console.warn("Ignoring non-string raw host bridge payload.");
+		return;
+	}
+
+	const frames = createRawMessageChunks(message);
+	if (existingPostText) {
+		try {
+			for (const frame of frames) existingPostText(frame);
+			return;
+		} catch (error) {
+			console.warn(
+				"Existing InfiniFrame raw-text bridge failed. Falling back to platform adapters.",
+				error,
+			);
+		}
+	}
+
+	for (const frame of frames) postToPlatform(frame);
 }
 
 /**
@@ -407,14 +442,24 @@ function attachReceiveBridgeOnce(
 	}
 
 	const dispatch = (message: string) => {
-		const chunkResult = messageChunkReassembler.accept(message);
-		if (chunkResult.kind === "pending") return;
-		if (chunkResult.kind === "rejected") {
-			console.warn("Rejected native web-message chunk.", chunkResult.reason);
+		const rawChunkResult = rawMessageChunkReassembler.accept(message);
+		if (rawChunkResult.kind === "pending") return;
+		if (rawChunkResult.kind === "rejected") {
+			console.warn("Rejected native raw web-message chunk.", rawChunkResult.reason);
 			return;
 		}
+		if (rawChunkResult.kind === "complete") {
+			message = rawChunkResult.message;
+		} else {
+			const chunkResult = messageChunkReassembler.accept(message);
+			if (chunkResult.kind === "pending") return;
+			if (chunkResult.kind === "rejected") {
+				console.warn("Rejected native web-message chunk.", chunkResult.reason);
+				return;
+			}
 
-		if (chunkResult.kind === "complete") message = chunkResult.message;
+			if (chunkResult.kind === "complete") message = chunkResult.message;
+		}
 
 		for (const callback of receiveCallbacks) {
 			callback(message);
