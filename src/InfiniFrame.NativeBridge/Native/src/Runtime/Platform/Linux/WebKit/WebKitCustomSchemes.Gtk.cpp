@@ -334,7 +334,7 @@ namespace gtk_webkit {
                 FinishCustomSchemeError(request, G_IO_ERROR_FAILED, "Could not create response headers.");
                 return;
             }
-            soup_message_headers_append(soupHeaders, "Content-Type", managedResponse.ContentTypeUtf8);
+            webkit_uri_scheme_response_set_content_type(response, managedResponse.ContentTypeUtf8);
             for (const auto& [name, value] : responseHeaders)
                 soup_message_headers_append(soupHeaders, name.c_str(), value.c_str());
             webkit_uri_scheme_response_set_http_headers(response, soupHeaders);
