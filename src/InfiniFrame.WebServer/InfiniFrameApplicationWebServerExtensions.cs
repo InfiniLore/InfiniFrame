@@ -261,8 +261,8 @@ public static class InfiniFrameApplicationWebServerExtensions {
                 TaskScheduler.Default
             );
 
-            if (requestPipe is not null)
-                PumpRequestBody(request.Body, requestPipe.Writer, responseHead.Task, lifetimeRequestCancellationToken);
+            if (requestPipe is not null && request is { Body: { } requestBody })
+                PumpRequestBody(requestBody, requestPipe.Writer, responseHead.Task, lifetimeRequestCancellationToken);
             else
                 requestPipe?.Writer.Complete();
 
