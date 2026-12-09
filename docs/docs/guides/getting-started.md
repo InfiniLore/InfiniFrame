@@ -206,6 +206,11 @@ await builder.Build().RunAsync();
 
 This integration starts an ASP.NET Core web server in a background thread and opens a native window pointing at it. It's ideal when you want the full ASP.NET Core pipeline (middleware, controllers, SignalR, etc.)
 
+This is the network-backed Web Server integration. If you instead serve API
+requests through a custom URI scheme, that handler currently uses synchronous,
+buffered request/response semantics and does not support WebSocket upgrades or
+streaming responses. See [custom-scheme transport limitations](page-navigation-feature.md#websockets-and-streaming).
+
 ### Install
 
 ```bash

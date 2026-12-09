@@ -165,6 +165,20 @@ When CORS is enabled, InfiniFrame adds `Access-Control-Allow-Origin`, `Access-Co
 - **Linux (WebKitGTK):** Supports secure-context and CORS scheme flags, but does not expose an equivalent authority-component setting.
 - **macOS (WKWebView):** Does not expose equivalent secure-context or authority-component registration controls; InfiniFrame still applies configured CORS response headers.
 
+### WebSockets and streaming
+
+Custom schemes use a synchronous, bounded request/response handler. They do
+not provide a WebSocket upgrade or a streaming response, so a `ws://` or
+`wss://` connection cannot be carried by an `app://` handler. SignalR's
+WebSocket transport therefore requires a separate network-backed endpoint.
+
+SignalR Long Polling may be an option for an in-process custom-scheme backend,
+but validate it with the application's handler: the callback is synchronous,
+and waiting for a long poll can block the browser/native callback thread. For
+push-style application events, use InfiniFrame web messaging. If the
+application requires WebSockets, use a transport that supports them, such as
+the network-backed [Web Server integration](getting-started.md#option-3-web-server).
+
 ## Navigation Result
 
 `NavigationResult` provides information about the outcome of a navigation operation:
