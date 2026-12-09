@@ -18,6 +18,7 @@ namespace InfiniTests.InfiniFrame.Window.Features.WebMessaging.Handlers;
 public class GetMessageWebMessageHandlerTests {
     [Test]
     public void PostMessage_FeatureRequest_InvokesMappedMutation() {
+        // Arrange
         (InfiniFrameWindowBuilder builder, InfiniFrameEvents events, RecordingInfiniFrameWindowSubstitute window)
             = CreateWindowHarness();
         builder.RegisterGetWebMessageHandler();
@@ -27,8 +28,10 @@ public class GetMessageWebMessageHandlerTests {
             "{\"command\":\"__infiniframe:window:features:decorations:setTitle\",\"args\":{\"title\":\"Mapped title\"}}"
         );
 
+        // Act
         events.OnWebMessageReceived(inboundMessage);
 
+        // Assert
         window.Decorations.SetTitle("Mapped title").WasCalled(Times.Once);
     }
 
@@ -170,13 +173,20 @@ public class GetMessageWebMessageHandlerTests {
     private static InteropEnvelopeParseResult GetLatestGetMessageResponse(
         RecordingInfiniFrameWindowSubstitute window
     ) {
-        InteropEnvelopeParseResult responseEnvelope = window.GetSentMessagesSnapshot()
+        IReadOnlyList<string> sentMessages = window.GetSentMessagesSnapshot();
+        InteropEnvelopeParseResult[] parseResults = sentMessages
             .Select(InteropEnvelopeProtocol.ParseIncomingMessage)
+            .ToArray();
+        InteropEnvelopeParseResult responseEnvelope = parseResults
             .LastOrDefault(r =>
                 r is { IsSuccess: true, MessageId: JsHandlerNames.GetResponse }
             );
 
-        Fail.When(!responseEnvelope.IsSuccess, "Expected a valid getMessage response envelope.");
+        Fail.When(
+            responseEnvelope.MessageId is null,
+            $"Expected a valid getMessage response envelope. Sent: {string.Join(" | ", sentMessages)} " +
+            $"Parse errors: {string.Join(" | ", parseResults.Select(result => result.Error ?? "<none>"))}"
+        );
 
         return responseEnvelope;
     }

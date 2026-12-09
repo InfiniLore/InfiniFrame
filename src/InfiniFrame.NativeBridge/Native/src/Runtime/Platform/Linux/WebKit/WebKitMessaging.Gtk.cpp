@@ -49,8 +49,12 @@ namespace gtk_webkit {
                 (void)contentManager;
                 // WebKitGTK 6.0 delivers the message payload as a JSCValue directly
                 // (WebKitJavascriptResult was removed).
-                if (jsValue == nullptr || !jsc_value_is_string(jsValue))
+                if (jsValue == nullptr || !jsc_value_is_string(jsValue)) {
+                    g_warning(
+                        "[InfiniFrame/Linux] Rejected a non-string WebKit message before managed parsing. "
+                        "Use window.infiniframe.host.postData() with a serialized envelope.");
                     return;
+                }
 
                 GFreeGuard strValue(jsc_value_to_string(jsValue));
                 GFreeGuard originValue;

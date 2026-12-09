@@ -1,6 +1,7 @@
 ﻿// ---------------------------------------------------------------------------------------------------------------------
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using InfiniFrame.Js.Interop;
 using InfiniFrame.Utilities;
@@ -32,6 +33,23 @@ public static class RegisterWindowCreatedUtility {
             registrationState.RegistrationMessageIds.Add(messageId);
         }
 
+        RegisterWindowReadyHandler(builder, registrationState);
+    }
+
+    /// <summary>
+    ///     Ensures every window builder sends the ready acknowledgement, including the per-window
+    ///     web-message size limit, even when no optional built-in registrations are enabled.
+    /// </summary>
+    public static void RegisterWindowReadyHandler(IInfiniFrameWindowBuilder builder) {
+        ArgumentNullException.ThrowIfNull(builder);
+        WindowReadyRegistrationState registrationState = RegistrationStates.GetOrCreateValue(builder);
+        RegisterWindowReadyHandler(builder, registrationState);
+    }
+
+    private static void RegisterWindowReadyHandler(
+        IInfiniFrameWindowBuilder builder,
+        WindowReadyRegistrationState registrationState
+    ) {
         EnsureWindowCreatedHandler(builder, registrationState);
         EnsureReadyHandler(builder, registrationState);
     }
@@ -105,7 +123,10 @@ public static class RegisterWindowCreatedUtility {
             await window.SendWebMessageAsync(envelope).ConfigureAwait(false);
         }
 
-        await window.SendWebMessageAsync(InteropEnvelopeProtocol.CreateEnvelopeMessage(JsHandlerNames.WindowReadyAck)).ConfigureAwait(false);
+        string messageSizeLimit = window.Features.WebMessaging.MaximumMessageSizeBytes.ToString(CultureInfo.InvariantCulture);
+        await window.SendWebMessageAsync(
+            InteropEnvelopeProtocol.CreateEnvelopeMessage(JsHandlerNames.WindowReadyAck, messageSizeLimit)
+        ).ConfigureAwait(false);
         return true;
     }
 }

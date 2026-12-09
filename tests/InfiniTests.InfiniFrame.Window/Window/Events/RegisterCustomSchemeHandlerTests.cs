@@ -77,6 +77,7 @@ public class RegisterCustomSchemeHandlerTests {
             builder.RegisterCustomSchemeHandler("app", EmptyHandler);
         }, ct);
         IInfiniFrameWindow window = windowUtility.Window;
+        // Act
         IInfiniFrameWindowBuilder builder = windowUtility.BuilderSnapshot;
 
         // Assert
@@ -88,6 +89,7 @@ public class RegisterCustomSchemeHandlerTests {
     [OnlyRunOnMacOs]
     [NotInParallelInfiniTests]
     public async Task OnMacOs_PooledSession_DoesNotReusePriorCustomSchemeRegistration(CancellationToken ct = default) {
+        // Arrange & Act
         using (var first = InfiniFrameTestWindow.Create(builder: builder => {
                 builder.RegisterCustomSchemeHandler("first-session", EmptyHandler);
             }, ct)) {
@@ -98,6 +100,7 @@ public class RegisterCustomSchemeHandlerTests {
         using var second = InfiniFrameTestWindow.Create(builder: builder => {
             builder.RegisterCustomSchemeHandler("second-session", EmptyHandler);
         }, ct);
+        // Assert
         await Assert.That(second.Window.EventsStore.CustomScheme.ContainsKey("second-session")).IsTrue();
         await Assert.That(second.Window.EventsStore.CustomScheme.ContainsKey("first-session")).IsFalse();
     }
@@ -107,6 +110,7 @@ public class RegisterCustomSchemeHandlerTests {
     [NotInParallelInfiniTests]
     [DefaultTimeout(15_000)]
     public async Task OnMacOs_PooledHost_RoutesNativeSchemeRequestOnlyToCurrentSession(CancellationToken ct = default) {
+        // Arrange & Act
         int firstCalls = 0;
         int secondCalls = 0;
         using (var first = InfiniFrameTestWindow.Create(builder: builder => {
@@ -129,6 +133,7 @@ public class RegisterCustomSchemeHandlerTests {
             builder.Features.PageNavigation.SetStartPageContent("<img src='pooltest://second/resource'>");
         }, ct);
         await WaitForAsync(condition: () => Volatile.Read(ref secondCalls) > 0, ct);
+        // Assert
         await Assert.That(firstCalls).IsEqualTo(1);
     }
 

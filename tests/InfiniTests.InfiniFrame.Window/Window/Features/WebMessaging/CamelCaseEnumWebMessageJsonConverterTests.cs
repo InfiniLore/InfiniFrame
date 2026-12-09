@@ -143,7 +143,7 @@ public class CamelCaseEnumWebMessageJsonConverterTests {
     [Test]
     public async Task Roundtrip_LifecycleState_SerializesAndDeserializes(CancellationToken ct = default) {
         // Arrange
-        InfiniFrameWindowLifecycleState original = InfiniFrameWindowLifecycleState.TeardownPending;
+        const InfiniFrameWindowLifecycleState original = InfiniFrameWindowLifecycleState.TeardownPending;
 
         // Act
         string json = JsonSerializer.Serialize(original, WindowFeatureWebMessageJsonContext.Default.InfiniFrameWindowLifecycleState);

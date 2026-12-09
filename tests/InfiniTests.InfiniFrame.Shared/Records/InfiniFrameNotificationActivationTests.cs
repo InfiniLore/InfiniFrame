@@ -33,6 +33,7 @@ public class InfiniFrameNotificationActivationTests {
     public async Task Equality_SameValues_ReturnsTrue(InfiniFrameNotificationResult result, CancellationToken ct = default) {
         // Arrange
         var a1 = new InfiniFrameNotificationActivation(result);
+        // Act
         var a2 = new InfiniFrameNotificationActivation(result);
 
         // Assert
@@ -43,6 +44,7 @@ public class InfiniFrameNotificationActivationTests {
     public async Task Equality_DifferentResult_ReturnsFalse(CancellationToken ct = default) {
         // Arrange
         var a1 = new InfiniFrameNotificationActivation(InfiniFrameNotificationResult.Dismissed);
+        // Act
         var a2 = new InfiniFrameNotificationActivation(InfiniFrameNotificationResult.TimedOut);
 
         // Assert

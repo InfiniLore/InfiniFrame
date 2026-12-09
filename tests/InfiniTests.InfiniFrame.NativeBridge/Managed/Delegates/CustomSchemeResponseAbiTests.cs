@@ -32,6 +32,7 @@ public class CustomSchemeResponseAbiTests {
 
     [Test]
     public async Task ClosingCallback_UsesOneByteCancellationResult(CancellationToken ct = default) {
+        // Arrange
         // Act
         Type returnType = typeof(CppClosingCallback).GetMethod("Invoke")!.ReturnType;
 
@@ -42,6 +43,7 @@ public class CustomSchemeResponseAbiTests {
     [Test]
     public async Task Layout_MatchesNativeVersionOneAbi(CancellationToken ct = default) {
         // Arrange
+        // Act
         int expectedSize = IntPtr.Size == 8 ? 72 : 48;
 
         // Assert
@@ -54,6 +56,7 @@ public class CustomSchemeResponseAbiTests {
 
     [Test]
     public async Task Constants_AreStableAndBoundedForPlatformApis(CancellationToken ct = default) {
+        // Arrange & Act
         // Assert
 #pragma warning disable TUnitAssertions0005
 

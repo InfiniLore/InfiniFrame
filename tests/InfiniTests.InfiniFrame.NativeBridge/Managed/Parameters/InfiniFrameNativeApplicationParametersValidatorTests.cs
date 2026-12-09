@@ -13,10 +13,12 @@ public sealed class InfiniFrameNativeApplicationParametersValidatorTests {
 
     [Test]
     public async Task Validate_DefaultParameters_IsValid(CancellationToken ct = default) {
+        // Arrange & Act
         var parameters = new InfiniFrameNativeApplicationParameters();
 
         FluentValidation.Results.ValidationResult result = await Validator.ValidateAsync(parameters, ct);
 
+        // Assert
         await Assert.That(result.IsValid).IsTrue();
     }
 }

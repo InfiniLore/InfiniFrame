@@ -317,7 +317,8 @@ are not a supported cross-platform API. `RegisterWebMessagePostHandler` handles
 matching Post envelopes, `RegisterWebMessageGetHandler` handles Get requests,
 and `RegisterWebMessageReceivedHandler` is used for Blazor's internal
 `__bwv:` pass-through. Malformed/non-envelope/version-invalid messages are
-rejected and logged; the serialized envelope is limited to 1 MiB UTF-8 bytes.
+rejected and logged. The default complete-message limit is 16 MiB UTF-8 bytes
+per window and can be configured from 128 KiB to 64 MiB.
 See the [web-message protocol guide](../guides/javascript-interop.md#public-transport-and-handler-behavior)
 for exact routing and failure behavior.
 

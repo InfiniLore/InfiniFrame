@@ -52,6 +52,7 @@ public class InstanceArbitrationTests {
 
     [Test]
     public async Task IsProcessElevated_ReturnsTrueOrFalse(CancellationToken ct) {
+        // Arrange
         // Act
         bool result = global::InfiniFrame.Window.Features.InstanceArbitration.InstanceArbitration.IsProcessElevated();
 

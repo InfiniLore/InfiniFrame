@@ -11,6 +11,7 @@ public sealed class MultiWindowWebServerTests {
     [NotInParallelInfiniTests]
     [Timeout(60_000)]
     public async Task UseWebServer_CanRunTwoIndependentIntegrations(CancellationToken ct = default) {
+        // Arrange & Act
         if ((!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()) || Environment.Version.Major < 10) return;
 
         int firstPort = PortUtils.GetOpenPortValue();
@@ -34,6 +35,7 @@ public sealed class MultiWindowWebServerTests {
                 await Task.Delay(100, ct);
             }
 
+            // Assert
             await Assert.That(application.GetWindow("first").Features.PageNavigation.GetCurrentUri()?.Port)
                 .IsEqualTo(firstPort);
             await Assert.That(application.GetWindow("second").Features.PageNavigation.GetCurrentUri()?.Port)
@@ -49,6 +51,7 @@ public sealed class MultiWindowWebServerTests {
     [NotInParallelInfiniTests]
     [Timeout(60_000)]
     public async Task UseWebServer_UsesCommandLineUrls(CancellationToken ct = default) {
+        // Arrange & Act
         if ((!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()) || Environment.Version.Major < 10) return;
 
         int port = PortUtils.GetOpenPortValue();
@@ -70,6 +73,7 @@ public sealed class MultiWindowWebServerTests {
                 await Task.Delay(100, ct);
             }
 
+            // Assert
             await Assert.That(application.GetWindow("server").Features.PageNavigation.GetCurrentUri()?.Port)
                 .IsEqualTo(port);
         }
@@ -83,6 +87,7 @@ public sealed class MultiWindowWebServerTests {
     [NotInParallelInfiniTests]
     [Timeout(60_000)]
     public async Task UseWebServer_AttachesTheStartedServerToSelectedWindows(CancellationToken ct = default) {
+        // Arrange & Act
         if ((!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()) || Environment.Version.Major < 10) return;
 
         await using InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
@@ -109,6 +114,7 @@ public sealed class MultiWindowWebServerTests {
             Uri? mainResult = application.GetWindow("main").Features.PageNavigation.GetCurrentUri();
             Uri? secondaryResult = application.GetWindow("secondary").Features.PageNavigation.GetCurrentUri();
 
+            // Assert
             await Assert.That(mainResult?.Scheme).IsEqualTo(Uri.UriSchemeHttp);
             await Assert.That(secondaryResult?.Scheme).IsEqualTo(Uri.UriSchemeHttp);
             await Assert.That(mainResult?.Port).IsEqualTo(secondaryResult?.Port);

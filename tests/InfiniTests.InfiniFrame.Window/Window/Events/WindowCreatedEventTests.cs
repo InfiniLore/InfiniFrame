@@ -20,6 +20,7 @@ public class WindowCreatedEventTests {
         }), ct);
 
         // Assert: event fires during window creation.
+        // Act
         await PollUtility.WaitForSignalAsync(eventRaised, TimeSpan.FromSeconds(5), ct);
         await Assert.That(createdEventCount).IsEqualTo(1);
     }
@@ -34,6 +35,7 @@ public class WindowCreatedEventTests {
 
             // ReSharper disable once AccessToModifiedClosure
             Volatile.Write(ref windowCreatedCalled, true);
+        // Act
         }), ct);
 
         // Assert

@@ -26,6 +26,7 @@ public class InfiniFrameNativeWindowParametersTests {
 
     [Test]
     public async Task NativeExport_InvalidArgument_SetsDeterministicLastErrorAndMessage(CancellationToken ct = default) {
+        // Arrange
         // Act
         InfiniFrameNative.FreeString(IntPtr.Zero);
         int lastError = Marshal.GetLastPInvokeError();
@@ -39,6 +40,7 @@ public class InfiniFrameNativeWindowParametersTests {
 
     [Test]
     public async Task NativeExport_Success_ClearsLastError(CancellationToken ct = default) {
+        // Arrange & Act
         IntPtr[] customSchemeNames = new IntPtr[16];
         IntPtr newParametersPtr = IntPtr.Zero;
 
@@ -49,6 +51,7 @@ public class InfiniFrameNativeWindowParametersTests {
             };
 
             InfiniFrameNativeInteropStatus status = InfiniFrameNativeTesting.NativeParametersReturnAsIsPtr(ref parameters, out IntPtr newParameters);
+            // Assert
             await Assert.That(status).IsEqualTo(InfiniFrameNativeInteropStatus.Success);
             newParametersPtr = newParameters;
 

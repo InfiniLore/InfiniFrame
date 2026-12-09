@@ -1,11 +1,13 @@
 // ---------------------------------------------------------------------------------------------------------------------
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
 	createEnvelopeMessage,
 	InteropMessageMaxSizeBytes,
+	InteropMessageMinSizeBytes,
 	parseIncomingMessage,
+	setInteropMessageMaxSizeBytes,
 } from "./InteropEnvelopeProtocol";
 import vectors from "./interop-envelope-golden-vectors.json";
 
@@ -39,6 +41,7 @@ function loadGoldenVectors(): GoldenVectors {
 
 describe("InteropEnvelopeProtocol", () => {
 	const vectors = loadGoldenVectors();
+	afterEach(() => setInteropMessageMaxSizeBytes(InteropMessageMaxSizeBytes));
 
 	it("createEnvelopeMessage follows golden vectors", () => {
 		for (const vector of vectors.createVectors) {
@@ -72,5 +75,36 @@ describe("InteropEnvelopeProtocol", () => {
 		if ("error" in result) {
 			expect(result.error).toContain("exceeds max size");
 		}
+	});
+
+	it("accepts exactly the configured limit and rejects one byte over including envelope overhead", () => {
+		const limit = InteropMessageMinSizeBytes;
+		setInteropMessageMaxSizeBytes(limit);
+		const prefix = "{\"id\":\"test\",\"command\":\"Post\",\"version\":2,\"data\":\"";
+		const suffix = "\"}";
+		const overhead = new TextEncoder().encode(prefix + suffix).length;
+		const exact = `${prefix}${"a".repeat(limit - overhead)}${suffix}`;
+		const over = `${prefix}${"a".repeat(limit - overhead + 1)}${suffix}`;
+
+		expect(new TextEncoder().encode(exact).length).toBe(limit);
+		expect("error" in parseIncomingMessage(exact)).toBe(false);
+		expect(new TextEncoder().encode(over).length).toBe(limit + 1);
+		expect(parseIncomingMessage(over)).toEqual({
+			error: `Message exceeds max size of ${limit} bytes.`,
+		});
+	});
+
+	it("measures multibyte envelope payloads in UTF-8 bytes", () => {
+		const limit = InteropMessageMinSizeBytes;
+		setInteropMessageMaxSizeBytes(limit);
+		const prefix = "{\"id\":\"test\",\"command\":\"Post\",\"version\":2,\"data\":\"";
+		const suffix = "\"}";
+		const payloadBytes = limit - new TextEncoder().encode(prefix + suffix).length;
+		const payload = "é".repeat(Math.floor(payloadBytes / 2))
+			+ (payloadBytes % 2 === 0 ? "" : "a");
+		const envelope = `${prefix}${payload}${suffix}`;
+
+		expect(new TextEncoder().encode(envelope).length).toBe(limit);
+		expect("error" in parseIncomingMessage(envelope)).toBe(false);
 	});
 });

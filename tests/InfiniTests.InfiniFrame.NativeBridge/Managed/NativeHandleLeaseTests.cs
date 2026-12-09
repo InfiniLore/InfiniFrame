@@ -31,8 +31,8 @@ public class NativeHandleLeaseTests {
         var handle = new NativeWindowHandle(expected, false);
 
         // Act
-        using NativeHandleLease lease1 = new NativeHandleLease(handle);
-        using NativeHandleLease lease2 = new NativeHandleLease(handle);
+        using var lease1 = new NativeHandleLease(handle);
+        using var lease2 = new NativeHandleLease(handle);
 
         // Assert
         await Assert.That(lease1.Handle).IsEqualTo(expected);

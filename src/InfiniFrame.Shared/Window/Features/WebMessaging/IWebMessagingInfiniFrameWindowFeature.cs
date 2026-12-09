@@ -9,6 +9,9 @@ namespace InfiniFrame;
 ///     Provides the web messaging channel for sending and receiving messages between C# and JavaScript.
 /// </summary>
 public interface IWebMessagingInfiniFrameWindowFeature {
+    /// <summary>Gets the maximum complete serialized message size accepted for this window, in UTF-8 bytes.</summary>
+    int MaximumMessageSizeBytes => WebMessageSizeLimits.DefaultSizeBytes;
+
     /// <summary>
     ///     Sends a message to the native window's browser control JavaScript context.
     /// </summary>

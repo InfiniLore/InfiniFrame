@@ -257,7 +257,13 @@ void InfiniFrameWindow::AttachWebView() {
 
                                         wil::unique_cotaskmem_string message;
                                         wil::unique_cotaskmem_string source;
-                                        args->TryGetWebMessageAsString(&message);
+                                        HRESULT messageStatus = args->TryGetWebMessageAsString(&message);
+                                        if (FAILED(messageStatus)) {
+                                            OutputDebugStringW(
+                                                L"[InfiniFrame/Windows] WebView2 rejected or could not read a web message "
+                                                L"as a string. Use window.infiniframe.host.postData() with a serialized envelope.\n");
+                                            return S_OK;
+                                        }
                                         args->get_Source(&source);
                                         if ((source.get() == nullptr || source.get()[0] == L'\0') &&
                                             m_impl->_webviewWindow != nullptr) {
@@ -418,8 +424,12 @@ void InfiniFrameWindow::AttachWebView() {
                                         }
 
                                         if (!m_impl->_pendingWebMessages.empty() && m_impl->_webviewWindow) {
-                                            for (const auto& msg : m_impl->_pendingWebMessages)
-                                                m_impl->_webviewWindow->PostWebMessageAsString(msg.c_str());
+                                            for (const auto& msg : m_impl->_pendingWebMessages) {
+                                                HRESULT postStatus = m_impl->_webviewWindow->PostWebMessageAsString(msg.c_str());
+                                                if (FAILED(postStatus))
+                                                    OutputDebugStringW(
+                                                        L"[InfiniFrame/Windows] WebView2 rejected an outbound web message.\n");
+                                            }
                                             m_impl->_pendingWebMessages.clear();
                                         }
                                         ShowAfterInitialNavigation();

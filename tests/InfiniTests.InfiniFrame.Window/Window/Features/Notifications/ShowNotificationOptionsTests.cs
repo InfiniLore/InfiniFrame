@@ -79,6 +79,8 @@ public class ShowNotificationOptionsTests {
     [Arguments(InfiniFrameNotificationUrgency.High)]
     [Arguments(InfiniFrameNotificationUrgency.Critical)]
     public async Task NotificationUrgency_AllValuesDefined(InfiniFrameNotificationUrgency urgency, CancellationToken ct) {
+        // Arrange & Act
+        // Assert
         // Assert
         await Assert.That(Enum.IsDefined(urgency)).IsTrue();
     }
@@ -90,6 +92,8 @@ public class ShowNotificationOptionsTests {
     [Arguments(InfiniFrameNotificationResult.TimedOut)]
     [Arguments(InfiniFrameNotificationResult.Failed)]
     public async Task NotificationResult_AllValuesDefined(InfiniFrameNotificationResult result, CancellationToken ct) {
+        // Arrange & Act
+        // Assert
         // Assert
         await Assert.That(Enum.IsDefined(result)).IsTrue();
     }

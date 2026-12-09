@@ -14,6 +14,11 @@ for sdk in $(jq -r '.dotnet[]' /usr/share/infiniframe/tool-versions.json); do
         exit 1
     }
 done
+required_sdk="$(jq -r '.sdk.version' /usr/share/infiniframe/global.json)"
+dotnet --list-sdks | grep -F "$required_sdk" >/dev/null || {
+    echo "Missing repository-pinned .NET SDK ${required_sdk}" >&2
+    exit 1
+}
 
 test "$(node --version | cut -d. -f1)" = "v$(jq -r '.nodeMajor' /usr/share/infiniframe/tool-versions.json)"
 test "$(cmake --version | sed -n '1s/^cmake version //p')" = "$(jq -r '.cmake' /usr/share/infiniframe/tool-versions.json)"

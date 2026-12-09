@@ -19,6 +19,7 @@ public abstract class SharedJavascriptInteropTests : InfiniFramePlaywrightTestBa
     [NotInParallelInfiniAutomationTests]
     [Timeout(30_000)]
     public async Task FullscreenHtmlButton_ShouldToggleInfiniFrameFullscreen(CancellationToken ct = default) {
+        // Arrange & Act
         bool originalFullscreenState = RuntimeContext.Window.Features.State.IsFullScreen;
         IPage page = await GetRootPageAsync();
 
@@ -34,6 +35,7 @@ public abstract class SharedJavascriptInteropTests : InfiniFramePlaywrightTestBa
             stateProvider: () => RuntimeContext.Window.Features.State.IsFullScreen
         );
 
+        // Assert
         await Assert.That(originalFullscreenState).IsFalse();
         await Assert.That(newFullscreenState).IsTrue();
         await Assert.That(finalFullscreenState).IsFalse();
@@ -42,6 +44,7 @@ public abstract class SharedJavascriptInteropTests : InfiniFramePlaywrightTestBa
     [Test]
     [NotInParallelInfiniAutomationTests]
     public async Task TitleHtmlButton_ShouldToggleInfiniFrameTitle(CancellationToken ct = default) {
+        // Arrange & Act
         IPage page = await GetRootPageAsync();
         string? originalTitleState = RuntimeContext.Window.Features.Decorations.Title;
 
@@ -58,6 +61,7 @@ public abstract class SharedJavascriptInteropTests : InfiniFramePlaywrightTestBa
                 stateProvider: () => RuntimeContext.Window.Features.Decorations.Title
             );
 
+            // Assert
             await Assert.That(originalTitleState).IsEqualTo(RuntimeContext.DefaultDocumentTitle);
             await Assert.That(newTitleState).IsEqualTo(ToggledTitle);
             await Assert.That(finalTitleState).IsEqualTo(RuntimeContext.DefaultDocumentTitle);
@@ -93,6 +97,7 @@ public abstract class SharedJavascriptInteropTests : InfiniFramePlaywrightTestBa
     [Test]
     [NotInParallelInfiniAutomationTests]
     public async Task GetTitleAsyncFromJs_ShouldReturnNativeWindowTitle_AndShouldReturnCorrectTitle(CancellationToken ct = default) {
+        // Arrange & Act
         IPage page = await GetRootPageAsync();
         string? originalTitleState = RuntimeContext.Window.Features.Decorations.Title;
 
@@ -102,6 +107,7 @@ public abstract class SharedJavascriptInteropTests : InfiniFramePlaywrightTestBa
             "async () => await window.infiniframe.window.features.decorations.getTitleAsync()"
         );
 
+        // Assert
         await Assert.That(titleFromJsInitially).IsEqualTo(originalTitleState);
 
         await page.ClickAsync(TitleToggleButtonSelector);

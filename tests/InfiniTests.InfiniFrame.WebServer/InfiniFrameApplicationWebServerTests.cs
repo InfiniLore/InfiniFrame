@@ -23,17 +23,21 @@ public sealed class InfiniFrameApplicationWebServerTests {
     [Test]
     [NotInParallelInfiniTests]
     public async Task WithWebServer_ReturnsApplicationAndDefersWindowBuild(CancellationToken ct = default) {
+        // Arrange & Act
         await using InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
             .WithWindow(window => window.SetStartPageContent("<html><body>Web</body></html>"))
             .UseWebServer(builder => builder.WebHost.UseUrls("http://127.0.0.1:0"))
             .Build();
 
+        // Assert
         await Assert.That(application.Windows).IsEmpty();
     }
 
     [Test]
     [NotInParallelInfiniTests]
     public async Task WithWebServer_RequiresExplicitIdsForMultipleWindows(CancellationToken ct = default) {
+        // Arrange & Act
+        // Assert
         await Assert.That(() => InfiniFrameApplication.CreateBuilder()
                 .WithWindow("main", static _ => { })
                 .WithWindow("settings", static _ => { })
@@ -46,6 +50,8 @@ public sealed class InfiniFrameApplicationWebServerTests {
     [Test]
     [NotInParallelInfiniTests]
     public async Task WithWebServer_RejectsMissingAndDuplicateIds(CancellationToken ct = default) {
+        // Arrange & Act
+        // Assert
         await Assert.That(() => InfiniFrameApplication.CreateBuilder()
                 .WithWindow("main", static _ => { })
                 .UseWebServer(static _ => { }, "missing")
@@ -64,29 +70,34 @@ public sealed class InfiniFrameApplicationWebServerTests {
     [Test]
     [NotInParallelInfiniTests]
     public async Task WithWebServer_AcceptsSingleNamedWindow(CancellationToken ct = default) {
+        // Arrange & Act
         await using InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
             .WithWindow("server", static _ => { })
             .UseWebServer("server", static _ => { })
             .Build();
 
+        // Assert
         await Assert.That(application.Windows).IsEmpty();
     }
 
     [Test]
     [NotInParallelInfiniTests]
     public async Task WithWebServer_AcceptsMultipleNamedWindows(CancellationToken ct = default) {
+        // Arrange & Act
         await using InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
             .WithWindow("first", static _ => { })
             .WithWindow("second", static _ => { })
             .UseWebServer(["first", "second"], static _ => { })
             .Build();
 
+        // Assert
         await Assert.That(application.Windows).IsEmpty();
     }
 
     [Test]
     [NotInParallelInfiniTests]
     public async Task WithWebServer_BuildApplication_CanBeDisposedWithoutRunning(CancellationToken ct = default) {
+        // Arrange & Act
         InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
             .WithWindow(static _ => { })
             .UseWebServer(static _ => { })
@@ -94,12 +105,14 @@ public sealed class InfiniFrameApplicationWebServerTests {
 
         await application.DisposeAsync();
 
+        // Assert
         await Assert.That(application.Windows).IsEmpty();
     }
 
     [Test]
     [NotInParallelInfiniTests]
     public async Task WithWebServer_ConfigureWebApplication_AcceptsCallback(CancellationToken ct = default) {
+        // Arrange & Act
         await using InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
             .WithWindow(static _ => { })
             .UseWebServer(configure => {
@@ -107,6 +120,7 @@ public sealed class InfiniFrameApplicationWebServerTests {
             })
             .Build();
 
+        // Assert
         await Assert.That(application.Windows).IsEmpty();
     }
 
@@ -114,6 +128,7 @@ public sealed class InfiniFrameApplicationWebServerTests {
     [NotInParallelInfiniTests]
     [Timeout(60_000)]
     public async Task WithWebServer_StartupAndShutdown_CompletesCleanly(CancellationToken ct = default) {
+        // Arrange & Act
         if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS() || Environment.Version.Major < 8) return;
 
         int port = PortUtils.GetOpenPortValue();
@@ -140,6 +155,7 @@ public sealed class InfiniFrameApplicationWebServerTests {
                 await Task.Delay(100, ct);
             }
 
+            // Assert
             await Assert.That(application.TryGetWindow("server")?.Features.Lifecycle.State)
                 .IsEqualTo(InfiniFrameWindowLifecycleState.Ready);
             application.Shutdown();
@@ -246,6 +262,7 @@ public sealed class InfiniFrameApplicationWebServerTests {
     [Timeout(60_000)]
     [OnlyRunOnMacOs]
     public async Task WithWebServer_MacOsRunAsync_PresentsWindowAndServesContent(CancellationToken ct = default) {
+        // Arrange & Act
         int port = PortUtils.GetOpenPortValue();
         await using InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
             .WithWindow("server", static builder => builder.SetTitle("InfiniFrame macOS WebServer regression"))
@@ -287,6 +304,7 @@ public sealed class InfiniFrameApplicationWebServerTests {
                 await Task.Delay(100, ct);
             }
 
+            // Assert
             await Assert.That(responseBody).Contains("InfiniFrame loaded");
             await Assert.That(application.TryGetWindow("server")).IsNotNull();
             await Assert.That(application.GetWindow("server").Features.PageNavigation.GetCurrentUri()?.Port)
@@ -307,6 +325,7 @@ public sealed class InfiniFrameApplicationWebServerTests {
     [OnlyRunOnMacOs]
     [SuppressMessage("ReSharper", "AccessToDisposedClosure")]
     public async Task WithWebServer_MacOsRun_PresentsWindowAndServesContent(CancellationToken ct = default) {
+        // Arrange & Act
         int port = PortUtils.GetOpenPortValue();
         using InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
             .WithWindow("server", static builder => builder.SetTitle("InfiniFrame macOS WebServer synchronous regression"))
@@ -359,6 +378,7 @@ public sealed class InfiniFrameApplicationWebServerTests {
         application.Run();
 
         await observed.Task;
+        // Assert
         await Assert.That(observed.Task.Result).IsTrue();
     }
 

@@ -18,6 +18,7 @@ public abstract class SharedJavascriptTests : InfiniFramePlaywrightTestBase {
     [Test]
     [NotInParallelInfiniAutomationTests]
     public async Task InfiniWindowIsInitialized(CancellationToken ct = default) {
+        // Arrange & Act
         IPage page = await GetRootPageAsync();
         var initState = await EvaluateWhenPageReadyAsync<JsonElement>(
             page,
@@ -33,6 +34,7 @@ public abstract class SharedJavascriptTests : InfiniFramePlaywrightTestBase {
             """
         );
 
+        // Assert
         await Assert.That(initState.GetProperty("hasNativeHostBridge").GetBoolean()).IsTrue();
         await Assert.That(initState.GetProperty("hasInfiniFrameApi").GetBoolean()).IsTrue();
         await Assert.That(initState.GetProperty("hasMessaging").GetBoolean()).IsTrue();
@@ -43,6 +45,7 @@ public abstract class SharedJavascriptTests : InfiniFramePlaywrightTestBase {
     [Test]
     [NotInParallelInfiniAutomationTests]
     public async Task DynamicallyUpdateTitleFromJs(CancellationToken ct = default) {
+        // Arrange & Act
         IPage page = await GetRootPageAsync();
         string? originalTitle = RuntimeContext.Window.Features.Decorations.Title;
 
@@ -56,6 +59,7 @@ public abstract class SharedJavascriptTests : InfiniFramePlaywrightTestBase {
             stateProvider: () => RuntimeContext.Window.Features.Decorations.Title
         );
 
+        // Assert
         await Assert.That(updatedTitle).IsEqualTo(NewTitleFromHostMessage);
 
         RuntimeContext.Window.Features.Decorations.SetTitle(RuntimeContext.DefaultDocumentTitle);
@@ -64,6 +68,7 @@ public abstract class SharedJavascriptTests : InfiniFramePlaywrightTestBase {
     [Test]
     [NotInParallelInfiniAutomationTests]
     public async Task WindowClose(CancellationToken ct = default) {
+        // Arrange & Act
         IPage page = await GetRootPageAsync();
         int initialCloseRequestCount = RuntimeContext.GetWindowCloseRequestCount();
         RuntimeContext.SuppressWindowCloseRequests(true);
@@ -79,6 +84,7 @@ public abstract class SharedJavascriptTests : InfiniFramePlaywrightTestBase {
                 stateProvider: () => RuntimeContext.GetWindowCloseRequestCount()
             );
 
+            // Assert
             await Assert.That(closeRequestCount).IsEqualTo(initialCloseRequestCount + 1);
         }
         finally {

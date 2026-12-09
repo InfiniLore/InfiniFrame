@@ -16,6 +16,7 @@ public class DebugEndpointResultTests {
     public async Task EqualValues_ReturnsEqualTrue(CancellationToken ct = default) {
         // Arrange
         var a = new DebugEndpointResult(true, "ws://localhost:9222", "success");
+        // Act
         var b = new DebugEndpointResult(true, "ws://localhost:9222", "success");
 
         // Assert
@@ -28,6 +29,7 @@ public class DebugEndpointResultTests {
     public async Task SameNullValues_ReturnsEqualTrue(CancellationToken ct = default) {
         // Arrange
         var a = new DebugEndpointResult(false, null, null);
+        // Act
         var b = new DebugEndpointResult(false, null, null);
 
         // Assert
@@ -39,6 +41,7 @@ public class DebugEndpointResultTests {
     public async Task DifferentSuccess_ReturnsNotEqual(CancellationToken ct = default) {
         // Arrange
         var a = new DebugEndpointResult(true, "endpoint", "reason");
+        // Act
         var b = new DebugEndpointResult(false, "endpoint", "reason");
 
         // Assert
@@ -50,6 +53,7 @@ public class DebugEndpointResultTests {
     public async Task DifferentEndpoint_ReturnsNotEqual(CancellationToken ct = default) {
         // Arrange
         var a = new DebugEndpointResult(true, "ws://a:9222", "reason");
+        // Act
         var b = new DebugEndpointResult(true, "ws://b:9222", "reason");
 
         // Assert
@@ -61,6 +65,7 @@ public class DebugEndpointResultTests {
     public async Task DifferentReason_ReturnsNotEqual(CancellationToken ct = default) {
         // Arrange
         var a = new DebugEndpointResult(true, "endpoint", "reason-a");
+        // Act
         var b = new DebugEndpointResult(true, "endpoint", "reason-b");
 
         // Assert
@@ -72,6 +77,7 @@ public class DebugEndpointResultTests {
     public async Task NullEndpoint_VsNonNullEndpoint_ReturnsNotEqual(CancellationToken ct = default) {
         // Arrange
         var a = new DebugEndpointResult(true, null, "reason");
+        // Act
         var b = new DebugEndpointResult(true, "endpoint", "reason");
 
         // Assert

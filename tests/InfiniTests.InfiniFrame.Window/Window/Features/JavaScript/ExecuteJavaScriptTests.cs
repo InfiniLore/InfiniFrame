@@ -108,6 +108,8 @@ public class ExecuteJavaScriptTests {
 
     [Test]
     public async Task JavaScriptHandlerName_Constants_AreCorrect(CancellationToken ct) {
+        // Arrange & Act
+        // Assert
         // Assert
         await Assert.That(JsHandlerNames.JavaScriptEvalRequest).IsEqualTo("__infiniframe:javascript:eval");
         await Assert.That(JsHandlerNames.JavaScriptEvalResult).IsEqualTo("__infiniframe:javascript:eval:result");

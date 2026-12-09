@@ -136,6 +136,7 @@ public class ArtifactManifestTests {
     // -----------------------------------------------------------------------------------------------------------------
     [Test]
     public async Task ResolveNativeLibraryFileNameForCurrentPlatform_ReturnsNonEmptyString(CancellationToken ct = default) {
+        // Arrange
         // Act
         string result = ArtifactManifest.ResolveNativeLibraryFileNameForCurrentPlatform();
 
@@ -145,6 +146,7 @@ public class ArtifactManifestTests {
 
     [Test]
     public async Task ResolveNativeLibraryFileNameForCurrentPlatform_ContainsNativeLibraryName(CancellationToken ct = default) {
+        // Arrange
         // Act
         string result = ArtifactManifest.ResolveNativeLibraryFileNameForCurrentPlatform();
 
@@ -201,6 +203,7 @@ public class ArtifactManifestTests {
     // -----------------------------------------------------------------------------------------------------------------
     [Test]
     public async Task RequiredFileNamesForCurrentPlatform_ReturnsNonEmptyArray(CancellationToken ct = default) {
+        // Arrange
         // Act
         string[] result = ArtifactManifest.RequiredFileNamesForCurrentPlatform();
 
@@ -222,6 +225,7 @@ public class ArtifactManifestTests {
 
     [Test]
     public async Task RequiredFileNamesForCurrentPlatform_OnWindows_ReturnsTwoFiles(CancellationToken ct = default) {
+        // Arrange
         if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) return;
 
         // Act
@@ -233,6 +237,7 @@ public class ArtifactManifestTests {
 
     [Test]
     public async Task RequiredFileNamesForCurrentPlatform_OnWindows_ContainsBothNativeAndLoaderFile(CancellationToken ct = default) {
+        // Arrange
         if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) return;
 
         // Act
@@ -245,6 +250,7 @@ public class ArtifactManifestTests {
 
     [Test]
     public async Task RequiredFileNamesForCurrentPlatform_OnLinux_ReturnsOneFile(CancellationToken ct = default) {
+        // Arrange
         if (!RuntimeInformation.IsOSPlatform(OSPlatform.Linux)) return;
 
         // Act
@@ -257,6 +263,7 @@ public class ArtifactManifestTests {
 
     [Test]
     public async Task RequiredFileNamesForCurrentPlatform_OnOsx_ReturnsOneFile(CancellationToken ct = default) {
+        // Arrange
         if (!RuntimeInformation.IsOSPlatform(OSPlatform.OSX)) return;
 
         // Act
@@ -269,6 +276,7 @@ public class ArtifactManifestTests {
 
     [Test]
     public async Task RequiredFileNamesForCurrentPlatform_AllEntriesAreNonEmpty(CancellationToken ct = default) {
+        // Arrange
         // Act
         string[] required = ArtifactManifest.RequiredFileNamesForCurrentPlatform();
 

@@ -14,34 +14,38 @@ namespace InfiniTests;
 // Code
 // ---------------------------------------------------------------------------------------------------------------------
 public static class MockFactory {
-    public static Mock<IInfiniFrameWindow> CreateWindowMock() => Mock.Of<IInfiniFrameWindow>();
-    public static Mock<IInfiniFrameWindowFeatures> CreateFeaturesMock() => Mock.Of<IInfiniFrameWindowFeatures>();
-    public static Mock<IWebMessagingInfiniFrameWindowFeature> CreateWebMessagingMock() => Mock.Of<IWebMessagingInfiniFrameWindowFeature>();
-    public static Mock<ILifecycleInfiniFrameWindowFeature> CreateLifecycleMock() => Mock.Of<ILifecycleInfiniFrameWindowFeature>();
-    public static Mock<IBrowserInfiniFrameWindowFeature> CreateBrowserMock() => Mock.Of<IBrowserInfiniFrameWindowFeature>();
-    public static Mock<IDebuggingInfiniFrameWindowFeature> CreateDebuggingMock() => Mock.Of<IDebuggingInfiniFrameWindowFeature>();
-    public static Mock<IDecorationsInfiniFrameWindowFeature> CreateDecorationsMock() => Mock.Of<IDecorationsInfiniFrameWindowFeature>();
-    public static Mock<IFilePickerDialogsInfiniFrameWindowFeature> CreateFilePickerDialogsMock() => Mock.Of<IFilePickerDialogsInfiniFrameWindowFeature>();
-    public static Mock<IMonitorsInfiniFrameWindowFeature> CreateMonitorsMock() => Mock.Of<IMonitorsInfiniFrameWindowFeature>();
-    public static Mock<INotificationsInfiniFrameWindowFeature> CreateNotificationsMock() => Mock.Of<INotificationsInfiniFrameWindowFeature>();
-    public static Mock<IPageNavigationInfiniFrameWindowFeature> CreatePageNavigationMock() => Mock.Of<IPageNavigationInfiniFrameWindowFeature>();
-    public static Mock<IPositionInfiniFrameWindowFeature> CreatePositionMock() => Mock.Of<IPositionInfiniFrameWindowFeature>();
-    public static Mock<ISizeInfiniFrameWindowFeature> CreateSizeMock() => Mock.Of<ISizeInfiniFrameWindowFeature>();
-    public static Mock<IStateInfiniFrameWindowFeature> CreateStateMock() => Mock.Of<IStateInfiniFrameWindowFeature>();
-    public static Mock<IInvokeInfiniFrameWindowFeature> CreateInvokeMock() => Mock.Of<IInvokeInfiniFrameWindowFeature>();
-    public static Mock<IInfiniFrameWindowBuilder> CreateWindowBuilderMock() => Mock.Of<IInfiniFrameWindowBuilder>();
-    public static Mock<IInfiniFrameEvents> CreateEventsMock() => Mock.Of<IInfiniFrameEvents>();
-    public static Mock<IInfiniFrameEventsStore> CreateEventsStoreMock() => Mock.Of<IInfiniFrameEventsStore>();
-    public static Mock<IDragDropInfiniFrameWindowFeature> CreateDragDropMock() => Mock.Of<IDragDropInfiniFrameWindowFeature>();
-    public static Mock<ITaskbarInfiniFrameWindowFeature> CreateTaskbarMock() => Mock.Of<ITaskbarInfiniFrameWindowFeature>();
-    public static Mock<IMenuInfiniFrameWindowFeature> CreateMenuMock() => Mock.Of<IMenuInfiniFrameWindowFeature>();
-    public static Mock<IJavaScriptInfiniFrameWindowFeature> CreateJavaScriptMock() => Mock.Of<IJavaScriptInfiniFrameWindowFeature>();
-    public static Mock<IInfiniFrameWindowConfiguration> CreateWindowConfigurationMock() => Mock.Of<IInfiniFrameWindowConfiguration>();
+    public static Mock<IInfiniFrameWindow> CreateWindowMock() => IInfiniFrameWindow.Mock();
+    public static Mock<IInfiniFrameWindowFeatures> CreateFeaturesMock() => IInfiniFrameWindowFeatures.Mock();
+    public static Mock<IWebMessagingInfiniFrameWindowFeature> CreateWebMessagingMock() {
+        Mock<IWebMessagingInfiniFrameWindowFeature> mock = IWebMessagingInfiniFrameWindowFeature.Mock();
+        mock.MaximumMessageSizeBytes.Returns(WebMessageSizeLimits.DefaultSizeBytes);
+        return mock;
+    }
+    public static Mock<ILifecycleInfiniFrameWindowFeature> CreateLifecycleMock() => ILifecycleInfiniFrameWindowFeature.Mock();
+    public static Mock<IBrowserInfiniFrameWindowFeature> CreateBrowserMock() => IBrowserInfiniFrameWindowFeature.Mock();
+    public static Mock<IDebuggingInfiniFrameWindowFeature> CreateDebuggingMock() => IDebuggingInfiniFrameWindowFeature.Mock();
+    public static Mock<IDecorationsInfiniFrameWindowFeature> CreateDecorationsMock() => IDecorationsInfiniFrameWindowFeature.Mock();
+    public static Mock<IFilePickerDialogsInfiniFrameWindowFeature> CreateFilePickerDialogsMock() => IFilePickerDialogsInfiniFrameWindowFeature.Mock();
+    public static Mock<IMonitorsInfiniFrameWindowFeature> CreateMonitorsMock() => IMonitorsInfiniFrameWindowFeature.Mock();
+    public static Mock<INotificationsInfiniFrameWindowFeature> CreateNotificationsMock() => INotificationsInfiniFrameWindowFeature.Mock();
+    public static Mock<IPageNavigationInfiniFrameWindowFeature> CreatePageNavigationMock() => IPageNavigationInfiniFrameWindowFeature.Mock();
+    public static Mock<IPositionInfiniFrameWindowFeature> CreatePositionMock() => IPositionInfiniFrameWindowFeature.Mock();
+    public static Mock<ISizeInfiniFrameWindowFeature> CreateSizeMock() => ISizeInfiniFrameWindowFeature.Mock();
+    public static Mock<IStateInfiniFrameWindowFeature> CreateStateMock() => IStateInfiniFrameWindowFeature.Mock();
+    public static Mock<IInvokeInfiniFrameWindowFeature> CreateInvokeMock() => IInvokeInfiniFrameWindowFeature.Mock();
+    public static Mock<IInfiniFrameWindowBuilder> CreateWindowBuilderMock() => IInfiniFrameWindowBuilder.Mock();
+    public static Mock<IInfiniFrameEvents> CreateEventsMock() => IInfiniFrameEvents.Mock();
+    public static Mock<IInfiniFrameEventsStore> CreateEventsStoreMock() => IInfiniFrameEventsStore.Mock();
+    public static Mock<IDragDropInfiniFrameWindowFeature> CreateDragDropMock() => IDragDropInfiniFrameWindowFeature.Mock();
+    public static Mock<ITaskbarInfiniFrameWindowFeature> CreateTaskbarMock() => ITaskbarInfiniFrameWindowFeature.Mock();
+    public static Mock<IMenuInfiniFrameWindowFeature> CreateMenuMock() => IMenuInfiniFrameWindowFeature.Mock();
+    public static Mock<IJavaScriptInfiniFrameWindowFeature> CreateJavaScriptMock() => IJavaScriptInfiniFrameWindowFeature.Mock();
+    public static Mock<IInfiniFrameWindowConfiguration> CreateWindowConfigurationMock() => IInfiniFrameWindowConfiguration.Mock();
     public static Mock<ILogger<T>> CreateLoggerMock<T>() => Mock.Of<ILogger<T>>();
-    public static Mock<Dispatcher> CreateDispatcherMock() => Mock.Of<Dispatcher>();
-    public static Mock<IInfiniFrameWebViewManager> CreateWebViewManagerMock() => Mock.Of<IInfiniFrameWebViewManager>();
+    public static Mock<Dispatcher> CreateDispatcherMock() => Dispatcher.Mock();
+    public static Mock<IInfiniFrameWebViewManager> CreateWebViewManagerMock() => IInfiniFrameWebViewManager.Mock();
     public static Mock<CppReleaseCustomSchemeResponseCallback> CreateReleaseDelegateMock() => Mock.Of<CppReleaseCustomSchemeResponseCallback>();
-    public static Mock<IServiceProvider> CreateServiceProviderMock() => Mock.Of<IServiceProvider>();
-    public static Mock<IDisposable> CreateDisposableMock() => Mock.Of<IDisposable>();
-    public static Mock<IValidator<InfiniFrameNativeWindowParameters>> CreateValidatorMock() => Mock.Of<IValidator<InfiniFrameNativeWindowParameters>>();
+    public static Mock<IServiceProvider> CreateServiceProviderMock() => IServiceProvider.Mock();
+    public static Mock<IDisposable> CreateDisposableMock() => IDisposable.Mock();
+    public static Mock<IValidator<InfiniFrameNativeWindowParameters>> CreateValidatorMock() => IValidator<InfiniFrameNativeWindowParameters>.Mock();
 }

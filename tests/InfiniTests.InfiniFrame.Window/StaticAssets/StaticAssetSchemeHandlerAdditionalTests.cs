@@ -469,7 +469,7 @@ public class StaticAssetSchemeHandlerAdditionalTests {
 
     private sealed class DirectoryTestFileProvider : IFileProvider {
         public IFileInfo GetFileInfo(string subpath) {
-            if (subpath == "subdir/" || subpath == "subdir")
+            if (subpath is "subdir/" or "subdir")
                 return new TestDirFileInfo("subdir");
 
             return new NotFoundFileInfo(subpath);

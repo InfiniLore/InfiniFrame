@@ -13,7 +13,7 @@ public sealed class InfiniFrameNativeApplicationParametersMarshallerTests {
         MarshalParameters(InfiniFrameNativeApplicationParameters parameters) {
         var marshaller = new InfiniFrameNativeApplicationParametersMarshaller.ManagedToUnmanagedIn();
         marshaller.FromManaged(parameters);
-        InfiniFrameNativeApplicationParametersMarshaller.Unmanaged unmanaged = marshaller.ToUnmanaged();
+        var unmanaged = marshaller.ToUnmanaged();
         (int Size, bool, bool, bool, bool) result = (
             unmanaged.Size,
             unmanaged.WebView2RuntimePath != IntPtr.Zero,
@@ -27,12 +27,15 @@ public sealed class InfiniFrameNativeApplicationParametersMarshallerTests {
 
     [Test]
     public async Task UnmanagedLayout_MatchesManagedLayout(CancellationToken ct = default) {
+        // Arrange & Act
+        // Assert
         await Assert.That(Marshal.SizeOf<InfiniFrameNativeApplicationParametersMarshaller.Unmanaged>())
             .IsEqualTo(Marshal.SizeOf<InfiniFrameNativeApplicationParameters>());
     }
 
     [Test]
     public async Task FromManaged_CopiesAllApplicationStrings(CancellationToken ct = default) {
+        // Arrange & Act
         var parameters = new InfiniFrameNativeApplicationParameters {
             WebView2RuntimePath = "runtime",
             NotificationRegistrationId = "registration",
@@ -42,6 +45,7 @@ public sealed class InfiniFrameNativeApplicationParametersMarshallerTests {
 
         (int size, bool runtime, bool registration, bool appUserModel, bool icon) = MarshalParameters(parameters);
 
+        // Assert
         await Assert.That(size).IsEqualTo(parameters.Size);
         await Assert.That(runtime).IsTrue();
         await Assert.That(registration).IsTrue();
@@ -51,9 +55,11 @@ public sealed class InfiniFrameNativeApplicationParametersMarshallerTests {
 
     [Test]
     public async Task FromManaged_NullStringsUseNullPointers(CancellationToken ct = default) {
+        // Arrange & Act
         (_, bool runtime, bool registration, bool appUserModel, bool icon) =
             MarshalParameters(new InfiniFrameNativeApplicationParameters());
 
+        // Assert
         await Assert.That(runtime).IsFalse();
         await Assert.That(registration).IsFalse();
         await Assert.That(appUserModel).IsFalse();

@@ -61,6 +61,9 @@ public interface IInfiniFrameWindowBuilderFeatures {
     /// </summary>
     IMenuInfiniFrameWindowBuilderFeature Menu { get; }
 
+    /// <summary>Gets the per-window web-message configuration.</summary>
+    IWebMessagingInfiniFrameWindowBuilderFeature WebMessaging { get; }
+
     /// <summary>
     ///     Applies all feature builder configurations to the native parameters.
     /// </summary>

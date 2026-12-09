@@ -1,6 +1,7 @@
 ﻿// ---------------------------------------------------------------------------------------------------------------------
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
+using System.Globalization;
 using InfiniFrame.Js.Interop;
 using InfiniFrame.NativeBridge.Parameters.Window;
 using InfiniFrame.Window.Builder;
@@ -82,8 +83,10 @@ public class RegisterWindowCreatedUtilityTests {
     public async Task Registration_AcknowledgementIsSentAfterRegistrations(CancellationToken ct = default) {
         // Arrange
         const string registrationMessageId = "__infiniframe:register:test";
+        const int configuredLimitBytes = 8 * 1024 * 1024;
         string readyEnvelope = InteropEnvelopeProtocol.CreateEnvelopeMessage("__infiniframe:ready");
         var builder = InfiniFrameWindowBuilder.Create();
+        builder.Features.WebMessaging.SetMaximumMessageSizeBytes(configuredLimitBytes);
         var eventsStore = (InfiniFrameEventsStore)builder.EventsStore;
         var events = new InfiniFrameEvents(eventsStore, NullLogger<InfiniFrameEvents>.Instance);
         RecordingInfiniFrameWindowSubstitute window = new RecordingInfiniFrameWindowSubstitute()
@@ -107,6 +110,8 @@ public class RegisterWindowCreatedUtilityTests {
 
         await Assert.That(registrationIndex).IsGreaterThanOrEqualTo(0);
         await Assert.That(ackIndex).IsGreaterThan(registrationIndex);
+        InteropEnvelopeParseResult acknowledgement = InteropEnvelopeProtocol.ParseIncomingMessage(sentMessages[ackIndex]);
+        await Assert.That(acknowledgement.Payload).IsEqualTo(configuredLimitBytes.ToString(CultureInfo.InvariantCulture));
     }
 
     private static int FindMessageIndex(IReadOnlyList<string> sentMessages, string messageId)

@@ -17,6 +17,7 @@ public class WindowFeatureFilePickerFilterTests {
         // Arrange: records use value equality for properties, but array equality is reference-based
         string[] extensions = ["txt", "md"];
         var a = new WindowFeatureFilePickerFilter("Text Files", extensions);
+        // Act
         var b = new WindowFeatureFilePickerFilter("Text Files", extensions);
 
         // Assert
@@ -30,6 +31,7 @@ public class WindowFeatureFilePickerFilterTests {
         // Arrange
         string[] extensions = ["txt"];
         var a = new WindowFeatureFilePickerFilter("Text Files", extensions);
+        // Act
         var b = new WindowFeatureFilePickerFilter("Image Files", extensions);
 
         // Assert
@@ -41,6 +43,7 @@ public class WindowFeatureFilePickerFilterTests {
     public async Task DifferentArrayReferences_ReturnsNotEqual(CancellationToken ct = default) {
         // Arrange: different array references with same contents - records compare by reference for arrays
         var a = new WindowFeatureFilePickerFilter("Files", ["txt"]);
+        // Act
         var b = new WindowFeatureFilePickerFilter("Files", ["txt"]);
 
         // Assert: record equality compares array references, so different instances are not equal

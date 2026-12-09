@@ -29,7 +29,7 @@ jobs:
     macos:
         name: "CI: osx-${{ matrix.arch }}"
         runs-on: ${{ matrix.os }}
-        timeout-minutes: 120
+        timeout-minutes: 60
         env:
             TARGET_SHA: ${{ inputs.target_sha }}
             WORKFLOW_URL: ${{ inputs.workflow_url }}
@@ -200,7 +200,7 @@ jobs:
     macos-sanitizers:
         name: "CI: osx-arm64/sanitizers"
         runs-on: macos-latest
-        timeout-minutes: 90
+        timeout-minutes: 60
         permissions:
             contents: read
         env:

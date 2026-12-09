@@ -38,6 +38,16 @@ permissions:
     id-token: write
 
 jobs:
+    prepare-linux-image:
+        name: "CI: prepare Linux image"
+        uses: ./.github/workflows/ci-build-linux-images.yml
+        with:
+            head_sha: ${{ github.sha }}
+            publish: true
+        permissions:
+            contents: read
+            packages: write
+
     tests-python:
         name: "CI: python"
         uses: ./.github/workflows/shared-testing-python.yml
@@ -46,7 +56,9 @@ jobs:
 
     tests-platform:
         name: "CI: tests"
-        needs: tests-python
+        needs:
+            - tests-python
+            - prepare-linux-image
         uses: ./.github/workflows/shared-testing.yml
         with:
             pr_number: ''
@@ -58,6 +70,8 @@ jobs:
             run_docs: true
             run_trim_aot: true
             enable_test_exports: true
+            linux_image_x64: ${{ needs.prepare-linux-image.outputs.image_x64 }}
+            linux_image_arm64: ${{ needs.prepare-linux-image.outputs.image_arm64 }}
         secrets: inherit
 
     # ------------------------------------------------------------------------------------------------------------------
@@ -76,21 +90,26 @@ jobs:
 
     build:
         name: "CI: build"
-        needs: bump-version
+        needs:
+            - bump-version
+            - prepare-linux-image
         uses: ./.github/workflows/shared-release-build.yml
         with:
             tag_name: ${{ inputs.dry_run && github.sha || needs.bump-version.outputs.tag_name }}
+            linux_image_x64: ${{ needs.prepare-linux-image.outputs.image_x64 }}
+            linux_image_arm64: ${{ needs.prepare-linux-image.outputs.image_arm64 }}
         secrets: inherit
 
     publish:
         name: "CI: publish"
-        needs: [ build, bump-version ]
+        needs: [ build, bump-version, prepare-linux-image ]
         uses: ./.github/workflows/shared-release-publish.yml
         with:
             tag_name: ${{ inputs.dry_run && github.sha || needs.bump-version.outputs.tag_name }}
             new_version: ${{ needs.bump-version.outputs.new_version }}
             publish_to_nuget: ${{ inputs.publish_to_nuget }}
             dry_run: ${{ inputs.dry_run }}
+            linux_image_x64: ${{ needs.prepare-linux-image.outputs.image_x64 }}
         secrets: inherit
 
     publish-docs:

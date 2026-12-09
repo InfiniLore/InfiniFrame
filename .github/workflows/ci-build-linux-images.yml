@@ -12,17 +12,29 @@ on:
                 type: string
                 required: false
                 default: ''
+            build_if_changed:
+                type: boolean
+                required: false
+                default: false
+            base_sha:
+                type: string
+                required: false
+                default: ''
+            head_sha:
+                type: string
+                required: false
+                default: ''
             publish:
                 type: boolean
                 required: false
                 default: true
         outputs:
             image_x64:
-                description: 'Immutable PR Linux CI image reference for x64'
-                value: ${{ jobs.manifest.outputs.image }}
+                description: 'Resolved immutable Linux CI image reference for x64'
+                value: ${{ jobs.resolve.outputs.image_x64 }}
             image_arm64:
-                description: 'Immutable PR Linux CI image reference for arm64'
-                value: ${{ jobs.manifest.outputs.image }}
+                description: 'Resolved immutable Linux CI image reference for arm64'
+                value: ${{ jobs.resolve.outputs.image_arm64 }}
     schedule:
         - cron: '23 3 * * 0'
     push:
@@ -30,6 +42,7 @@ on:
             - core
         paths:
             - .github/ci/linux-image/**
+            - global.json
             - tool-versions.json
             - .github/workflows/ci-build-linux-images.yml
             - .github/workflows/shared-testing-linux.yml
@@ -46,8 +59,61 @@ permissions:
     packages: write
 
 jobs:
+    detect-linux-image-changes:
+        name: Detect Linux image inputs
+        runs-on: ubuntu-26.04
+        permissions:
+            contents: read
+        outputs:
+            required: ${{ steps.detect.outputs.required }}
+        steps:
+            -   uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+                with:
+                    ref: ${{ inputs.head_sha != '' && inputs.head_sha || github.sha }}
+                    fetch-depth: 0
+            -   name: Check image inputs
+                id: detect
+                shell: bash
+                env:
+                    BUILD_IF_CHANGED: ${{ inputs.build_if_changed }}
+                    BASE_SHA: ${{ inputs.base_sha }}
+                    HEAD_SHA: ${{ inputs.head_sha != '' && inputs.head_sha || github.sha }}
+                    EVENT_NAME: ${{ github.event_name }}
+                run: |
+                    set -euo pipefail
+
+                    required=false
+                    if [[ "$BUILD_IF_CHANGED" != "true" || -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
+                      required=true
+                    else
+                      if [[ "$EVENT_NAME" == "pull_request" ]]; then
+                        changed_paths="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")"
+                      else
+                        changed_paths="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")"
+                      fi
+
+                      while IFS= read -r path; do
+                        case "$path" in
+                          .github/ci/linux-image/*|\
+                          .github/workflows/ci-build-linux-images.yml|\
+                          .github/workflows/shared-testing-linux.yml|\
+                          .github/actions/setup-dependencies/action.yml|\
+                          .github/actions/read-tool-versions/*|\
+                          global.json|\
+                          tool-versions.json)
+                            required=true
+                            break
+                            ;;
+                        esac
+                      done <<< "$changed_paths"
+                    fi
+
+                    echo "required=$required" >> "$GITHUB_OUTPUT"
+
     build:
         name: Build and smoke test (${{ matrix.arch }})
+        needs: detect-linux-image-changes
+        if: ${{ needs.detect-linux-image-changes.outputs.required == 'true' }}
         runs-on: ${{ matrix.runner }}
         strategy:
             fail-fast: true
@@ -61,6 +127,9 @@ jobs:
                       platform: linux/arm64
         steps:
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  ref: ${{ inputs.head_sha != '' && inputs.head_sha || github.sha }}
+                  fetch-depth: 1
             - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
             - name: Log in to GHCR
               # Temporary same-repository PR publishing until per-PR image routing is implemented.
@@ -78,6 +147,8 @@ jobs:
                   platforms: ${{ matrix.platform }}
                   load: true
                   tags: local/infiniframe-ci:${{ matrix.arch }}
+                  build-args: |
+                      DOTNET_SDK_CACHE_BUST=${{ github.run_id }}-${{ github.run_attempt }}
                   cache-from: type=gha,scope=linux-ci-${{ matrix.arch }}
                   cache-to: type=gha,mode=max,scope=linux-ci-${{ matrix.arch }}
             - name: Smoke test image
@@ -92,6 +163,8 @@ jobs:
                   platforms: ${{ matrix.platform }}
                   push: true
                   tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ matrix.arch }}-${{ env.IMAGE_VERSION }}
+                  build-args: |
+                      DOTNET_SDK_CACHE_BUST=${{ github.run_id }}-${{ github.run_attempt }}
                   cache-from: type=gha,scope=linux-ci-${{ matrix.arch }}
                   cache-to: type=gha,mode=max,scope=linux-ci-${{ matrix.arch }}
             - name: Save image digest
@@ -153,3 +226,66 @@ jobs:
                     echo "gh variable set LINUX_CI_IMAGE_DIGEST_ARM64 --repo \"${GITHUB_REPOSITORY}\" --body \"${arm64_digest}\""
                     echo '```'
                   } >> "$GITHUB_STEP_SUMMARY"
+
+    resolve:
+        name: Resolve Linux CI image
+        needs:
+            - detect-linux-image-changes
+            - build
+            - manifest
+        if: ${{ always() && needs.detect-linux-image-changes.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && (needs.manifest.result == 'success' || needs.manifest.result == 'skipped') }}
+        runs-on: ubuntu-26.04
+        permissions:
+            contents: read
+            packages: read
+        outputs:
+            image_x64: ${{ steps.resolve.outputs.image_x64 }}
+            image_arm64: ${{ steps.resolve.outputs.image_arm64 }}
+        steps:
+            -   name: Resolve image
+                id: resolve
+                shell: bash
+                env:
+                    GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                    PR_NUMBER: ${{ inputs.pr_number }}
+                    PR_SHA: ${{ inputs.pr_sha }}
+                    BUILT_IMAGE: ${{ needs.manifest.outputs.image }}
+                    CORE_IMAGE_X64: ghcr.io/infinilore/infiniframe-ci:x64-${{ vars.LINUX_CI_IMAGE_VERSION }}@${{ vars.LINUX_CI_IMAGE_DIGEST_X64 }}
+                    CORE_IMAGE_ARM64: ghcr.io/infinilore/infiniframe-ci:arm64-${{ vars.LINUX_CI_IMAGE_VERSION }}@${{ vars.LINUX_CI_IMAGE_DIGEST_ARM64 }}
+                run: |
+                    set -euo pipefail
+
+                    registry="ghcr.io"
+                    image="infinilore/infiniframe-ci"
+                    source="core"
+                    image_x64="$CORE_IMAGE_X64"
+                    image_arm64="$CORE_IMAGE_ARM64"
+
+                    if [ -n "$BUILT_IMAGE" ]; then
+                      image_x64="$BUILT_IMAGE"
+                      image_arm64="$BUILT_IMAGE"
+                      source="built"
+                    elif [ -n "$PR_NUMBER" ] && [ -n "$PR_SHA" ]; then
+                      pr_image="${registry}/${image}:pr-${PR_NUMBER}-${PR_SHA}"
+                      if printf '%s' "$GH_TOKEN" | docker login "$registry" --username "$GITHUB_ACTOR" --password-stdin >/dev/null 2>&1 &&
+                         digest="$(docker buildx imagetools inspect "$pr_image" 2>/dev/null | awk '$1 == "Digest:" { print $2; exit }')" &&
+                         [ -n "$digest" ]; then
+                        image_x64="${pr_image}@${digest}"
+                        image_arm64="${pr_image}@${digest}"
+                        source="pr"
+                      fi
+                    fi
+
+                    {
+                      echo "image_x64=$image_x64"
+                      echo "image_arm64=$image_arm64"
+                      echo "source=$source"
+                    } >> "$GITHUB_OUTPUT"
+
+                    {
+                      echo "### Linux CI image"
+                      echo
+                      echo "- Source: **$source**"
+                      echo "- x64: \`$image_x64\`"
+                      echo "- arm64: \`$image_arm64\`"
+                    } >> "$GITHUB_STEP_SUMMARY"

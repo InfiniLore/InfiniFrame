@@ -63,6 +63,7 @@ public class NavigationResultTests {
         // Arrange
         var uri = new Uri("https://example.com");
         var r1 = new NavigationResult(1, NavigationStatus.Succeeded, uri);
+        // Act
         var r2 = new NavigationResult(1, NavigationStatus.Succeeded, uri);
 
         // Assert
@@ -73,6 +74,7 @@ public class NavigationResultTests {
     public async Task Equality_DifferentValues_ReturnsFalse(CancellationToken ct = default) {
         // Arrange
         var r1 = new NavigationResult(1, NavigationStatus.Succeeded);
+        // Act
         var r2 = new NavigationResult(2, NavigationStatus.Succeeded);
 
         // Assert

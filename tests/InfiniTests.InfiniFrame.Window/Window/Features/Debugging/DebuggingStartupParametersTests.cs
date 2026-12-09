@@ -12,6 +12,7 @@ public class DebuggingStartupParametersTests {
     [Test]
     public async Task Builder_DebuggingProperty_UsesDebuggingFeatureInstance(CancellationToken ct = default) {
         // Arrange
+        // Act
         var builder = InfiniFrameWindowBuilder.Create();
 
         // Assert

@@ -11,6 +11,7 @@ public class WindowRegistrationStateMachineTests {
     [Test]
     public async Task InitialState_IsReadyPending_AndTimeoutEligible(CancellationToken ct = default) {
         // Arrange
+        // Act
         var sut = new WindowRegistrationStateMachine();
 
         // Assert

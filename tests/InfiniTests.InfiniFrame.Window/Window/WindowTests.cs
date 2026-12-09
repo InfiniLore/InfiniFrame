@@ -20,6 +20,7 @@ public class WindowTests {
         using var windowUtility = InfiniFrameTestWindow.Create(ct);
         IInfiniFrameWindow window = windowUtility.Window;
 
+        // Act
         using NativeHandleLease lease = window.AcquireNativeHandle();
 
         // Assert

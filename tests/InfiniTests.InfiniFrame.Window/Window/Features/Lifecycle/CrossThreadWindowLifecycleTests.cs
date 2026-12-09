@@ -28,11 +28,10 @@ public class CrossThreadWindowLifecycleTests {
         // Arrange
         const int iterations = 6;
 
-        // Act
+        // Act & Assert
         for (int i = 0; i < iterations; i++) {
             await Task.Run(action: () => CreateCloseAndWaitWindow(ct), ct);
         }
-
     }
 
     [Test]
@@ -46,9 +45,8 @@ public class CrossThreadWindowLifecycleTests {
                 .Select(_ => Task.Run(action: () => CreateCloseAndWaitWindow(ct), ct))
         ];
 
-        // Act
+        // Act & Assert
         await Task.WhenAll(operations);
-
     }
 
     private static void CreateCloseAndWaitWindow(CancellationToken ct) {

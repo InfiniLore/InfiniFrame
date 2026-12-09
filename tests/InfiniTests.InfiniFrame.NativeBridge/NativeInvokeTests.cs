@@ -168,6 +168,7 @@ public class NativeInvokeTests {
 
     [Test]
     public async Task InvokeSyncWithValidation_NullOwner_ThrowsArgumentNullException(CancellationToken ct = default) {
+        // Arrange
         // Act & Assert
         await Assert.ThrowsAsync<ArgumentNullException>(() => {
             NativeInvoke.InvokeSyncWithValidation(
@@ -197,6 +198,7 @@ public class NativeInvokeTests {
 
     [Test]
     public async Task InvokeSyncWithoutValidation_NullOwner_ThrowsArgumentNullException(CancellationToken ct = default) {
+        // Arrange
         // Act & Assert
         await Assert.ThrowsAsync<ArgumentNullException>(() => {
             NativeInvoke.InvokeSyncWithoutValidation(

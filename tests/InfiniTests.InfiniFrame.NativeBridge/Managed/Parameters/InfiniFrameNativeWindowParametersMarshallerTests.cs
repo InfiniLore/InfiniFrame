@@ -197,6 +197,7 @@ public class InfiniFrameNativeWindowParametersMarshallerTests {
     [Test]
     public async Task FromManaged_NegativeLeft_PassesThroughDirectly(CancellationToken ct = default) {
         // Arrange, negative coordinates occur with monitors to the left of the primary
+        // Act
         (_, _, int left, _, _) = MarshalScalarFields("https://example.com", null, -800, false, false);
 
         // Assert
@@ -223,7 +224,9 @@ public class InfiniFrameNativeWindowParametersMarshallerTests {
 
     [Test]
     public async Task FromManaged_DebugEventHandler_PassesThroughFunctionPointer(CancellationToken ct = default) {
+        // Arrange & Act
         bool unmanagedHandlerNonNull = MarshalDebugEventHandlerIsNonNull();
+        // Assert
         await Assert.That(unmanagedHandlerNonNull).IsTrue();
     }
 

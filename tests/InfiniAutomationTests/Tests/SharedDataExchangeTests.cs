@@ -12,6 +12,7 @@ public abstract class SharedDataExchangeTests : InfiniFramePlaywrightTestBase {
     [Test]
     [NotInParallelInfiniAutomationTests]
     public async Task InputProbe_ShouldSendEnteredTitleToWindowLayer(CancellationToken ct = default) {
+        // Arrange & Act
         const string expectedTitle = "Title sent from the UI layer";
         IPage page = await GetRootPageAsync();
 
@@ -27,6 +28,7 @@ public abstract class SharedDataExchangeTests : InfiniFramePlaywrightTestBase {
             stateProvider: () => page.Locator("#current-window-title").TextContentAsync()
         );
 
+        // Assert
         await Assert.That(actualTitle).IsEqualTo(expectedTitle);
         await Assert.That(renderedTitle).IsEqualTo(expectedTitle);
     }
@@ -34,6 +36,7 @@ public abstract class SharedDataExchangeTests : InfiniFramePlaywrightTestBase {
     [Test]
     [NotInParallelInfiniAutomationTests]
     public async Task OutputProbe_ShouldWriteWindowDataIntoItsInput(CancellationToken ct = default) {
+        // Arrange & Act
         IPage page = await GetRootPageAsync();
 
         await page.ClickAsync("#probe-browser-feature");
@@ -42,6 +45,7 @@ public abstract class SharedDataExchangeTests : InfiniFramePlaywrightTestBase {
             stateProvider: () => page.Locator("#browser-feature-result").InputValueAsync()
         );
 
+        // Assert
         await Assert.That(serializedData).Contains("\"contextMenu\"");
         await Assert.That(serializedData).Contains("\"userAgent\"");
     }

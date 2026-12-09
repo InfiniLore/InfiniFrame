@@ -39,6 +39,7 @@ public class InfiniFrameDialogButtonsTests {
         var values = (InfiniFrameDialogButtons[])Enum.GetValues(typeof(InfiniFrameDialogButtons));
 
         // Assert
+        // Act
         for (int i = 0; i < values.Length; i++) {
             await Assert.That((int)values[i]).IsEqualTo(i);
         }

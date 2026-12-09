@@ -6,6 +6,7 @@ using InfiniFrame.NativeBridge.Parameters.Window;
 using InfiniFrame.Security;
 using InfiniFrame.Window.Events;
 using InfiniFrame.Window.Features.InstanceArbitration;
+using InfiniFrame.Window.Interop;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace InfiniFrame.Window.Builder;
@@ -50,6 +51,8 @@ public class InfiniFrameWindowBuilder : IInfiniFrameWindowBuilder {
         IServiceProvider actualProvider = provider ?? Services.BuildServiceProvider();
         InfiniFrameWindow? window = null;
         try {
+            RegisterWindowCreatedUtility.RegisterWindowReadyHandler(this);
+
             var featureFactory = actualProvider.GetRequiredService<InfiniFrameWindowFeaturesFactory>();
             var validator = actualProvider.GetRequiredService<IValidator<InfiniFrameNativeWindowParameters>>();
 

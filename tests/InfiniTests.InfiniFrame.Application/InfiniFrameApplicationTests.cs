@@ -113,7 +113,7 @@ public sealed partial class InfiniFrameApplicationTests {
     public async Task Run_DisposesWindowsSynchronouslyAfterShutdown(CancellationToken ct = default) {
         // Arrange
         var built = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var serviceDisposed = false;
+        bool serviceDisposed = false;
         InfiniFrameApplicationBuilder builder = InfiniFrameApplication.CreateBuilder()
             .WithWindow("main", static window => window.SetStartPageContent("<html><body>Main</body></html>"));
         builder.Services.AddSingleton(_ => new DisposalProbe(() => serviceDisposed = true));
@@ -214,6 +214,7 @@ public sealed partial class InfiniFrameApplicationTests {
     [NotInParallelInfiniTests]
     [Timeout(120_000)]
     public async Task ShutdownBeforeWebView2InitializationCompletesDrainsRunAsync(CancellationToken ct = default) {
+        // Arrange & Act
         await using InfiniFrameApplication application = InfiniFrameApplication.Initialize()
             .WithWindow("main", configure: static builder => builder.SetStartPageContent("<html><body>Main</body></html>"));
 
@@ -225,6 +226,7 @@ public sealed partial class InfiniFrameApplicationTests {
 
         // Drained deterministically: the native loop exited and every window reached
         // native teardown before application disposal completed.
+        // Assert
         await Assert.That(application.Windows).IsEmpty();
     }
 
@@ -232,7 +234,10 @@ public sealed partial class InfiniFrameApplicationTests {
     [NotInParallelInfiniTests]
     [SkipOnWindows]
     public void Run_WithNoWindows_CompletesDeterministically() {
+        // Arrange
         using InfiniFrameApplication application = InfiniFrameApplication.Initialize();
+
+        // Act & Assert
         application.Run();
     }
 
@@ -240,11 +245,14 @@ public sealed partial class InfiniFrameApplicationTests {
     [NotInParallelInfiniTests]
     [OnlyRunOnMacOs]
     public async Task MacOsApplication_CanBeCreatedAndDisposedSequentially(CancellationToken ct = default) {
+        // Arrange
         await using (InfiniFrameApplication first = InfiniFrameApplication.Initialize()) {
+            // Act & Assert
             await first.RunAsync(ct);
         }
 
         await using (InfiniFrameApplication second = InfiniFrameApplication.Initialize()) {
+            // Act & Assert
             await second.RunAsync(ct);
         }
     }
@@ -267,6 +275,7 @@ public sealed partial class InfiniFrameApplicationTests {
                 await Task.Delay(100, ct);
             }
 
+            // Act & Assert
             cts.Cancel();
             await runTask.WaitAsync(TimeSpan.FromSeconds(30), ct);
         }
@@ -282,6 +291,7 @@ public sealed partial class InfiniFrameApplicationTests {
     [Timeout(120_000)]
     [OnlyRunOnMacOs]
     public async Task RunAsyncShutdownDuringStartup_DrainsRunAsync(CancellationToken ct = default) {
+        // Arrange & Act
         await using InfiniFrameApplication application = InfiniFrameApplication.Initialize()
             .WithWindow("main", configure: static builder => builder.SetStartPageContent("<html><body>Main</body></html>"));
 
@@ -293,6 +303,7 @@ public sealed partial class InfiniFrameApplicationTests {
 
         // Drained deterministically: the native loop exited and every window reached
         // native teardown before application disposal completed.
+        // Assert
         await Assert.That(application.Windows).IsEmpty();
     }
 
@@ -300,7 +311,10 @@ public sealed partial class InfiniFrameApplicationTests {
     [NotInParallelInfiniTests]
     [OnlyRunOnMacOs]
     public async Task RunAsyncWithNoWindows_CompletesWithoutBlockingMainThread(CancellationToken ct = default) {
+        // Arrange
         await using InfiniFrameApplication application = InfiniFrameApplication.Initialize();
+
+        // Act & Assert
         await application.RunAsync(ct);
     }
 
@@ -384,6 +398,7 @@ public sealed partial class InfiniFrameApplicationTests {
     [Timeout(60_000)]
     [OnlyRunOnMacOs]
     public async Task MacOsRunAsync_StartsAppKitAndShowsTheNativeWindow(CancellationToken ct = default) {
+        // Arrange & Act
         await using InfiniFrameApplication application = InfiniFrameApplication.Initialize()
             .WithWindow("main", static builder => builder
                 .SetTitle("InfiniFrame macOS lifecycle regression")
@@ -402,6 +417,7 @@ public sealed partial class InfiniFrameApplicationTests {
                 await Task.Delay(100, ct);
             }
 
+            // Assert
             await Assert.That(application.TryGetWindow("main")).IsNotNull();
             await Assert.That(MacOsNative.IsApplicationRegisteredWithAppKit()).IsTrue();
             await Assert.That(MacOsNative.GetApplicationWindowCount()).IsGreaterThan(0);
@@ -420,6 +436,7 @@ public sealed partial class InfiniFrameApplicationTests {
     [OnlyRunOnMacOs]
     [SuppressMessage("ReSharper", "AccessToDisposedClosure")]
     public async Task MacOsRun_StartsAppKitAndShowsTheNativeWindow(CancellationToken ct = default) {
+        // Arrange & Act
         using InfiniFrameApplication application = InfiniFrameApplication.Initialize()
             .WithWindow("main", static builder => builder
                 .SetTitle("InfiniFrame macOS synchronous lifecycle regression")
@@ -452,6 +469,7 @@ public sealed partial class InfiniFrameApplicationTests {
         application.Run();
 
         await observed.Task;
+        // Assert
         await Assert.That(observed.Task.Result).IsTrue();
     }
 
@@ -460,6 +478,7 @@ public sealed partial class InfiniFrameApplicationTests {
     [Timeout(60_000)]
     [OnlyRunOnMacOs]
     public async Task RunAsyncShutdownAfterWindows_CleansUpNativeTeardown(CancellationToken ct = default) {
+        // Arrange & Act
         await using InfiniFrameApplication application = InfiniFrameApplication.Initialize()
             .WithWindow("main", configure: static builder => builder.SetStartPageContent("<html><body>Main</body></html>"));
 
@@ -470,6 +489,7 @@ public sealed partial class InfiniFrameApplicationTests {
                 await Task.Delay(100, ct);
             }
 
+            // Act & Assert
             application.Shutdown();
             await runTask.WaitAsync(TimeSpan.FromSeconds(30), ct);
         }
@@ -485,6 +505,7 @@ public sealed partial class InfiniFrameApplicationTests {
     [Timeout(60_000)]
     [OnlyRunOnMacOs]
     public async Task RunAsyncTwiceConsecutively_PreservesLifecycleGuarantees(CancellationToken ct = default) {
+        // Arrange, Act & Assert
         for (int i = 0; i < 2; i++) {
             await using InfiniFrameApplication application = InfiniFrameApplication.Initialize()
                 .WithWindow("main", configure: static builder => builder.SetStartPageContent("<html><body>Main</body></html>"));

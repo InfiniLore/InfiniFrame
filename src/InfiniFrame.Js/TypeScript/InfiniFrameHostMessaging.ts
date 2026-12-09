@@ -18,6 +18,7 @@ import {
 	createGetEnvelope,
 	InteropGetCommand,
 	parseIncomingMessage,
+	setInteropMessageMaxSizeBytes,
 } from "./Interop/EnvelopeProtocol/InteropEnvelopeProtocol";
 import {
 	blankTargetHandler,
@@ -98,7 +99,15 @@ class InfiniFrameHostMessaging implements InfiniFrameHostMessagingContract {
 
 		this.assignMessageReceivedHandler(
 			ReceiveFromHostMessageIds.readyAck,
-			(_) => {
+			(payload) => {
+				const maximumBytes = Number(payload);
+				if (Number.isInteger(maximumBytes)) {
+					try {
+						setInteropMessageMaxSizeBytes(maximumBytes);
+					} catch (error) {
+						console.warn("Host supplied an invalid web-message size limit.", error);
+					}
+				}
 				this.markReadyHandshakeAcknowledged();
 			},
 		);

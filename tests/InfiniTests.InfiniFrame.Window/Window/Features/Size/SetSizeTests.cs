@@ -108,6 +108,7 @@ public class SetSizeTests {
             builder.Features.Size.SetSize(width, height);
         }, ct);
         IInfiniFrameWindow window = windowUtility.Window;
+        // Act
         IInfiniFrameWindowBuilder builder = windowUtility.BuilderSnapshot;
 
         // Assert
