@@ -146,7 +146,16 @@ internal sealed class InProcessWebSocketTunnel : IAsyncDisposable {
 
         string[] protocols = ReadStringArray(header, "protocols");
         var connection = new TunnelConnection(window, key, origin, _serverStopping);
-        if (!_connections.TryAdd(key, connection)) {
+        bool added;
+        try {
+            added = _connections.TryAdd(key, connection);
+        }
+        catch {
+            connection.Dispose();
+            throw;
+        }
+
+        if (!added) {
             connection.Dispose();
             SendFrame(window, new TunnelFrameHeader(
                 "error",
@@ -238,6 +247,7 @@ internal sealed class InProcessWebSocketTunnel : IAsyncDisposable {
         Uri webSocketUri,
         string[] protocols
     ) {
+        using TunnelConnection ownedConnection = connection;
         try {
             string knownOrigin = connection.Origin;
             
@@ -247,7 +257,7 @@ internal sealed class InProcessWebSocketTunnel : IAsyncDisposable {
             client.ConfigureRequest = request =>
                 request.Headers.Origin = knownOrigin;
 
-            WebSocket socket = await client.ConnectAsync(
+            using WebSocket socket = await client.ConnectAsync(
                 webSocketUri,
                 connection.Cancellation.Token
             ).ConfigureAwait(false);
@@ -278,6 +288,7 @@ internal sealed class InProcessWebSocketTunnel : IAsyncDisposable {
                 await Task.WhenAll(sendTask, receiveTask).ConfigureAwait(false);
             }
             catch (OperationCanceledException) {
+                _logger.LogDebug("In-process WebSocket tunnel connection canceled for {ConnectionId}", connection.Key.ConnectionId);
             }
         }
         catch (Exception exception) when (exception is not OperationCanceledException) {
@@ -293,16 +304,7 @@ internal sealed class InProcessWebSocketTunnel : IAsyncDisposable {
         }
         finally {
             CancelConnection(connection);
-            if (connection.Socket is { } socket) {
-                try {
-                    socket.Dispose();
-                }
-                catch (ObjectDisposedException) {
-                    // Best-effort cleanup.
-                }
-            }
             _connections.TryRemove(connection.Key, out _);
-            connection.Dispose();
         }
     }
 
@@ -568,6 +570,8 @@ internal sealed class InProcessWebSocketTunnel : IAsyncDisposable {
             connection.Cancellation.Cancel();
         }
         catch (ObjectDisposedException) {
+            // Expected during teardown if the cancellation source was already disposed by another path.
+            // Intentionally ignored: connection cleanup continues by completing the outgoing writer.
         }
         connection.Outgoing.Writer.TryComplete();
     }

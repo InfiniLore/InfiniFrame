@@ -2,6 +2,7 @@
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
 using System.Buffers;
+using System.Diagnostics;
 using System.IO.Pipelines;
 using InfiniFrame.Application;
 using InfiniFrame.Security;
@@ -260,7 +261,7 @@ public static class InfiniFrameApplicationWebServerExtensions {
                 TaskScheduler.Default
             );
 
-            if (requestPipe is not null && request.Body is not null)
+            if (requestPipe is not null)
                 PumpRequestBody(request.Body, requestPipe.Writer, responseHead.Task, lifetimeRequestCancellationToken);
             else
                 requestPipe?.Writer.Complete();
@@ -285,6 +286,9 @@ public static class InfiniFrameApplicationWebServerExtensions {
                     requestPipe.Reader.Complete();
                 }
                 catch (InvalidOperationException) {
+                    // Intentionally ignored: the request pipe may already be completed/disposed
+                    // due to cancellation or concurrent teardown, and we must preserve the
+                    // original exception from the outer catch.
                 }
             }
 
@@ -305,14 +309,15 @@ public static class InfiniFrameApplicationWebServerExtensions {
         );
         _ = responseHead.ContinueWith(
             continuationAction: static (_, state) => {
-                var cancellation = (CancellationTokenSource)state!;
+                using var cancellation = (CancellationTokenSource)state!;
                 try {
                     cancellation.Cancel();
                 }
-                catch (ObjectDisposedException) {
-                }
-                finally {
-                    cancellation.Dispose();
+                catch (ObjectDisposedException ex) {
+                    Trace.TraceInformation(
+                        "Cancellation token source was already disposed during request-body pump cancellation: {0}",
+                        ex.Message
+                    );
                 }
             },
             earlyResponseCancellation,

@@ -42,6 +42,8 @@ internal sealed class InProcessResponseLifetime : IDisposable {
                 _requestCancellation.Cancel();
             }
             catch (ObjectDisposedException) {
+                // Dispose may race with cancellation during shutdown/teardown.
+                // If the CTS is already disposed, there is nothing left to cancel.
             }
         }
         TryDispose();
