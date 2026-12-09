@@ -382,6 +382,30 @@ describe("NativeInteropBridge", () => {
 			expect(cb1).toHaveBeenCalledWith("multi-callback-message");
 			expect(cb2).toHaveBeenCalledWith("multi-callback-message");
 		});
+
+		it("delivers non-envelope host messages unchanged to raw subscribers", () => {
+			const nativeMessageListeners: Array<(event: { data: string }) => void> = [];
+			window.chrome = {
+				webview: {
+					postMessage: vi.fn(),
+					addEventListener: vi.fn((_type: string, handler: (event: { data: string }) => void) => {
+						nativeMessageListeners.push(handler);
+					}),
+				},
+			} as unknown as Window["chrome"];
+
+			installNativeInteropBridge(setup);
+			const received = vi.fn();
+			requireValue(window.infiniframe.host).receiveCallback(received);
+			const nativeReceiver = nativeMessageListeners[0];
+			if (!nativeReceiver) throw new Error("Native message listener was not attached.");
+			const rawMessage = "ck:http\n{\"id\":1,\"method\":\"POST\"}\n{\"value\":42}";
+
+			nativeReceiver({ data: rawMessage });
+
+			expect(received).toHaveBeenCalledTimes(1);
+			expect(received).toHaveBeenCalledWith(rawMessage);
+		});
 	});
 
 	describe("getDataAsync", () => {

@@ -128,6 +128,18 @@ window.infiniframe.host.receiveCallback(function(message) {
 });
 ```
 
+`receiveCallback` is the raw host-to-page subscription API. Every registered
+callback receives the complete message string after InfiniFrame reassembles any
+transport chunks; intermediate chunk frames are not exposed. Multiple
+callbacks may subscribe, and the registration currently lasts for the page
+lifetime (there is no public unsubscribe API).
+
+Raw non-envelope strings are still delivered to `receiveCallback` subscribers.
+InfiniFrame's built-in named-message router separately accepts only valid
+versioned envelopes, so it silently ignores non-envelope or malformed messages
+without invoking a named handler. This is the host-to-page behavior; the
+JavaScript-to-host validation and logging behavior is described above.
+
 ### Sending from JavaScript to C#
 
 ```js
