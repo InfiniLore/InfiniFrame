@@ -172,6 +172,11 @@ frames are reassembled before delivery, and the configured per-window message
 size limit still applies. `postData` and `SendWebMessage` retain their existing
 envelope/routing behavior.
 
+On Linux, this dispatch path requires WebKitGTK 2.40 or newer (the supported
+WebKitGTK 6.0 development package satisfies this requirement). WKWebView uses
+argument-based dispatch on macOS 11 and newer; macOS 10.15 remains supported
+through the existing JSON-escaped evaluation fallback.
+
 ### Sending from JavaScript to C#
 
 ```js

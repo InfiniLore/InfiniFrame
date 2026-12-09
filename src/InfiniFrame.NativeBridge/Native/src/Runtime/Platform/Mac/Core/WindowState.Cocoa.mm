@@ -232,16 +232,37 @@ static std::string BuildMacWebMessageJs(const char* message) {
     }
 }
 
+static void DispatchMacWebMessage(WKWebView* webView, const char* message) {
+    @autoreleasepool {
+        NSString* nsmessage = RequireUtf8String(message, "message");
+        if (@available(macOS 11.0, *)) {
+            NSDictionary<NSString*, id>* arguments = @{@"message": nsmessage};
+            [webView callAsyncJavaScript:@"window.__infiniframe_dispatch(message);"
+                               arguments:arguments
+                                 inFrame:nil
+                        inContentWorld:[WKContentWorld pageWorld]
+                       completionHandler:^(id, NSError* error) {
+                           if (error != nil)
+                               NSLog(@"[InfiniFrame/macOS] WKWebView rejected an outbound web message: %@", error);
+                       }];
+            return;
+        }
+
+        // Keep support for the documented macOS 10.15 minimum, which predates argument-based JavaScript calls.
+        std::string legacyScript = BuildMacWebMessageJs(message);
+        NSString* nsScript = [NSString stringWithUTF8String:legacyScript.c_str()];
+        [webView evaluateJavaScript:nsScript completionHandler:^(id, NSError* error) {
+            if (error != nil)
+                NSLog(@"[InfiniFrame/macOS] WKWebView rejected an outbound web message: %@", error);
+        }];
+    }
+}
+
 void InfiniFrameWindow::FlushPendingWebMessages() {
     m_impl->_webviewReady = true;
     if (!m_impl->_pendingWebMessages.empty()) {
-        for (const auto& js : m_impl->_pendingWebMessages) {
-            NSString* nsJs = [NSString stringWithUTF8String: js.c_str()];
-            [m_impl->_webview evaluateJavaScript: nsJs completionHandler:^(id, NSError* error) {
-                if (error != nil)
-                    NSLog(@"[InfiniFrame/macOS] WKWebView rejected an outbound web message: %@", error);
-            }];
-        }
+        for (const auto& message : m_impl->_pendingWebMessages)
+            DispatchMacWebMessage(m_impl->_webview, message.c_str());
         m_impl->_pendingWebMessages.clear();
     }
 }
@@ -253,35 +274,15 @@ void InfiniFrameWindow::SendWebMessage(const char* message)
 
     if (!m_impl->_webviewReady) {
         // WKWebView is still loading (e.g. message sent from WindowCreated handler).
-        // Queue the message; it will be flushed on the first didFinishNavigation callback.
-        if (message != nullptr)
-            m_impl->_pendingWebMessages.push_back(BuildMacWebMessageJs(message));
+        // Queue the payload; it will be passed as an argument after the first didFinishNavigation callback.
+        if (message != nullptr) {
+            (void)RequireUtf8String(message, "message");
+            m_impl->_pendingWebMessages.emplace_back(message);
+        }
         return;
     }
 
-    NSString* nsmessage = RequireUtf8String(message, "message");
-
-    NSData* data = [
-        NSJSONSerialization
-        dataWithJSONObject: @[nsmessage]
-        options: 0
-        error: nil];
-
-    NSString *nsmessageJson = [[
-        [NSString alloc]
-        initWithData: data
-        encoding: NSUTF8StringEncoding] autorelease];
-
-    nsmessageJson = [
-        [nsmessageJson substringToIndex: ([nsmessageJson length] - 1)]
-        substringFromIndex: 1
-    ];
-
-    NSString *javaScriptToEval = [NSString stringWithFormat: @"__infiniframe_dispatch(%@)", nsmessageJson];
-    [m_impl->_webview evaluateJavaScript: javaScriptToEval completionHandler:^(id, NSError* error) {
-        if (error != nil)
-            NSLog(@"[InfiniFrame/macOS] WKWebView rejected an outbound web message: %@", error);
-    }];
+    DispatchMacWebMessage(m_impl->_webview, message);
 }
 
 void InfiniFrameWindow::SetDevToolsEnabled(bool enabled)

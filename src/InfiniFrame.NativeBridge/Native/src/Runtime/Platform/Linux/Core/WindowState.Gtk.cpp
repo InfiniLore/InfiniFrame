@@ -288,32 +288,57 @@ static std::string escapeJsonString(const std::string_view input) {
     return result;
 }
 
-static void webview_eval_finished(GObject* object, GAsyncResult* result, gpointer) {
+static void webview_call_javascript_finished(GObject* object, GAsyncResult* result, gpointer) {
     infiniframe::linux_gtk::RunGtkCallbackNoThrow(
-        "evaluate-javascript-finished", [&] {
+        "call-async-javascript-finished", [&] {
             if (object == nullptr || result == nullptr)
                 return;
 
             GError* error = nullptr;
-            JSCValue* value = webkit_web_view_evaluate_javascript_finish(WEBKIT_WEB_VIEW(object), result, &error);
+            JSCValue* value = webkit_web_view_call_async_javascript_function_finish(
+                WEBKIT_WEB_VIEW(object), result, &error
+            );
             if (value != nullptr)
                 g_object_unref(value);
-            if (error) {
-                g_warning("JavaScript evaluation failed: %s", error->message);
+            if (error != nullptr) {
+                g_warning("JavaScript message dispatch failed: %s", error->message);
                 g_error_free(error);
             }
         });
 }
 
+static void DispatchWebMessage(WebKitWebView* webView, const std::string& message) {
+    GVariantBuilder argumentsBuilder;
+    g_variant_builder_init(&argumentsBuilder, G_VARIANT_TYPE_VARDICT);
+    g_variant_builder_add(
+        &argumentsBuilder,
+        "{sv}",
+        "message",
+        g_variant_new_string(message.c_str())
+    );
+    GVariant* arguments = g_variant_builder_end(&argumentsBuilder);
+
+    // Keep executable source constant and pass user-controlled content as a typed argument.
+    constexpr char dispatchBody[] = "window.__infiniframe_dispatch(message);";
+    webkit_web_view_call_async_javascript_function(
+        webView,
+        dispatchBody,
+        -1,
+        arguments,
+        nullptr,
+        nullptr,
+        nullptr,
+        webview_call_javascript_finished,
+        nullptr
+    );
+    g_variant_unref(arguments);
+}
+
 void InfiniFrameWindow::FlushPendingWebMessages() {
     m_impl->_webviewReady = true;
     if (!m_impl->_pendingWebMessages.empty() && !m_impl->_webviewClosed && m_impl->_webview != nullptr) {
-        for (const auto& js : m_impl->_pendingWebMessages) {
-            webkit_web_view_evaluate_javascript(
-                WEBKIT_WEB_VIEW(m_impl->_webview), js.c_str(), -1, nullptr, nullptr, nullptr, webview_eval_finished,
-                nullptr
-                );
-        }
+        for (const auto& message : m_impl->_pendingWebMessages)
+            DispatchWebMessage(WEBKIT_WEB_VIEW(m_impl->_webview), message);
         m_impl->_pendingWebMessages.clear();
     }
 }
@@ -322,23 +347,16 @@ void InfiniFrameWindow::SendWebMessage(const char* message) {
     if (m_impl->_webviewClosed || m_impl->_webview == nullptr)
         return;
 
-    std::string escaped = escapeJsonString(message ? message : "");
-
-    std::string js;
-    js.append("__infiniframe_dispatch(\"");
-    js.append(escaped);
-    js.append("\")");
+    std::string payload = message ? message : "";
 
     if (!m_impl->_webviewReady) {
         // WebKit is still loading (e.g. message sent from WindowCreated handler).
-        // Queue the message; it will be flushed on the first WEBKIT_LOAD_FINISHED event.
-        m_impl->_pendingWebMessages.push_back(std::move(js));
+        // Queue the payload; it will be passed as an argument after the first WEBKIT_LOAD_FINISHED event.
+        m_impl->_pendingWebMessages.push_back(std::move(payload));
         return;
     }
 
-    webkit_web_view_evaluate_javascript(
-        WEBKIT_WEB_VIEW(m_impl->_webview), js.c_str(), -1, nullptr, nullptr, nullptr, webview_eval_finished, nullptr
-        );
+    DispatchWebMessage(WEBKIT_WEB_VIEW(m_impl->_webview), payload);
 }
 
 void InfiniFrameWindow::SetContextMenuEnabled(const bool enabled) {
