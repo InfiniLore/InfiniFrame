@@ -66,11 +66,11 @@ using DebugEventCallback = void (*)(
 
 /**
  * @brief Called when the WebView requests a custom-scheme resource.
- * @param url Platform-native URL (UTF-8); borrowed for the duration of the call
+ * @param request Buffered HTTP request metadata; all pointers are borrowed for the duration of the call
  * @param response Caller-owned, zero-initialized output descriptor
  * @return Non-zero if a response was produced; zero for not found or handler failure
  */
-using WebResourceRequestedCallback = int (*)(const char* url, CustomSchemeResponse* response);
+using WebResourceRequestedCallback = int (*)(const CustomSchemeRequest* request, CustomSchemeResponse* response);
 
 /**
  * @brief Called once per monitor during a GetAllMonitors enumeration.

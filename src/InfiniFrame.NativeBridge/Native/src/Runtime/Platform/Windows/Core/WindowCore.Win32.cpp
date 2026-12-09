@@ -235,6 +235,11 @@ InfiniFrameWindow::InfiniFrameWindow(InfiniFrameWindowInitParams* initParams) {
         if (initParams->CustomSchemeNames[i] != nullptr)
             m_impl->common._customSchemeNames.emplace_back(ToUTF16String(initParams->CustomSchemeNames[i]));
     }
+    if (initParams->CustomSchemeRegistrationOptionsJson != nullptr)
+        m_impl->common._customSchemeRegistrationOptionsJson = initParams->CustomSchemeRegistrationOptionsJson;
+    m_impl->common._customSchemeRegistrationOptions = infiniframe::ParseCustomSchemeRegistrationOptions(
+        m_impl->common._customSchemeRegistrationOptionsJson
+    );
 
     m_impl->common._parent = initParams->ParentInstance;
 

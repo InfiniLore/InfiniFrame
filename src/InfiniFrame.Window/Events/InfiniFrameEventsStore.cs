@@ -52,6 +52,10 @@ public class InfiniFrameEventsStore : IInfiniFrameEventsStore {
     public OrderedEvent<FileDroppedEventArgs> FileDropped { get; } = new();
     /// <inheritdoc cref="IInfiniFrameEventsStore.CustomScheme" />
     public KeyedResultEvent<string, string, (Stream? Data, string? ContentType)> CustomScheme { get; } = new();
+    /// <inheritdoc cref="IInfiniFrameEventsStore.CustomSchemeRequestHandlers" />
+    public KeyedResultEvent<string, CustomSchemeRequest, CustomSchemeResponse> CustomSchemeRequestHandlers { get; } = new();
+    /// <inheritdoc cref="IInfiniFrameEventsStore.CustomSchemeRegistrationOptions" />
+    public KeyedValueStore<string, CustomSchemeOptions> CustomSchemeRegistrationOptions { get; } = new();
     /// <inheritdoc cref="IInfiniFrameEventsStore.NavigationStarting" />
     public OrderedResultEvent<NavigationStartingEvent, NavigationStartingResult> NavigationStarting { get; } = new();
     /// <inheritdoc cref="IInfiniFrameEventsStore.CopyTo" />
@@ -61,6 +65,13 @@ public class InfiniFrameEventsStore : IInfiniFrameEventsStore {
         CopyHandlers(WebMessagePostData.Snapshot, addHandler: static (t, item) => t.WebMessagePostData.Add(item.Key, item.Value), eventsStore);
         CopyHandlers(WebMessageGetData.Snapshot, addHandler: static (t, item) => t.WebMessageGetData.Add(item.Key, item.Value), eventsStore);
         CopyHandlers(CustomScheme.Snapshot, addHandler: static (t, item) => t.CustomScheme.Add(item.Key, item.Value), eventsStore);
+        CopyHandlers(
+            CustomSchemeRequestHandlers.Snapshot,
+            addHandler: static (t, item) => t.CustomSchemeRequestHandlers.Add(item.Key, item.Value),
+            eventsStore
+        );
+        foreach (KeyValuePair<string, CustomSchemeOptions> item in CustomSchemeRegistrationOptions.Snapshot)
+            eventsStore.CustomSchemeRegistrationOptions.Add(item.Key, item.Value);
 
         CopyHandlers(WindowClosed.Snapshot, eventsStore.WindowClosed.Add);
         CopyHandlers(Closing.Snapshot, eventsStore.Closing.Add);

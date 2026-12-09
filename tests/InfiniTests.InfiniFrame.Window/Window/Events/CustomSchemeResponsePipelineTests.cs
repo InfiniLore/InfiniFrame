@@ -19,16 +19,16 @@ public class CustomSchemeResponsePipelineTests {
         // Arrange
         byte[] expected = [0, 1, 2, 255];
         InfiniFrameEvents events = CreateEvents((_, _) => (new MemoryStream(expected), "application/test"));
-        var response = new CustomSchemeResponse();
+        var response = new CustomSchemeResponseDescriptor();
 
         // Act
         int handled = events.OnCustomScheme("app://asset", ref response);
         try {
             // Assert
             await Assert.That(handled).IsEqualTo(1);
-            await Assert.That(response.StructSize).IsEqualTo((uint)Marshal.SizeOf<CustomSchemeResponse>());
-            await Assert.That(response.AbiVersion).IsEqualTo(CustomSchemeResponse.CurrentAbiVersion);
-            await Assert.That(response.BodyKind).IsEqualTo(CustomSchemeResponse.BufferedBodyKind);
+            await Assert.That(response.StructSize).IsEqualTo((uint)Marshal.SizeOf<CustomSchemeResponseDescriptor>());
+            await Assert.That(response.AbiVersion).IsEqualTo(CustomSchemeResponseDescriptor.CurrentAbiVersion);
+            await Assert.That(response.BodyKind).IsEqualTo(CustomSchemeResponseDescriptor.BufferedBodyKind);
             await Assert.That(response.ContentLength).IsEqualTo((ulong)expected.Length);
             await Assert.That(Marshal.PtrToStringUTF8(response.ContentTypeUtf8)).IsEqualTo("application/test");
 
@@ -45,7 +45,7 @@ public class CustomSchemeResponsePipelineTests {
     public async Task Callback_EmptyBodyStillHasOneExplicitOwner(CancellationToken ct = default) {
         // Arrange
         InfiniFrameEvents events = CreateEvents((_, _) => (new MemoryStream(), null));
-        var response = new CustomSchemeResponse();
+        var response = new CustomSchemeResponseDescriptor();
 
         // Act
         int handled = events.OnCustomScheme("app://empty", ref response);
@@ -67,8 +67,8 @@ public class CustomSchemeResponsePipelineTests {
         // Arrange
         long before = GetActiveAllocationCount();
         InfiniFrameEvents events = CreateEvents((_, _) => (new DeclaredLengthStream(
-            checked((long)CustomSchemeResponse.MaxBufferedBodyBytes + 1)), "application/octet-stream"));
-        var response = new CustomSchemeResponse();
+            checked((long)CustomSchemeResponseDescriptor.MaxBufferedBodyBytes + 1)), "application/octet-stream"));
+        var response = new CustomSchemeResponseDescriptor();
 
         // Act
         int handled = events.OnCustomScheme("app://too-large", ref response);
@@ -84,7 +84,7 @@ public class CustomSchemeResponsePipelineTests {
         // Arrange
         long before = GetActiveAllocationCount();
         InfiniFrameEvents events = CreateEvents((_, _) => (new MemoryStream([1]), "text/plain\r\nInjected: yes"));
-        var response = new CustomSchemeResponse();
+        var response = new CustomSchemeResponseDescriptor();
 
         // Act
         int handled = events.OnCustomScheme("app://invalid", ref response);
@@ -99,7 +99,7 @@ public class CustomSchemeResponsePipelineTests {
     public async Task Callback_HandlerExceptionNeverCrossesAbiBoundary(CancellationToken ct = default) {
         // Arrange
         InfiniFrameEvents events = CreateEvents((_, _) => throw new InvalidOperationException("boom"));
-        var response = new CustomSchemeResponse();
+        var response = new CustomSchemeResponseDescriptor();
 
         // Act
         int handled = events.OnCustomScheme("app://throws", ref response);
@@ -119,7 +119,7 @@ public class CustomSchemeResponsePipelineTests {
 
         // Act
         for (int i = 0; i < requestCount; i++) {
-            var response = new CustomSchemeResponse();
+            var response = new CustomSchemeResponseDescriptor();
             int handled = events.OnCustomScheme($"app://stress/{i}", ref response);
             if (handled != 1) throw new InvalidOperationException($"Request {i} was not handled.");
 
@@ -142,7 +142,7 @@ public class CustomSchemeResponsePipelineTests {
         return events;
     }
 
-    private static void Release(ref CustomSchemeResponse response) {
+    private static void Release(ref CustomSchemeResponseDescriptor response) {
         if (response.OwnerContext == IntPtr.Zero) return;
 
         var release = Marshal.GetDelegateForFunctionPointer<CppReleaseCustomSchemeResponseCallback>(response.Release);

@@ -4,10 +4,14 @@
 using System.Buffers;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.Json;
 using InfiniFrame.NativeBridge.Delegates;
 using InfiniFrame.NativeBridge.Parameters.Window;
 using InfiniFrame.Utilities;
 using Microsoft.Extensions.Logging;
+using NativeCustomSchemeHeader = InfiniFrame.NativeBridge.Delegates.CustomSchemeHeaderDescriptor;
+using NativeCustomSchemeRequest = InfiniFrame.NativeBridge.Delegates.CustomSchemeRequestDescriptor;
+using NativeCustomSchemeResponse = InfiniFrame.NativeBridge.Delegates.CustomSchemeResponseDescriptor;
 
 namespace InfiniFrame.Window.Events;
 // ---------------------------------------------------------------------------------------------------------------------
@@ -19,10 +23,78 @@ public partial class InfiniFrameEvents {
     private static long _activeCustomSchemeResponseAllocations;
 
     /// <inheritdoc cref="IInfiniFrameEvents.OnCustomScheme" />
-    public int OnCustomScheme(string url, ref CustomSchemeResponse response) {
-        // Native owns the descriptor and initializes it to zero. Never expose partially populated ownership state.
-        response = default;
+    public int OnCustomScheme(string url, ref NativeCustomSchemeResponse response)
+        => ProcessCustomSchemeRequest(
+            url,
+            "GET",
+            new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase),
+            null,
+            ref response
+        );
 
+    private int OnCustomSchemeNative(
+        ref NativeCustomSchemeRequest request,
+        ref NativeCustomSchemeResponse response
+    ) {
+        response = default;
+        try {
+            if (request.StructSize < (uint)Marshal.SizeOf<NativeCustomSchemeRequest>()
+                || request.AbiVersion != NativeCustomSchemeRequest.CurrentAbiVersion
+                || request.UriUtf8 == IntPtr.Zero
+                || request.MethodUtf8 == IntPtr.Zero
+                || request.HeaderCount > CustomSchemeTransportLimits.MaximumHeaderCount
+                || (request.HeaderCount > 0 && request.Headers == IntPtr.Zero)
+                || request.BodyLength > CustomSchemeTransportLimits.MaximumRequestBodyBytes
+                || (request.BodyLength > 0 && request.Body == IntPtr.Zero))
+                throw new InvalidDataException("Native custom-scheme request metadata is invalid or exceeds its limits.");
+
+            string url = Marshal.PtrToStringUTF8(request.UriUtf8)
+                ?? throw new InvalidDataException("Native custom-scheme request URI is not valid UTF-8.");
+            string method = Marshal.PtrToStringUTF8(request.MethodUtf8)
+                ?? throw new InvalidDataException("Native custom-scheme request method is not valid UTF-8.");
+            var headers = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+            int headerSize = 0;
+            int headerStride = Marshal.SizeOf<NativeCustomSchemeHeader>();
+            for (int index = 0; index < request.HeaderCount; index++) {
+                IntPtr headerPointer = IntPtr.Add(request.Headers, checked(index * headerStride));
+                NativeCustomSchemeHeader header = Marshal.PtrToStructure<NativeCustomSchemeHeader>(headerPointer);
+                string name = Marshal.PtrToStringUTF8(header.NameUtf8)
+                    ?? throw new InvalidDataException("Native custom-scheme request header name is invalid.");
+                string value = Marshal.PtrToStringUTF8(header.ValueUtf8)
+                    ?? throw new InvalidDataException("Native custom-scheme request header value is invalid.");
+                headerSize = checked(headerSize + Encoding.UTF8.GetByteCount(name) + Encoding.UTF8.GetByteCount(value));
+                if (headerSize > CustomSchemeTransportLimits.MaximumHeaderBytes)
+                    throw new InvalidDataException("Custom-scheme request headers exceed the configured size limit.");
+                if (!headers.TryGetValue(name, out List<string>? values))
+                    headers.Add(name, values = []);
+                values.Add(value);
+            }
+
+            byte[]? body = null;
+            if (request.BodyLength > 0) {
+                body = new byte[checked((int)request.BodyLength)];
+                Marshal.Copy(request.Body, body, 0, body.Length);
+            }
+
+            return ProcessCustomSchemeRequest(url, method, headers, body, ref response);
+        }
+        catch (Exception ex) when (ExceptionsUtility.IsNonFatalException(ex)) {
+            // Exceptions must never unwind through a reverse P/Invoke boundary.
+            if (response.OwnerContext != IntPtr.Zero) ReleaseResponseStorage(response.OwnerContext);
+            response = default;
+            Logger.LogError(ex, "Custom scheme request could not be processed.");
+            return 0;
+        }
+    }
+
+    private int ProcessCustomSchemeRequest(
+        string url,
+        string method,
+        Dictionary<string, List<string>> headers,
+        byte[]? body,
+        ref NativeCustomSchemeResponse response
+    ) {
+        response = default;
         try {
             ArgumentNullException.ThrowIfNull(Sender);
             ArgumentNullException.ThrowIfNull(url);
@@ -34,24 +106,74 @@ public partial class InfiniFrameEvents {
             }
 
             string scheme = url[..colonPos].ToLowerInvariant();
-            if (!EventsStore.CustomScheme.TryInvoke(scheme, Sender, url, out (Stream? Data, string? ContentType) result)) {
+            if (!Uri.TryCreate(url, UriKind.Absolute, out _)) {
+                Logger.LogWarning("Ignoring invalid custom scheme URL: {Url}", url);
+                return 0;
+            }
+
+            string? origin = headers.TryGetValue("Origin", out List<string>? originValues)
+                ? originValues.FirstOrDefault()
+                : null;
+            var requestHeaders = headers.ToDictionary(
+                static pair => pair.Key,
+                static pair => pair.Value.ToArray(),
+                StringComparer.OrdinalIgnoreCase
+            );
+            using var requestBody = body is null ? null : new MemoryStream(body, writable: false);
+            var managedRequest = new CustomSchemeRequest(scheme, url, method, requestHeaders, requestBody);
+
+            CustomSchemeResponse? managedResponse;
+            if (EventsStore.CustomSchemeRequestHandlers.TryInvoke(
+                    scheme,
+                    Sender,
+                    managedRequest,
+                    out CustomSchemeResponse? requestAwareResponse
+                )) {
+                managedResponse = requestAwareResponse;
+            }
+            else if (EventsStore.CustomScheme.TryInvoke(
+                         scheme,
+                         Sender,
+                         url,
+                         out (Stream? Data, string? ContentType) legacyResponse
+                     )) {
+                if (legacyResponse.Data is null) {
+                    Logger.LogDebug("Custom scheme handler returned null content for URL '{Url}'", url);
+                    return 0;
+                }
+
+                var legacyHeaders = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase) {
+                    ["Content-Type"] = [
+                        string.IsNullOrWhiteSpace(legacyResponse.ContentType)
+                            ? "application/octet-stream"
+                            : legacyResponse.ContentType
+                    ]
+                };
+                managedResponse = new CustomSchemeResponse {
+                    Headers = legacyHeaders,
+                    Body = legacyResponse.Data
+                };
+            }
+            else {
                 Logger.LogDebug("Custom scheme could not be found for `{Scheme}`", scheme);
                 return 0;
             }
 
-            if (result.Data is null) {
-                Logger.LogDebug("Custom scheme handler returned null content for URL '{Url}'", url);
-                return 0;
-            }
+            if (managedResponse is null)
+                throw new InvalidDataException("Custom scheme handler returned a null response.");
 
-            using (result.Data) {
-                response = BufferResponse(result.Data, result.ContentType);
+            CustomSchemeOptions options = EventsStore.CustomSchemeRegistrationOptions.Snapshot
+                .TryGetValue(scheme, out CustomSchemeOptions? configuredOptions)
+                    ? configuredOptions
+                    : scheme == "app" ? CustomSchemeOptions.ApplicationDefaults : new CustomSchemeOptions();
+            using (managedResponse.Body) {
+                CustomSchemeResponse corsResponse = ApplyCorsOptions(managedResponse, options, url, origin);
+                response = BufferResponse(corsResponse);
             }
 
             return 1;
         }
         catch (Exception ex) when (ExceptionsUtility.IsNonFatalException(ex)) {
-            // Exceptions must never unwind through a reverse P/Invoke boundary.
             if (response.OwnerContext != IntPtr.Zero) ReleaseResponseStorage(response.OwnerContext);
             response = default;
             Logger.LogError(ex, "Custom scheme handler failed for URL '{Url}'", url);
@@ -63,35 +185,190 @@ public partial class InfiniFrameEvents {
     // Methods
     // -----------------------------------------------------------------------------------------------------------------
     private void ApplyCustomSchemeNames(ref InfiniFrameNativeWindowParameters startupParameters) {
-        var availableHandlers = new HashSet<string>(EventsStore.CustomScheme.Snapshot.Select(static item => item.Key), StringComparer.Ordinal);
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-
-        IntPtr[] customSchemeNameArray = CustomSchemeNameMemory.Allocate(
-            EventsStore.CustomScheme.Snapshot.Keys.Where(key => seen.Add(key) && availableHandlers.Contains(key))
-        );
+        string[] schemeNames = EventsStore.CustomScheme.Snapshot.Keys
+            .Concat(EventsStore.CustomSchemeRequestHandlers.Snapshot.Keys)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        IntPtr[] customSchemeNameArray = CustomSchemeNameMemory.Allocate(schemeNames);
 
         CustomSchemeNameMemory.FreeAll(startupParameters.CustomSchemeNames);
         startupParameters.CustomSchemeNames = customSchemeNameArray;
+        startupParameters.CustomSchemeRegistrationOptionsJson = SerializeCustomSchemeOptions(schemeNames);
     }
 
-    private static CustomSchemeResponse BufferResponse(Stream source, string? contentType) {
-        string normalizedContentType = string.IsNullOrWhiteSpace(contentType)
-            ? "application/octet-stream"
-            : contentType;
-        if (normalizedContentType.IndexOfAny(['\r', '\n', '\0', '\t']) >= 0)
-            throw new InvalidDataException("Custom scheme content type contains invalid control characters.");
+    private string SerializeCustomSchemeOptions(IEnumerable<string> schemeNames) {
+        using var buffer = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(buffer)) {
+            writer.WriteStartObject();
+            foreach (string scheme in schemeNames) {
+                CustomSchemeOptions options = EventsStore.CustomSchemeRegistrationOptions.Snapshot
+                    .TryGetValue(scheme, out CustomSchemeOptions? configuredOptions)
+                        ? configuredOptions
+                        : string.Equals(scheme, "app", StringComparison.OrdinalIgnoreCase)
+                            ? CustomSchemeOptions.ApplicationDefaults
+                            : new CustomSchemeOptions();
+                writer.WritePropertyName(scheme);
+                writer.WriteStartObject();
+                writer.WriteBoolean(nameof(CustomSchemeOptions.HasAuthorityComponent), options.HasAuthorityComponent);
+                writer.WriteBoolean(nameof(CustomSchemeOptions.TreatAsSecure), options.TreatAsSecure);
+                writer.WriteBoolean(nameof(CustomSchemeOptions.EnableCors), options.EnableCors);
+                writer.WritePropertyName(nameof(CustomSchemeOptions.AllowedOrigins));
+                writer.WriteStartArray();
+                foreach (string origin in options.AllowedOrigins)
+                    writer.WriteStringValue(origin);
+                writer.WriteEndArray();
+                writer.WriteEndObject();
+            }
 
-        byte[] contentTypeBytes = Encoding.UTF8.GetBytes(normalizedContentType);
-        if (contentTypeBytes.Length > CustomSchemeResponse.MaxContentTypeBytes)
-            throw new InvalidDataException($"Custom scheme content type exceeds the {CustomSchemeResponse.MaxContentTypeBytes}-byte limit.");
+            writer.WriteEndObject();
+        }
 
+        return Encoding.UTF8.GetString(buffer.ToArray());
+    }
+
+    private static CustomSchemeResponse ApplyCorsOptions(
+        CustomSchemeResponse response,
+        CustomSchemeOptions options,
+        string requestUri,
+        string? requestOrigin
+    ) {
+        var headers = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+        foreach ((string name, string[] values) in response.Headers) {
+            if (IsCorsHeader(name)) continue;
+            headers[name] = values;
+        }
+
+        if (options.EnableCors
+            && !string.IsNullOrWhiteSpace(requestOrigin)
+            && IsAllowedOrigin(options, requestUri, requestOrigin)) {
+            headers["Access-Control-Allow-Origin"] = [requestOrigin];
+            headers["Access-Control-Allow-Credentials"] = ["true"];
+            string[] vary = headers.TryGetValue("Vary", out string[]? existingVary)
+                ? existingVary
+                : [];
+            headers["Vary"] = [.. vary.Where(value => !value.Split(',').Any(static token =>
+                string.Equals(token.Trim(), "Origin", StringComparison.OrdinalIgnoreCase))), "Origin"];
+        }
+
+        return response with { Headers = headers };
+    }
+
+    private static bool IsCorsHeader(string name)
+        => string.Equals(name, "Access-Control-Allow-Origin", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, "Access-Control-Allow-Credentials", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsAllowedOrigin(CustomSchemeOptions options, string requestUri, string requestOrigin) {
+        if (!Uri.TryCreate(requestOrigin, UriKind.Absolute, out Uri? origin))
+            return false;
+        if (options.AllowedOrigins.Count == 0) {
+            if (!Uri.TryCreate(requestUri, UriKind.Absolute, out Uri? resource))
+                return false;
+            return SameOrigin(origin, resource);
+        }
+
+        return options.AllowedOrigins.Any(allowed =>
+            Uri.TryCreate(allowed, UriKind.Absolute, out Uri? allowedOrigin)
+            && SameOrigin(origin, allowedOrigin));
+    }
+
+    private static bool SameOrigin(Uri left, Uri right)
+        => string.Equals(left.Scheme, right.Scheme, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(left.Host, right.Host, StringComparison.OrdinalIgnoreCase)
+            && left.Port == right.Port;
+
+    private static CustomSchemeResponseDescriptor BufferResponse(CustomSchemeResponse response) {
+        if (response.StatusCode is < 100 or > 599)
+            throw new InvalidDataException("Custom scheme response status code must be between 100 and 599.");
+
+        Dictionary<string, string[]> headers = ValidateResponseHeaders(response.Headers);
+        string contentType = headers.TryGetValue("Content-Type", out string[]? contentTypes)
+            && contentTypes.Length > 0
+            ? string.Join(", ", contentTypes)
+            : "application/octet-stream";
+        byte[] contentTypeBytes = Encoding.UTF8.GetBytes(contentType);
+        if (contentTypeBytes.Length > CustomSchemeResponseDescriptor.MaxContentTypeBytes)
+            throw new InvalidDataException(
+                $"Custom scheme content type exceeds the {CustomSchemeResponseDescriptor.MaxContentTypeBytes}-byte limit.");
+
+        string reasonPhrase = string.IsNullOrWhiteSpace(response.ReasonPhrase)
+            ? response.StatusCode == 200 ? "OK" : "Custom Scheme Response"
+            : response.ReasonPhrase;
+        ValidateHeaderValue(reasonPhrase, "reason phrase");
+        byte[] reasonPhraseBytes = Encoding.UTF8.GetBytes(reasonPhrase);
+        if (reasonPhraseBytes.Length > CustomSchemeResponseDescriptor.MaxReasonPhraseBytes)
+            throw new InvalidDataException("Custom scheme response reason phrase is too long.");
+
+        string additionalHeaders = string.Join(
+            "\r\n",
+            headers
+                .Where(static pair => !string.Equals(pair.Key, "Content-Type", StringComparison.OrdinalIgnoreCase))
+                .SelectMany(static pair => pair.Value.Select(value => $"{pair.Key}: {value}"))
+        );
+        byte[] additionalHeadersBytes = Encoding.UTF8.GetBytes(additionalHeaders);
+        if (additionalHeadersBytes.Length > CustomSchemeResponseDescriptor.MaxResponseHeadersBytes)
+            throw new InvalidDataException("Custom scheme response headers exceed the configured size limit.");
+
+        Stream source = response.Body ?? Stream.Null;
         long? knownLength = TryGetRemainingLength(source);
-        if (knownLength is < 0 || (ulong)(knownLength ?? 0) > CustomSchemeResponse.MaxBufferedBodyBytes)
-            throw new InvalidDataException($"Custom scheme response exceeds the {CustomSchemeResponse.MaxBufferedBodyBytes}-byte limit.");
+        if (knownLength is < 0 || (ulong)(knownLength ?? 0) > CustomSchemeResponseDescriptor.MaxBufferedBodyBytes)
+            throw new InvalidDataException(
+                $"Custom scheme response exceeds the {CustomSchemeResponseDescriptor.MaxBufferedBodyBytes}-byte limit.");
 
+        var metadata = new ResponseMetadata(
+            contentTypeBytes,
+            reasonPhraseBytes,
+            additionalHeadersBytes,
+            checked((uint)response.StatusCode)
+        );
         return knownLength.HasValue
-            ? BufferKnownLengthResponse(source, checked((int)knownLength.Value), contentTypeBytes)
-            : BufferUnknownLengthResponse(source, contentTypeBytes);
+            ? BufferKnownLengthResponse(source, checked((int)knownLength.Value), metadata)
+            : BufferUnknownLengthResponse(source, metadata);
+    }
+
+    private static Dictionary<string, string[]> ValidateResponseHeaders(
+        IReadOnlyDictionary<string, string[]> headers
+    ) {
+        ArgumentNullException.ThrowIfNull(headers);
+        if (headers.Count > CustomSchemeTransportLimits.MaximumHeaderCount)
+            throw new InvalidDataException("Custom scheme response contains too many headers.");
+
+        var validated = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+        int totalBytes = 0;
+        int totalHeaderCount = 0;
+        foreach ((string name, string[] values) in headers) {
+            ValidateHeaderName(name);
+            ArgumentNullException.ThrowIfNull(values);
+            totalHeaderCount = checked(totalHeaderCount + values.Length);
+            if (totalHeaderCount > CustomSchemeTransportLimits.MaximumHeaderCount)
+                throw new InvalidDataException("Custom scheme response contains too many header values.");
+            var valueCopy = new string[values.Length];
+            for (int index = 0; index < values.Length; index++) {
+                string value = values[index] ?? throw new InvalidDataException("Custom scheme response header value cannot be null.");
+                ValidateHeaderValue(value, $"header '{name}'");
+                totalBytes = checked(totalBytes + Encoding.UTF8.GetByteCount(name) + Encoding.UTF8.GetByteCount(value));
+                if (totalBytes > CustomSchemeTransportLimits.MaximumHeaderBytes)
+                    throw new InvalidDataException("Custom scheme response headers exceed the configured size limit.");
+                valueCopy[index] = value;
+            }
+
+            validated[name] = valueCopy;
+        }
+
+        return validated;
+    }
+
+    private static void ValidateHeaderName(string name) {
+        if (string.IsNullOrWhiteSpace(name)
+            || name.Any(character => !char.IsAsciiLetterOrDigit(character)
+                && character is not '!' and not '#' and not '$' and not '%' and not '&'
+                and not '\'' and not '*' and not '+' and not '-' and not '.' and not '^'
+                and not '_' and not '`' and not '|' and not '~'))
+            throw new InvalidDataException("Custom scheme response header name is invalid.");
+    }
+
+    private static void ValidateHeaderValue(string value, string description) {
+        if (value.Any(static character => (character < 0x20 && character != '\t') || character == 0x7f))
+            throw new InvalidDataException($"Custom scheme response {description} contains invalid control characters.");
     }
 
     private static long? TryGetRemainingLength(Stream source) {
@@ -105,12 +382,12 @@ public partial class InfiniFrameEvents {
         }
     }
 
-    private static CustomSchemeResponse BufferKnownLengthResponse(
+    private static CustomSchemeResponseDescriptor BufferKnownLengthResponse(
         Stream source,
         int reservedBodyLength,
-        byte[] contentTypeBytes
+        ResponseMetadata metadata
     ) {
-        IntPtr storage = AllocateResponseStorage(reservedBodyLength, contentTypeBytes.Length);
+        IntPtr storage = AllocateResponseStorage(reservedBodyLength, metadata);
         byte[] copyBuffer = ArrayPool<byte>.Shared.Rent(Math.Min(StreamCopyBufferSize, Math.Max(reservedBodyLength, 1)));
         int written = 0;
         try {
@@ -125,9 +402,8 @@ public partial class InfiniFrameEvents {
             if (written == reservedBodyLength && source.ReadByte() != -1)
                 throw new InvalidDataException("Custom scheme stream grew while it was being read.");
 
-            IntPtr contentTypePointer = IntPtr.Add(storage, reservedBodyLength);
-            WriteContentType(contentTypePointer, contentTypeBytes);
-            return CreateOwnedResponse(storage, contentTypePointer, written);
+            WriteResponseMetadata(storage, written, metadata);
+            return CreateOwnedResponse(storage, written, metadata);
         }
         catch {
             ReleaseResponseStorage(storage);
@@ -138,7 +414,7 @@ public partial class InfiniFrameEvents {
         }
     }
 
-    private static CustomSchemeResponse BufferUnknownLengthResponse(Stream source, byte[] contentTypeBytes) {
+    private static CustomSchemeResponseDescriptor BufferUnknownLengthResponse(Stream source, ResponseMetadata metadata) {
         using var buffered = new MemoryStream();
         byte[] copyBuffer = ArrayPool<byte>.Shared.Rent(StreamCopyBufferSize);
         try {
@@ -146,8 +422,9 @@ public partial class InfiniFrameEvents {
                 int read = source.Read(copyBuffer, 0, copyBuffer.Length);
                 if (read == 0) break;
 
-                if ((ulong)buffered.Length + (uint)read > CustomSchemeResponse.MaxBufferedBodyBytes)
-                    throw new InvalidDataException($"Custom scheme response exceeds the {CustomSchemeResponse.MaxBufferedBodyBytes}-byte limit.");
+                if ((ulong)buffered.Length + (uint)read > CustomSchemeResponseDescriptor.MaxBufferedBodyBytes)
+                    throw new InvalidDataException(
+                        $"Custom scheme response exceeds the {CustomSchemeResponseDescriptor.MaxBufferedBodyBytes}-byte limit.");
 
                 buffered.Write(copyBuffer, 0, read);
             }
@@ -157,7 +434,7 @@ public partial class InfiniFrameEvents {
         }
 
         int bodyLength = checked((int)buffered.Length);
-        IntPtr storage = AllocateResponseStorage(bodyLength, contentTypeBytes.Length);
+        IntPtr storage = AllocateResponseStorage(bodyLength, metadata);
         try {
             if (bodyLength > 0) {
                 ArraySegment<byte> body = buffered.TryGetBuffer(out ArraySegment<byte> segment)
@@ -166,9 +443,8 @@ public partial class InfiniFrameEvents {
                 Marshal.Copy(body.Array!, body.Offset, storage, bodyLength);
             }
 
-            IntPtr contentTypePointer = IntPtr.Add(storage, bodyLength);
-            WriteContentType(contentTypePointer, contentTypeBytes);
-            return CreateOwnedResponse(storage, contentTypePointer, bodyLength);
+            WriteResponseMetadata(storage, bodyLength, metadata);
+            return CreateOwnedResponse(storage, bodyLength, metadata);
         }
         catch {
             ReleaseResponseStorage(storage);
@@ -176,8 +452,13 @@ public partial class InfiniFrameEvents {
         }
     }
 
-    private static IntPtr AllocateResponseStorage(int bodyLength, int contentTypeLength) {
-        int allocationSize = checked(bodyLength + contentTypeLength + 1);
+    private static IntPtr AllocateResponseStorage(int bodyLength, ResponseMetadata metadata) {
+        int allocationSize = checked(
+            bodyLength
+            + metadata.ContentType.Length + 1
+            + metadata.ReasonPhrase.Length + 1
+            + metadata.Headers.Length + 1
+        );
         IntPtr storage = Marshal.AllocCoTaskMem(allocationSize);
         if (storage == IntPtr.Zero)
             throw new InsufficientMemoryException($"Failed to allocate {allocationSize} bytes for custom scheme response.");
@@ -186,22 +467,42 @@ public partial class InfiniFrameEvents {
         return storage;
     }
 
-    private static void WriteContentType(IntPtr destination, byte[] contentTypeBytes) {
-        if (contentTypeBytes.Length > 0) Marshal.Copy(contentTypeBytes, 0, destination, contentTypeBytes.Length);
-        Marshal.WriteByte(destination, contentTypeBytes.Length, 0);
+    private static void WriteResponseMetadata(IntPtr storage, int bodyLength, ResponseMetadata metadata) {
+        IntPtr contentType = IntPtr.Add(storage, bodyLength);
+        WriteNullTerminated(contentType, metadata.ContentType);
+        IntPtr reasonPhrase = IntPtr.Add(contentType, metadata.ContentType.Length + 1);
+        WriteNullTerminated(reasonPhrase, metadata.ReasonPhrase);
+        IntPtr headers = IntPtr.Add(reasonPhrase, metadata.ReasonPhrase.Length + 1);
+        WriteNullTerminated(headers, metadata.Headers);
     }
 
-    private static CustomSchemeResponse CreateOwnedResponse(IntPtr storage, IntPtr contentType, int bodyLength) => new() {
-        StructSize = checked((uint)Marshal.SizeOf<CustomSchemeResponse>()),
-        AbiVersion = CustomSchemeResponse.CurrentAbiVersion,
-        StatusCode = 200,
-        BodyKind = CustomSchemeResponse.BufferedBodyKind,
+    private static void WriteNullTerminated(IntPtr destination, byte[] value) {
+        if (value.Length > 0) Marshal.Copy(value, 0, destination, value.Length);
+        Marshal.WriteByte(destination, value.Length, 0);
+    }
+
+    private static NativeCustomSchemeResponse CreateOwnedResponse(
+        IntPtr storage,
+        int bodyLength,
+        ResponseMetadata metadata
+    ) {
+        IntPtr contentType = IntPtr.Add(storage, bodyLength);
+        IntPtr reasonPhrase = IntPtr.Add(contentType, metadata.ContentType.Length + 1);
+        IntPtr headers = IntPtr.Add(reasonPhrase, metadata.ReasonPhrase.Length + 1);
+        return new NativeCustomSchemeResponse {
+        StructSize = checked((uint)Marshal.SizeOf<NativeCustomSchemeResponse>()),
+        AbiVersion = NativeCustomSchemeResponse.CurrentAbiVersion,
+        StatusCode = metadata.StatusCode,
+        BodyKind = NativeCustomSchemeResponse.BufferedBodyKind,
         ContentLength = checked((ulong)bodyLength),
         Body = bodyLength == 0 ? IntPtr.Zero : storage,
         ContentTypeUtf8 = contentType,
+        ReasonPhraseUtf8 = reasonPhrase,
+        HeadersUtf8 = headers,
         OwnerContext = storage,
         Release = Marshal.GetFunctionPointerForDelegate(ReleaseCustomSchemeResponse)
-    };
+        };
+    }
 
     private static void ReleaseResponseStorage(IntPtr ownerContext) {
         if (ownerContext == IntPtr.Zero) return;
@@ -209,4 +510,11 @@ public partial class InfiniFrameEvents {
         Marshal.FreeCoTaskMem(ownerContext);
         Interlocked.Decrement(ref _activeCustomSchemeResponseAllocations);
     }
+
+    private sealed record ResponseMetadata(
+        byte[] ContentType,
+        byte[] ReasonPhrase,
+        byte[] Headers,
+        uint StatusCode
+    );
 }

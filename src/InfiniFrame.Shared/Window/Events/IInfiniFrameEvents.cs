@@ -3,6 +3,7 @@
 // ---------------------------------------------------------------------------------------------------------------------
 using InfiniFrame.NativeBridge.Delegates;
 using InfiniFrame.NativeBridge.Parameters.Window;
+using NativeCustomSchemeResponse = InfiniFrame.NativeBridge.Delegates.CustomSchemeResponseDescriptor;
 
 namespace InfiniFrame;
 // ---------------------------------------------------------------------------------------------------------------------
@@ -106,7 +107,7 @@ public interface IInfiniFrameEvents : IHasInfiniFrameEventsStore {
     /// <param name="url">The URL being requested.</param>
     /// <param name="response">Caller-owned ABI descriptor populated with an explicitly owned response.</param>
     /// <returns>Non-zero if a response was produced; otherwise zero.</returns>
-    int OnCustomScheme(string url, ref CustomSchemeResponse response);
+    int OnCustomScheme(string url, ref NativeCustomSchemeResponse response);
 
     /// <summary>
     ///     Populates this event store from a builder's event store.

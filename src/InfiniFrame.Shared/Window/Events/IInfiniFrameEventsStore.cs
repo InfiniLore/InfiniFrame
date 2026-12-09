@@ -107,6 +107,10 @@ public interface IInfiniFrameEventsStore {
     ///     Gets the keyed result event for handling custom scheme requests.
     /// </summary>
     KeyedResultEvent<string, string, (Stream? Data, string? ContentType)> CustomScheme { get; }
+    /// <summary>Gets request-aware custom scheme handlers.</summary>
+    KeyedResultEvent<string, CustomSchemeRequest, CustomSchemeResponse> CustomSchemeRequestHandlers { get; }
+    /// <summary>Gets the security and origin options for registered custom schemes.</summary>
+    KeyedValueStore<string, CustomSchemeOptions> CustomSchemeRegistrationOptions { get; }
 
     /// <summary>
     ///     Copies all event handlers from this store to the target store.

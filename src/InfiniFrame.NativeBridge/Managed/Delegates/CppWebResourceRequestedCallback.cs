@@ -13,15 +13,19 @@ namespace InfiniFrame.NativeBridge.Delegates;
 ///     while managed code owns every pointer stored in it until <see cref="Release" /> is invoked exactly once.
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]
-public struct CustomSchemeResponse {
-    /// <summary>The current ABI version for this descriptor. Must be set to 1.</summary>
-    public const uint CurrentAbiVersion = 1;
+public struct CustomSchemeResponseDescriptor {
+    /// <summary>The current ABI version for this descriptor.</summary>
+    public const uint CurrentAbiVersion = 2;
     /// <summary>Body kind value indicating a buffered (in-memory) response body.</summary>
     public const uint BufferedBodyKind = 1;
     /// <summary>Maximum allowed body size in bytes for a buffered response (256 MB).</summary>
     public const ulong MaxBufferedBodyBytes = 256UL * 1024 * 1024;
     /// <summary>Maximum allowed content-type string length in bytes.</summary>
     public const int MaxContentTypeBytes = 1024;
+    /// <summary>Maximum allowed reason-phrase string length in bytes.</summary>
+    public const int MaxReasonPhraseBytes = 1024;
+    /// <summary>Maximum serialized response header length in bytes.</summary>
+    public const int MaxResponseHeadersBytes = 32768;
 
     /// <summary>The size of this structure in bytes, used for ABI compatibility checks.</summary>
     public uint StructSize;
@@ -42,22 +46,39 @@ public struct CustomSchemeResponse {
     /// <summary>Function pointer to the release callback that frees resources owned by this descriptor.</summary>
     public IntPtr Release;
 
-    // Reserved function-pointer slots make a future streaming body kind ABI-compatible without changing this prefix.
-    /// <summary>Reserved function-pointer slot for future streaming body support.</summary>
-    public IntPtr ReservedRead;
-    /// <summary>Reserved function-pointer slot for future streaming body support.</summary>
-    public IntPtr ReservedSeek;
+    /// <summary>Pointer to a UTF-8 reason phrase, owned with the response body.</summary>
+    public IntPtr ReasonPhraseUtf8;
+    /// <summary>Pointer to CRLF-delimited UTF-8 response headers, owned with the response body.</summary>
+    public IntPtr HeadersUtf8;
 }
 
-/// <summary>
-///     Produces a custom-scheme response in a caller-owned descriptor.
-/// </summary>
-/// <param name="url">Platform-native URL string (UTF-16 on Windows, UTF-8 on Unix).</param>
+/// <summary>Produces a custom-scheme response for borrowed request metadata.</summary>
+/// <param name="request">Request fields and body, borrowed for the callback duration.</param>
 /// <param name="response">Caller-owned descriptor, initially zeroed.</param>
 /// <returns>Non-zero when a response was produced; zero for not found or handler failure.</returns>
 [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Ansi)]
 public delegate int CppWebResourceRequestedCallback(
-    [MarshalAs(UnmanagedType.LPUTF8Str)]
-    string url,
-    ref CustomSchemeResponse response
+    ref CustomSchemeRequestDescriptor request,
+    ref CustomSchemeResponseDescriptor response
 );
+
+/// <summary>Borrowed request metadata passed to a custom-scheme callback.</summary>
+[StructLayout(LayoutKind.Sequential)]
+public struct CustomSchemeRequestDescriptor {
+    public const uint CurrentAbiVersion = 1;
+    public uint StructSize;
+    public uint AbiVersion;
+    public IntPtr UriUtf8;
+    public IntPtr MethodUtf8;
+    public IntPtr Headers;
+    public uint HeaderCount;
+    public IntPtr Body;
+    public ulong BodyLength;
+}
+
+/// <summary>A borrowed request header entry passed to a custom-scheme callback.</summary>
+[StructLayout(LayoutKind.Sequential)]
+public struct CustomSchemeHeaderDescriptor {
+    public IntPtr NameUtf8;
+    public IntPtr ValueUtf8;
+}
