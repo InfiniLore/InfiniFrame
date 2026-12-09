@@ -14,8 +14,8 @@ namespace InfiniFrame.Window.Features.Invoke;
 // ---------------------------------------------------------------------------------------------------------------------
 internal sealed class InfiniDispatchOperation : IDisposable {
     private static long _nextOperationId;
-    private static readonly InfiniFrameNative.ContextAction InvokeCallback = Invoke;
-    private static readonly InfiniFrameNative.OperationCompletedCallback CompletionCallback = Complete;
+    private static readonly ContextAction InvokeCallback = Invoke;
+    private static readonly OperationCompletedCallback CompletionCallback = Complete;
     private readonly Action _callback;
     private readonly CancellationToken _cancellationToken;
     private readonly TaskCompletionSource<InfiniFrameDispatchResult> _completion =

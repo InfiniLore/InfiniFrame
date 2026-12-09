@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using InfiniTests.InfiniFrame.WebServer.TestHelpers;
 
 namespace InfiniTests.InfiniFrame.WebServer;
 // ---------------------------------------------------------------------------------------------------------------------
@@ -382,44 +383,4 @@ public sealed class InfiniFrameApplicationWebServerTests {
         await Assert.That(observed.Task.Result).IsTrue();
     }
 
-    private sealed class CancellationObservingHostedService : IHostedService {
-        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource CancellationObserved { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public async Task StartAsync(CancellationToken cancellationToken) {
-            Started.TrySetResult();
-            try {
-                await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
-            }
-            catch (OperationCanceledException) {
-                CancellationObserved.TrySetResult();
-                throw;
-            }
-        }
-
-        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-    private sealed class GatedHostedService : IHostedService {
-        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public async Task StartAsync(CancellationToken cancellationToken) {
-            Started.TrySetResult();
-            await Release.Task.WaitAsync(cancellationToken);
-        }
-
-        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-    }
-
-    private sealed class FailingHostedService : IHostedService, IDisposable {
-        public TaskCompletionSource Disposed { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-
-        public Task StartAsync(CancellationToken cancellationToken)
-            => Task.FromException(new InvalidOperationException("Intentional server startup failure."));
-
-        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-
-        public void Dispose() => Disposed.TrySetResult();
-    }
 }

@@ -11,11 +11,6 @@ namespace InfiniFrameExample.WebApp.React;
 // Code
 // ---------------------------------------------------------------------------------------------------------------------
 public static class Program {
-    private sealed class WebMessageCounter {
-        private int _count;
-        public int Increment() => Interlocked.Increment(ref _count);
-    }
-
     [STAThread]
     public static void Main(string[] args) {
         InfiniFrameApplicationBuilder rootBuilder = InfiniFrameApplication.CreateBuilder(args);

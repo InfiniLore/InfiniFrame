@@ -33,5 +33,4 @@ public sealed class RecordingJsRuntime : IJSRuntime {
         return ValueTask.FromResult(default(TValue)!);
     }
 
-    public sealed record Invocation(string Identifier, object?[] Arguments, CancellationToken CancellationToken);
 }

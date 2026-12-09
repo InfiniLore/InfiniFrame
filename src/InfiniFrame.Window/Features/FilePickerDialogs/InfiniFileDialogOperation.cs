@@ -12,15 +12,9 @@ namespace InfiniFrame.Window.Features.FilePickerDialogs;
 // ---------------------------------------------------------------------------------------------------------------------
 // Code
 // ---------------------------------------------------------------------------------------------------------------------
-internal enum InfiniFileDialogKind {
-    OpenFile,
-    OpenFolder,
-    SaveFile
-}
-
 internal sealed class InfiniFileDialogOperation {
     private static long _nextId;
-    private static readonly InfiniFrameNative.FileDialogCompletedCallback CompletionCallback = Complete;
+    private static readonly FileDialogCompletedCallback CompletionCallback = Complete;
     private readonly CancellationToken _cancellationToken;
     private readonly TaskCompletionSource<string?[]> _completion =
         new(TaskCreationOptions.RunContinuationsAsynchronously);

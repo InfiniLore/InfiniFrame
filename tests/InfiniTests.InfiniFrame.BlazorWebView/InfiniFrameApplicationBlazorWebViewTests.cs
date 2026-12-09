@@ -4,9 +4,9 @@
 using InfiniFrame;
 using InfiniFrame.Application;
 using InfiniFrame.BlazorWebView;
-using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using InfiniTests.InfiniFrame.BlazorWebView.RootComponents.TestComponents;
 
 namespace InfiniTests.InfiniFrame.BlazorWebView;
 // ---------------------------------------------------------------------------------------------------------------------
@@ -369,10 +369,5 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
             try { await runTask.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken.None); }
             catch (OperationCanceledException) { }
         }
-    }
-
-    private sealed class StubComponent : IComponent {
-        public void Attach(RenderHandle renderHandle) { }
-        public Task SetParametersAsync(ParameterView parameters) => Task.CompletedTask;
     }
 }

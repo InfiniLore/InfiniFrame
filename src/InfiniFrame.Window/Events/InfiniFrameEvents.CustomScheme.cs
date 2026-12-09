@@ -355,7 +355,7 @@ public partial class InfiniFrameEvents {
             throw new InvalidDataException(
                 $"Custom scheme response exceeds the {CustomSchemeResponseDescriptor.MaxBufferedBodyBytes}-byte limit.");
 
-        var metadata = new ResponseMetadata(
+        var metadata = new CustomSchemeResponseMetadata(
             contentTypeBytes,
             reasonPhraseBytes,
             additionalHeadersBytes,
@@ -402,7 +402,7 @@ public partial class InfiniFrameEvents {
         long? knownLength = TryGetRemainingLength(source);
         if (knownLength is < 0)
             throw new InvalidDataException("Custom scheme response body length is invalid.");
-        var metadata = new ResponseMetadata(
+        var metadata = new CustomSchemeResponseMetadata(
             contentTypeBytes,
             reasonPhraseBytes,
             additionalHeadersBytes,
@@ -412,7 +412,7 @@ public partial class InfiniFrameEvents {
         GCHandle ownerHandle = default;
         try {
             WriteResponseMetadata(metadataStorage, bodyLength: 0, metadata);
-            var owner = new StreamingResponseStorage(source, metadataStorage);
+            var owner = new StreamingCustomSchemeResponseStorage(source, metadataStorage);
             ownerHandle = GCHandle.Alloc(owner);
             IntPtr contentTypePointer = metadataStorage;
             IntPtr reasonPhrasePointer = IntPtr.Add(contentTypePointer, metadata.ContentType.Length + 1);
@@ -515,7 +515,7 @@ public partial class InfiniFrameEvents {
     private static CustomSchemeResponseDescriptor BufferKnownLengthResponse(
         Stream source,
         int reservedBodyLength,
-        ResponseMetadata metadata
+        CustomSchemeResponseMetadata metadata
     ) {
         IntPtr storage = AllocateResponseStorage(reservedBodyLength, metadata);
         byte[] copyBuffer = ArrayPool<byte>.Shared.Rent(Math.Min(StreamCopyBufferSize, Math.Max(reservedBodyLength, 1)));
@@ -544,7 +544,10 @@ public partial class InfiniFrameEvents {
         }
     }
 
-    private static CustomSchemeResponseDescriptor BufferUnknownLengthResponse(Stream source, ResponseMetadata metadata) {
+    private static CustomSchemeResponseDescriptor BufferUnknownLengthResponse(
+        Stream source,
+        CustomSchemeResponseMetadata metadata
+    ) {
         using var buffered = new MemoryStream();
         byte[] copyBuffer = ArrayPool<byte>.Shared.Rent(StreamCopyBufferSize);
         try {
@@ -582,7 +585,7 @@ public partial class InfiniFrameEvents {
         }
     }
 
-    private static IntPtr AllocateResponseStorage(int bodyLength, ResponseMetadata metadata) {
+    private static IntPtr AllocateResponseStorage(int bodyLength, CustomSchemeResponseMetadata metadata) {
         int allocationSize = checked(
             bodyLength
             + metadata.ContentType.Length + 1
@@ -597,7 +600,11 @@ public partial class InfiniFrameEvents {
         return storage;
     }
 
-    private static void WriteResponseMetadata(IntPtr storage, int bodyLength, ResponseMetadata metadata) {
+    private static void WriteResponseMetadata(
+        IntPtr storage,
+        int bodyLength,
+        CustomSchemeResponseMetadata metadata
+    ) {
         IntPtr contentType = IntPtr.Add(storage, bodyLength);
         WriteNullTerminated(contentType, metadata.ContentType);
         IntPtr reasonPhrase = IntPtr.Add(contentType, metadata.ContentType.Length + 1);
@@ -614,7 +621,7 @@ public partial class InfiniFrameEvents {
     private static CustomSchemeResponseDescriptor CreateOwnedResponse(
         IntPtr storage,
         int bodyLength,
-        ResponseMetadata metadata
+        CustomSchemeResponseMetadata metadata
     ) {
         IntPtr contentType = IntPtr.Add(storage, bodyLength);
         IntPtr reasonPhrase = IntPtr.Add(contentType, metadata.ContentType.Length + 1);
@@ -647,7 +654,7 @@ public partial class InfiniFrameEvents {
         byte[] copyBuffer = ArrayPool<byte>.Shared.Rent(StreamCopyBufferSize);
         try {
             GCHandle handle = GCHandle.FromIntPtr(ownerContext);
-            if (handle.Target is not StreamingResponseStorage owner)
+            if (handle.Target is not StreamingCustomSchemeResponseStorage owner)
                 return 0;
 
             int requested = checked((int)capacity);
@@ -687,7 +694,7 @@ public partial class InfiniFrameEvents {
 
         GCHandle handle = GCHandle.FromIntPtr(ownerContext);
         try {
-            if (handle.Target is StreamingResponseStorage owner) {
+            if (handle.Target is StreamingCustomSchemeResponseStorage owner) {
                 try {
                     owner.Body.Dispose();
                 }
@@ -725,12 +732,4 @@ public partial class InfiniFrameEvents {
         Interlocked.Decrement(ref _activeCustomSchemeResponseAllocations);
     }
 
-    private sealed record ResponseMetadata(
-        byte[] ContentType,
-        byte[] ReasonPhrase,
-        byte[] Headers,
-        uint StatusCode
-    );
-
-    private sealed record StreamingResponseStorage(Stream Body, IntPtr MetadataStorage);
 }

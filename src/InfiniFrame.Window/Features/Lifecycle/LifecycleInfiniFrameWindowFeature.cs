@@ -23,9 +23,9 @@ public class LifecycleInfiniFrameWindowFeature(
     ILogger<LifecycleInfiniFrameWindowFeature> logger,
     IValidator<InfiniFrameNativeWindowParameters> validator
 ) : ILifecycleInfiniFrameWindowFeature, IDisposable {
-    private static readonly InfiniFrameNative.ContextAction ReadyCallback = OnNativeReady;
-    private static readonly InfiniFrameNative.ContextAction ReadyFailureCallback = OnNativeReadyFailure;
-    private static readonly InfiniFrameNative.ContextAction TeardownCallback = OnNativeTeardown;
+    private static readonly ContextAction ReadyCallback = OnNativeReady;
+    private static readonly ContextAction ReadyFailureCallback = OnNativeReadyFailure;
+    private static readonly ContextAction TeardownCallback = OnNativeTeardown;
     private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _closedCallbacksDelivered = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _messageLoopCompleted = new(TaskCreationOptions.RunContinuationsAsynchronously);

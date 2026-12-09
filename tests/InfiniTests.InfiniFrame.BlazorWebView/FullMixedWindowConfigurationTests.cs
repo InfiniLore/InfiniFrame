@@ -1,3 +1,6 @@
+// ---------------------------------------------------------------------------------------------------------------------
+// Imports
+// ---------------------------------------------------------------------------------------------------------------------
 using InfiniFrame;
 using InfiniFrame.Application;
 using InfiniFrame.BlazorWebView;
@@ -5,7 +8,9 @@ using InfiniFrame.WebServer;
 using Microsoft.AspNetCore.Hosting;
 
 namespace InfiniTests.InfiniFrame.BlazorWebView;
-
+// ---------------------------------------------------------------------------------------------------------------------
+// Code
+// ---------------------------------------------------------------------------------------------------------------------
 [NotInParallelInfiniTests]
 public sealed class FullMixedWindowConfigurationTests {
     [Test]

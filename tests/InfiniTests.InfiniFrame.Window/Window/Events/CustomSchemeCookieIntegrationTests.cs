@@ -4,6 +4,7 @@
 using System.Runtime.InteropServices;
 using System.Text;
 using InfiniFrame;
+using InfiniTests.InfiniFrame.Window.Events.TestHelpers;
 
 namespace InfiniTests.InfiniFrame.Window.Events;
 // ---------------------------------------------------------------------------------------------------------------------
@@ -135,9 +136,4 @@ public class CustomSchemeCookieIntegrationTests {
         return new CookieRoundTripResult(setCookieResponses, cookieReadRequests, cookieHeader);
     }
 
-    private readonly record struct CookieRoundTripResult(
-        int SetCookieResponses,
-        int CookieReadRequests,
-        string? CookieHeader
-    );
 }

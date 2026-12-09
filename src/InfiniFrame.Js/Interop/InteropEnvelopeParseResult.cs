@@ -20,32 +20,32 @@ internal readonly record struct InteropEnvelopeParseResult(
     string? RequestId,
     string? Error
 ) {
-    internal required ResultState Result { get; init; }
+    internal required InteropEnvelopeParseState Result { get; init; }
     /// <summary>
     ///     Gets whether the parse result indicates success.
     /// </summary>
-    public bool IsSuccess => Result == ResultState.Success;
+    public bool IsSuccess => Result == InteropEnvelopeParseState.Success;
     /// <summary>
     ///     Gets whether the parse result indicates failure.
     /// </summary>
-    public bool IsFailure => Result == ResultState.Failure;
+    public bool IsFailure => Result == InteropEnvelopeParseState.Failure;
     /// <summary>
     ///     Gets whether the parse result was ignored.
     /// </summary>
-    public bool IsIgnored => Result == ResultState.Ignored;
+    public bool IsIgnored => Result == InteropEnvelopeParseState.Ignored;
     /// <summary>
     ///     Gets whether the parse result is a Blazor message.
     /// </summary>
-    public bool IsBlazor => Result == ResultState.Blazor;
+    public bool IsBlazor => Result == InteropEnvelopeParseState.Blazor;
 
     /// <summary>
     ///     Gets a pre-built instance representing an ignored message.
     /// </summary>
-    public static InteropEnvelopeParseResult Ignored => new() { Result = ResultState.Ignored };
+    public static InteropEnvelopeParseResult Ignored => new() { Result = InteropEnvelopeParseState.Ignored };
     /// <summary>
     ///     Gets a pre-built instance representing a Blazor message.
     /// </summary>
-    public static InteropEnvelopeParseResult BlazorMessage => new() { Result = ResultState.Blazor };
+    public static InteropEnvelopeParseResult BlazorMessage => new() { Result = InteropEnvelopeParseState.Blazor };
 
     // -----------------------------------------------------------------------------------------------------------------
     // Constructors
@@ -64,7 +64,7 @@ internal readonly record struct InteropEnvelopeParseResult(
         string? command = null,
         string? requestId = null
     )
-        => new(messageId, payload, command, requestId, null) { Result = ResultState.Success };
+        => new(messageId, payload, command, requestId, null) { Result = InteropEnvelopeParseState.Success };
 
     /// <summary>
     ///     Creates a failure parse result with the specified error message.
@@ -72,12 +72,5 @@ internal readonly record struct InteropEnvelopeParseResult(
     /// <param name="error">The error message describing the parse failure.</param>
     /// <returns>A new <see cref="InteropEnvelopeParseResult" /> indicating failure.</returns>
     public static InteropEnvelopeParseResult CreateFailure(string error)
-        => new(null, null, null, null, error) { Result = ResultState.Failure };
-
-    internal enum ResultState {
-        Success,
-        Failure,
-        Ignored,
-        Blazor
-    }
+        => new(null, null, null, null, error) { Result = InteropEnvelopeParseState.Failure };
 }

@@ -175,6 +175,7 @@ jobs:
                         "--no-build",
                         "--no-restore",
                         "--framework", $framework,
+                        "--max-parallel-test-modules", "1",
                         "/p:NativeArch=${{ matrix.arch }}",
                         "/p:InfiniFrameSkipNativeBuild=true",
                         "/p:InfiniFrameEnableTestExports=${{ inputs.enable_test_exports }}"

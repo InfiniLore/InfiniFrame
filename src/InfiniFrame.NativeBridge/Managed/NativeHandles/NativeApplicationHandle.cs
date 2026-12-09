@@ -1,6 +1,12 @@
+// ---------------------------------------------------------------------------------------------------------------------
+// Imports
+// ---------------------------------------------------------------------------------------------------------------------
 using Microsoft.Win32.SafeHandles;
 
 namespace InfiniFrame.NativeBridge.NativeHandles;
+// ---------------------------------------------------------------------------------------------------------------------
+// Code
+// ---------------------------------------------------------------------------------------------------------------------
 /// <summary>Owns a native InfiniFrame application instance.</summary>
 public sealed class NativeApplicationHandle : SafeHandleZeroOrMinusOneIsInvalid {
     private int _releaseStatus = (int)InfiniFrameNativeInteropStatus.Success;

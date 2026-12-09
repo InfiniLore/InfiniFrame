@@ -1,4 +1,4 @@
-﻿// ---------------------------------------------------------------------------------------------------------------------
+// ---------------------------------------------------------------------------------------------------------------------
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
 using System.Reflection;
@@ -7,6 +7,7 @@ using InfiniFrame;
 using InfiniFrame.NativeBridge.Delegates;
 using InfiniFrame.Window.Events;
 using Microsoft.Extensions.Logging.Abstractions;
+using InfiniTests.InfiniFrame.Window.Events.TestHelpers;
 
 namespace InfiniTests.InfiniFrame.Window.Events;
 // ---------------------------------------------------------------------------------------------------------------------
@@ -252,75 +253,4 @@ public class CustomSchemeResponsePipelineTests {
         .GetField("_activeCustomSchemeResponseAllocations", BindingFlags.Static | BindingFlags.NonPublic)!
         .GetValue(null)!;
 
-    private sealed class DeclaredLengthStream(long length) : Stream {
-        public override bool CanRead => true;
-        public override bool CanSeek => true;
-        public override bool CanWrite => false;
-        public override long Length => length;
-        public override long Position { get; set; }
-        public override void Flush() {}
-        public override int Read(byte[] buffer, int offset, int count) => 0;
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-        public override void SetLength(long value) => throw new NotSupportedException();
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-    }
-
-    private sealed class GeneratedBodyStream(int length) : Stream {
-        private int _position;
-
-        public override bool CanRead => true;
-        public override bool CanSeek => false;
-        public override bool CanWrite => false;
-        public override long Length => throw new NotSupportedException();
-        public override long Position {
-            get => throw new NotSupportedException();
-            set => throw new NotSupportedException();
-        }
-
-        public override int Read(byte[] buffer, int offset, int count) {
-            int bytesToRead = Math.Min(count, length - _position);
-            if (bytesToRead <= 0)
-                return 0;
-
-            Array.Fill(buffer, (byte)'x', offset, bytesToRead);
-            _position += bytesToRead;
-            return bytesToRead;
-        }
-
-        public override void Flush() {}
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-        public override void SetLength(long value) => throw new NotSupportedException();
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-    }
-
-    private sealed class GeneratedSeekableBodyStream(long length) : Stream {
-        public override bool CanRead => true;
-        public override bool CanSeek => true;
-        public override bool CanWrite => false;
-        public override long Length => length;
-        public override long Position { get; set; }
-
-        public override int Read(byte[] buffer, int offset, int count) {
-            int bytesToRead = checked((int)Math.Min(count, length - Position));
-            if (bytesToRead <= 0)
-                return 0;
-            Array.Fill(buffer, (byte)'s', offset, bytesToRead);
-            Position += bytesToRead;
-            return bytesToRead;
-        }
-
-        public override long Seek(long offset, SeekOrigin origin) {
-            Position = origin switch {
-                SeekOrigin.Begin => offset,
-                SeekOrigin.Current => checked(Position + offset),
-                SeekOrigin.End => checked(length + offset),
-                _ => throw new ArgumentOutOfRangeException(nameof(origin))
-            };
-            return Position;
-        }
-
-        public override void Flush() {}
-        public override void SetLength(long value) => throw new NotSupportedException();
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-    }
 }

@@ -11,8 +11,8 @@ namespace InfiniFrame.Window.Events;
 // Code
 // ---------------------------------------------------------------------------------------------------------------------
 public partial class InfiniFrameEvents {
-    private readonly InteropMessageChunkProtocol.Reassembler _webMessageReassembler = new();
-    private readonly RawMessageChunkProtocol.Reassembler _rawWebMessageReassembler = new();
+    private readonly InteropMessageChunkReassembler _webMessageReassembler = new();
+    private readonly RawMessageChunkReassembler _rawWebMessageReassembler = new();
 
     // -----------------------------------------------------------------------------------------------------------------
     // Methods
@@ -45,7 +45,7 @@ public partial class InfiniFrameEvents {
             int maximumMessageSizeBytes = GetMaximumMessageSizeBytes(sender);
 
             if (RawMessageChunkProtocol.IsFrame(message)) {
-                RawMessageChunkProtocol.RawChunkResult rawChunk =
+                RawMessageChunkResult rawChunk =
                     _rawWebMessageReassembler.Add(message, maximumMessageSizeBytes, origin);
                 if (rawChunk.IsInvalid) {
                     Logger.LogWarning("Rejected raw web-message chunk: {Reason}", rawChunk.Error);
@@ -61,7 +61,7 @@ public partial class InfiniFrameEvents {
             }
 
             if (InteropMessageChunkProtocol.IsFrame(message)) {
-                InteropMessageChunkProtocol.ChunkResult chunk = _webMessageReassembler.Add(message, maximumMessageSizeBytes, origin);
+                InteropMessageChunkResult chunk = _webMessageReassembler.Add(message, maximumMessageSizeBytes, origin);
                 if (chunk.IsInvalid) {
                     Logger.LogWarning("Rejected web-message chunk: {Reason}", chunk.Error);
                     return;

@@ -1,9 +1,10 @@
-﻿// ---------------------------------------------------------------------------------------------------------------------
+// ---------------------------------------------------------------------------------------------------------------------
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
 using InfiniFrame;
 using InfiniFrame.Window.Builder;
 using InfiniFrame.Window.Events;
+using InfiniTests.InfiniFrame.Window.Events.TestHelpers;
 
 namespace InfiniTests.InfiniFrame.Window.Events;
 // ---------------------------------------------------------------------------------------------------------------------
@@ -51,16 +52,4 @@ public class RegisterWebMessageReceivedHandlerTests {
         await Assert.That(origin).IsEqualTo("https://example.test");
     }
 
-    private sealed class TestService {
-        public string Id { get; } = Guid.NewGuid().ToString("N");
-    }
-
-    private sealed class TestServiceProvider : IServiceProvider {
-        private readonly Dictionary<Type, object> _services;
-        public TestServiceProvider(params object[] services) {
-            _services = services.ToDictionary(keySelector: static service => service.GetType(), elementSelector: static service => service);
-        }
-        public object? GetService(Type serviceType)
-            => _services.TryGetValue(serviceType, out object? service) ? service : null;
-    }
 }

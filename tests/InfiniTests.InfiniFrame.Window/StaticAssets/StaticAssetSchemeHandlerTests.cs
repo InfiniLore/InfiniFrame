@@ -3,8 +3,7 @@
 // ---------------------------------------------------------------------------------------------------------------------
 using InfiniFrame;
 using InfiniFrame.StaticAssets;
-using Microsoft.Extensions.FileProviders;
-using Microsoft.Extensions.Primitives;
+using RecordingFileProvider = InfiniTests.InfiniFrame.Window.StaticAssets.TestHelpers.StaticAssetSchemeHandlerRecordingFileProvider;
 
 namespace InfiniTests.InfiniFrame.Window.StaticAssets;
 // ---------------------------------------------------------------------------------------------------------------------
@@ -47,27 +46,4 @@ public class StaticAssetSchemeHandlerTests {
         await Assert.That(contentType).IsEqualTo("application/octet-stream");
     }
 
-    private sealed class RecordingFileProvider(string expectedPath, byte[] content) : IFileProvider {
-        public string? LastSubpath { get; private set; }
-
-        public IFileInfo GetFileInfo(string subpath) {
-            LastSubpath = subpath;
-            return string.Equals(subpath, expectedPath, StringComparison.Ordinal)
-                ? new MemoryFileInfo(expectedPath, content)
-                : new NotFoundFileInfo(subpath);
-        }
-
-        public IDirectoryContents GetDirectoryContents(string subpath) => NotFoundDirectoryContents.Singleton;
-        public IChangeToken Watch(string filter) => NullChangeToken.Singleton;
-    }
-
-    private sealed class MemoryFileInfo(string name, byte[] content) : IFileInfo {
-        public bool Exists => true;
-        public long Length => content.Length;
-        public string? PhysicalPath => null;
-        public string Name => name;
-        public DateTimeOffset LastModified => DateTimeOffset.UnixEpoch;
-        public bool IsDirectory => false;
-        public Stream CreateReadStream() => new MemoryStream(content, writable: false);
-    }
 }

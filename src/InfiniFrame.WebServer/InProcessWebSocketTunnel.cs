@@ -6,7 +6,6 @@ using System.Buffers;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
-using System.Threading.Channels;
 using InfiniFrame.Utilities;
 using Microsoft.AspNetCore.TestHost;
 
@@ -576,88 +575,4 @@ internal sealed class InProcessWebSocketTunnel : IAsyncDisposable {
         connection.Outgoing.Writer.TryComplete();
     }
 
-    private readonly record struct TunnelConnectionKey(Guid WindowId, string ConnectionId);
-
-    private sealed record TunnelFrameHeader(
-        string Type,
-        string Id,
-        string? Url = null,
-        string[]? Protocols = null,
-        string? Protocol = null,
-        string? MessageId = null,
-        int? FragmentIndex = null,
-        string? Opcode = null,
-        bool? End = null,
-        int? ByteCount = null,
-        int? Code = null,
-        string? Reason = null,
-        bool? WasClean = null
-    );
-
-    private sealed record OutgoingFrame(
-        string MessageId,
-        int FragmentIndex,
-        WebSocketMessageType Type,
-        byte[] Payload,
-        bool EndOfMessage,
-        bool IsClose,
-        WebSocketCloseStatus CloseStatus,
-        string CloseDescription
-    ) {
-        internal static OutgoingFrame Data(
-            string messageId,
-            int fragmentIndex,
-            WebSocketMessageType type,
-            byte[] payload,
-            bool endOfMessage
-        ) => new(messageId, fragmentIndex, type, payload, endOfMessage, false, WebSocketCloseStatus.NormalClosure, "");
-
-        internal static OutgoingFrame Close(WebSocketCloseStatus closeStatus, string description)
-            => new("", 0, WebSocketMessageType.Close, [], true, true, closeStatus, description);
-    }
-
-    private sealed class TunnelConnection(
-        IInfiniFrameWindow window,
-        TunnelConnectionKey key,
-        string origin,
-        CancellationToken serverStopping
-    ) : IDisposable {
-        private readonly ConcurrentDictionary<(string MessageId, int FragmentIndex), TaskCompletionSource>
-            _receivedFragmentAcks = new();
-
-        internal IInfiniFrameWindow Window { get; } = window;
-        internal TunnelConnectionKey Key { get; } = key;
-        internal string Origin { get; } = origin;
-        internal CancellationTokenSource Cancellation { get; } =
-            CancellationTokenSource.CreateLinkedTokenSource(serverStopping);
-        internal Channel<OutgoingFrame> Outgoing { get; } = Channel.CreateBounded<OutgoingFrame>(
-            new BoundedChannelOptions(8) {
-                SingleReader = true,
-                SingleWriter = false,
-                FullMode = BoundedChannelFullMode.Wait
-            }
-        );
-        internal WebSocket? Socket { get; set; }
-        internal Task? Runner { get; set; }
-
-        internal TaskCompletionSource ExpectReceivedFragment(string messageId, int fragmentIndex) {
-            var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            return _receivedFragmentAcks.TryAdd((messageId, fragmentIndex), completion) 
-                ? completion 
-                : throw new InvalidOperationException("Duplicate WebSocket receive fragment id");
-        }
-
-        internal void AcknowledgeReceivedFragment(string messageId, int fragmentIndex) {
-            if (_receivedFragmentAcks.TryRemove((messageId, fragmentIndex), out TaskCompletionSource? completion))
-                completion.TrySetResult();
-        }
-
-        public void Dispose() {
-            Outgoing.Writer.TryComplete();
-            Cancellation.Dispose();
-            foreach (TaskCompletionSource completion in _receivedFragmentAcks.Values)
-                completion.TrySetCanceled();
-            _receivedFragmentAcks.Clear();
-        }
-    }
 }

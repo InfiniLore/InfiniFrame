@@ -11,7 +11,7 @@ namespace InfiniTests.InfiniFrame.NativeBridge.Managed.Parameters;
 public sealed class InfiniFrameNativeApplicationParametersMarshallerTests {
     private static (int Size, bool RuntimePathPresent, bool RegistrationIdPresent, bool AppUserModelIdPresent, bool IconPresent)
         MarshalParameters(InfiniFrameNativeApplicationParameters parameters) {
-        var marshaller = new InfiniFrameNativeApplicationParametersMarshaller.ManagedToUnmanagedIn();
+        var marshaller = new InfiniFrameNativeApplicationParametersManagedToUnmanagedIn();
         marshaller.FromManaged(parameters);
         var unmanaged = marshaller.ToUnmanaged();
         (int Size, bool, bool, bool, bool) result = (
@@ -29,7 +29,7 @@ public sealed class InfiniFrameNativeApplicationParametersMarshallerTests {
     public async Task UnmanagedLayout_MatchesManagedLayout(CancellationToken ct = default) {
         // Arrange & Act
         // Assert
-        await Assert.That(Marshal.SizeOf<InfiniFrameNativeApplicationParametersMarshaller.Unmanaged>())
+        await Assert.That(Marshal.SizeOf<InfiniFrameNativeApplicationParametersUnmanaged>())
             .IsEqualTo(Marshal.SizeOf<InfiniFrameNativeApplicationParameters>());
     }
 

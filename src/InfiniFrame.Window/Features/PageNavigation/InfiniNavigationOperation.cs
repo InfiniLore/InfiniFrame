@@ -14,7 +14,7 @@ namespace InfiniFrame.Window.Features.PageNavigation;
 internal sealed class InfiniNavigationOperation {
     private const int NativeOperationResultSuperseded = 5;
     private static long _nextId;
-    private static readonly InfiniFrameNative.OperationCompletedCallback CompletionCallback = Complete;
+    private static readonly OperationCompletedCallback CompletionCallback = Complete;
     private readonly CancellationToken _cancellationToken;
     private readonly TaskCompletionSource<NavigationResult> _completion =
         new(TaskCreationOptions.RunContinuationsAsynchronously);

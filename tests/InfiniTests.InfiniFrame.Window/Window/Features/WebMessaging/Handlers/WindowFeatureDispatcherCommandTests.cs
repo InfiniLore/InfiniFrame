@@ -1,9 +1,10 @@
-﻿// ---------------------------------------------------------------------------------------------------------------------
+// ---------------------------------------------------------------------------------------------------------------------
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
 using InfiniFrame;
 using System.Text.Json;
 using InfiniFrame.Window.Features.WebMessaging.Handlers;
+using InfiniTests.InfiniFrame.Window.Features.WebMessaging.Handlers.TestHelpers;
 
 namespace InfiniTests.InfiniFrame.Window.Features.WebMessaging.Handlers;
 // ---------------------------------------------------------------------------------------------------------------------
@@ -161,5 +162,4 @@ public class WindowFeatureDispatcherCommandTests {
         => new(feature, command, managedMember, args);
     private static CommandCase Post(string feature, string command, string managedMember, string? args = null)
         => new(feature, command, managedMember, args);
-    private sealed record CommandCase(string Feature, string Command, string ManagedMember, string? Args);
 }

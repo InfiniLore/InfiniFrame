@@ -2,7 +2,7 @@
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
 using InfiniFrame;
-using InfiniFrame.Window.Events;
+using InfiniTests.InfiniFrame.Shared.Events.TestHelpers;
 
 namespace InfiniTests.InfiniFrame.Shared.Events;
 // ---------------------------------------------------------------------------------------------------------------------
@@ -246,7 +246,4 @@ public class HasInfiniFrameEventsStoreExtensionTests {
         await Assert.That(count).IsEqualTo(3);
     }
 
-    private class TestHasEventsStore : IHasInfiniFrameEventsStore {
-        public IInfiniFrameEventsStore EventsStore { get; } = new InfiniFrameEventsStore();
-    }
 }

@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using InfiniFrame.NativeBridge;
 using InfiniFrame.NativeBridge.NativeHandles;
 using Microsoft.Extensions.Logging.Abstractions;
+using InfiniTests.InfiniFrame.NativeBridge.TestHelpers;
 
 namespace InfiniTests.InfiniFrame.NativeBridge;
 // ---------------------------------------------------------------------------------------------------------------------
@@ -438,12 +439,4 @@ public class NativeInvokeTests {
         await Assert.That(executed).IsTrue();
     }
 
-    // -----------------------------------------------------------------------------------------------------------------
-    // Test Helper
-    // -----------------------------------------------------------------------------------------------------------------
-    private sealed class TestHandleOwner(IntPtr value) : INativeWindowHandleOwner {
-        private readonly NativeWindowHandle _handle = new(value, false);
-
-        public NativeHandleLease AcquireNativeHandle(NativeHandleAccess access = NativeHandleAccess.Feature) => new(_handle);
-    }
 }

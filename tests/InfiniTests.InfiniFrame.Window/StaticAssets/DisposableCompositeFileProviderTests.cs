@@ -1,10 +1,10 @@
 // ---------------------------------------------------------------------------------------------------------------------
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
-using System.Collections;
 using InfiniFrame.StaticAssets;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Primitives;
+using InfiniTests.InfiniFrame.Window.StaticAssets.TestHelpers;
 
 namespace InfiniTests.InfiniFrame.Window.StaticAssets;
 // ---------------------------------------------------------------------------------------------------------------------
@@ -197,38 +197,4 @@ public class DisposableCompositeFileProviderTests {
         }
     }
 
-    // -----------------------------------------------------------------------------------------------------------------
-    // Test Helpers
-    // -----------------------------------------------------------------------------------------------------------------
-    private sealed class NonDisposableFileProvider : IFileProvider {
-        public IDirectoryContents GetDirectoryContents(string subpath) => new TestDirectoryContents();
-        public IFileInfo GetFileInfo(string subpath) => new NotFoundFileInfo(subpath);
-        public IChangeToken Watch(string filter) => NullChangeToken.Singleton;
-    }
-
-    private sealed class RecordingDisposableFileProvider : IFileProvider, IDisposable {
-        public bool WasDisposed { get; private set; }
-
-        public void Dispose() => WasDisposed = true;
-
-        public IDirectoryContents GetDirectoryContents(string subpath) => new TestDirectoryContents();
-        public IFileInfo GetFileInfo(string subpath) => new NotFoundFileInfo(subpath);
-        public IChangeToken Watch(string filter) => NullChangeToken.Singleton;
-    }
-
-    private sealed class DisposeTrackingProvider : IFileProvider, IDisposable {
-        public int DisposeCount { get; private set; }
-
-        public void Dispose() => DisposeCount++;
-
-        public IDirectoryContents GetDirectoryContents(string subpath) => new TestDirectoryContents();
-        public IFileInfo GetFileInfo(string subpath) => new NotFoundFileInfo(subpath);
-        public IChangeToken Watch(string filter) => NullChangeToken.Singleton;
-    }
-
-    private sealed class TestDirectoryContents : IDirectoryContents {
-        public bool Exists => false;
-        public IEnumerator<IFileInfo> GetEnumerator() => Enumerable.Empty<IFileInfo>().GetEnumerator();
-        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
-    }
 }
