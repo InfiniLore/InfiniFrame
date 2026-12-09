@@ -204,7 +204,9 @@ await builder.Build().RunAsync();
 
 ## Option 3: Web Server
 
-This integration starts an ASP.NET Core web server in a background thread and opens a native window pointing at it. It's ideal when you want the full ASP.NET Core pipeline (middleware, controllers, SignalR, etc.)
+By default, this integration starts an ASP.NET Core web server in a background
+thread and opens a native window pointing at it. It's ideal when you want the
+full ASP.NET Core pipeline (middleware, controllers, SignalR, etc.).
 
 This is the network-backed Web Server integration. If you instead serve API
 requests through a custom URI scheme, that handler currently uses synchronous,
@@ -233,6 +235,34 @@ await app.RunAsync();
 ```
 
 The start URL is resolved from the server's bound address after startup, and the server shuts down with the InfiniFrame application.
+
+### In-process mode without a TCP port
+
+For applications that must not bind a loopback port, opt into the in-memory
+ASP.NET Core `TestServer`:
+
+```csharp
+var app = InfiniFrameApplication.CreateBuilder(args)
+    .WithWindow("web", static _ => { })
+    .UseWebServer("web", web => {
+        web.UseInProcessServer(); // Serves the window from app://localhost/
+        web.ConfigureWebApplication(application =>
+            application.MapGet("/api/status", () => new { ready = true }));
+    })
+    .Build();
+
+await app.RunAsync();
+```
+
+`UseInProcessServer()` is opt-in; the existing Kestrel-backed mode remains the
+default. The custom-scheme handler adapts ordinary HTTP methods, headers,
+bodies, status codes, and response headers to the ASP.NET Core pipeline without
+opening a local TCP listener. It uses synchronous, bounded request/response
+handling, so long-running endpoints can block the browser callback. WebSocket
+upgrades and streaming responses are not supported in this mode; see
+[custom-scheme transport limitations](page-navigation-feature.md#websockets-and-streaming).
+Calling `UseInProcessServer()` explicitly opts its scheme into the secure,
+authority-based custom-scheme settings needed for an application origin.
 
 ## Next Steps
 
