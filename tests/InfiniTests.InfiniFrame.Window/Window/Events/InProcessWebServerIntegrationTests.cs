@@ -383,10 +383,12 @@ public class InProcessWebServerIntegrationTests {
         const string connectionId = "0123456789abcdef0123456789abcdef";
 
         // Act
-        tunnel.HandleMessage(window, "__infiniframe:websocket-tunnel:ready:v1", "https://untrusted.example");
+        tunnel.HandleMessage(
+            window,
+            CreateTunnelFrame(new { type = "open", id = connectionId, url = "ws://localhost/socket" }),
+            "https://untrusted.example"
+        );
         await Assert.That(sentFrames.Reader.TryRead(out _)).IsFalse();
-        tunnel.HandleMessage(window, "__infiniframe:websocket-tunnel:ready:v1", origin);
-        string enabled = await sentFrames.Reader.ReadAsync(ct);
         tunnel.HandleMessage(
             window,
             CreateTunnelFrame(new {
@@ -455,7 +457,6 @@ public class InProcessWebServerIntegrationTests {
         );
 
         // Assert
-        await Assert.That(enabled).IsEqualTo(InProcessWebSocketTunnel.EnableMessage);
         using (JsonDocument openedHeader = GetTunnelHeader(opened))
             await Assert.That(openedHeader.RootElement.GetProperty("type").GetString()).IsEqualTo("open");
         await Assert.That(firstEcho + secondEcho).IsEqualTo("Hello tunnel");

@@ -9,8 +9,6 @@ import type { InfiniFrameSetup } from "../../Contracts";
 
 export const InProcessWebSocketTunnelEnableMessage =
 	"__infiniframe:websocket-tunnel:enable:v1";
-export const InProcessWebSocketTunnelReadyMessage =
-	"__infiniframe:websocket-tunnel:ready:v1";
 export const InProcessWebSocketTunnelPrefix =
 	"__infiniframe:websocket-tunnel:v1\n";
 
@@ -55,7 +53,6 @@ export function installInProcessWebSocketTunnelSupport(setup: InfiniFrameSetup):
 	if (setup.inProcessWebSocketTunnelSupportInitialized) return;
 	setup.inProcessWebSocketTunnelSupportInitialized = true;
 	registerInternalWebMessageHandler(handleInternalMessage);
-	window.infiniframe?.host?.postText?.(InProcessWebSocketTunnelReadyMessage);
 }
 
 function handleInternalMessage(message: string): boolean {

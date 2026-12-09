@@ -175,10 +175,11 @@ jobs:
                     echo "Inspecting package: $PACKAGE"
 
                     DLL_PATH="runtimes/win-x64/native/InfiniFrame.Native.dll"
+                    CONTENTS="$(unzip -Z1 "$PACKAGE")"
 
-                    if ! unzip -l "$PACKAGE" | grep -q "$DLL_PATH"; then
-                        echo "❌ Missing $DLL_PATH in package"
-                        exit 1
+                    if ! grep -Fqx -- "$DLL_PATH" <<< "$CONTENTS"; then
+                      echo "❌ Missing $DLL_PATH in package"
+                      exit 1
                     fi
 
                     mkdir -p ./tmp/native-check

@@ -18,7 +18,6 @@ namespace InfiniFrame.WebServer;
 /// <summary>Relays opt-in browser WebSockets to a TestServer WebSocket endpoint over bounded web-message fragments.</summary>
 internal sealed class InProcessWebSocketTunnel : IAsyncDisposable {
     internal const string EnableMessage = "__infiniframe:websocket-tunnel:enable:v1";
-    private const string ReadyMessage = "__infiniframe:websocket-tunnel:ready:v1";
     private const string FramePrefix = "__infiniframe:websocket-tunnel:v1\n";
     private const int MaximumControlPayloadBytes = 64 * 1024;
     private const long MaximumWebSocketMessageBytes = 256L * 1024 * 1024;
@@ -44,18 +43,8 @@ internal sealed class InProcessWebSocketTunnel : IAsyncDisposable {
     }
 
     internal void HandleMessage(IInfiniFrameWindow window, string message, string? origin) {
-        if (!IsTrustedOrigin(origin))
-            return;
-        if (string.Equals(message, ReadyMessage, StringComparison.Ordinal)) {
-            try {
-                window.SendWebMessageText(EnableMessage);
-            }
-            catch (Exception exception) when (exception is ObjectDisposedException or InvalidOperationException) {
-                // A closing window may not accept the enable response.
-            }
-            return;
-        }
-        if (!message.StartsWith(FramePrefix, StringComparison.Ordinal))
+        if (!IsTrustedOrigin(origin)
+            || !message.StartsWith(FramePrefix, StringComparison.Ordinal))
             return;
 
         int separator = message.IndexOf('\n', FramePrefix.Length);

@@ -18,6 +18,9 @@ namespace InfiniFrame.WebServer;
 // Code
 // ---------------------------------------------------------------------------------------------------------------------
 public static class InfiniFrameApplicationWebServerExtensions {
+    // Must match JsHandlerNames.WindowReady, which is internal to InfiniFrame.Js.
+    private const string WindowReadyMessageId = "__infiniframe:ready";
+
     extension(InfiniFrameApplicationBuilder builder) {
         public InfiniFrameApplicationBuilder UseWebServer(
             Action<InfiniFrameWebServerConfiguration> configure
@@ -100,6 +103,22 @@ public static class InfiniFrameApplicationWebServerExtensions {
                                 windowBuilder.RegisterRawWebMessageReceivedHandler(
                                     (window, message, origin) => tunnel.HandleMessage(window, message, origin)
                                 );
+                                Action<IInfiniFrameWindow, string?>? existingReadyHandler =
+                                    windowBuilder.EventsStore.WebMessagePostData.Snapshot
+                                        .GetValueOrDefault(WindowReadyMessageId);
+                                windowBuilder.RegisterWebMessagePostHandler(WindowReadyMessageId, (window, payload) => {
+                                    existingReadyHandler?.Invoke(window, payload);
+                                    _ = Task.Run(() => {
+                                        try {
+                                            window.SendWebMessageText(InProcessWebSocketTunnel.EnableMessage);
+                                        }
+                                        catch (Exception exception) when (
+                                            exception is ObjectDisposedException or InvalidOperationException
+                                        ) {
+                                            // A closing window may not accept the tunnel-enable message.
+                                        }
+                                    });
+                                });
                                 windowBuilder.RegisterWindowClosedHandler(window => tunnel.CloseWindow(window.Id));
                                 windowBuilder.RegisterGetWebMessageHandler();
                                 InfiniFrameUriSecurityPolicyRegistry.ConfigureForBuilder(

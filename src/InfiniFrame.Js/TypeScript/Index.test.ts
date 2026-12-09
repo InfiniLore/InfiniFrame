@@ -17,7 +17,7 @@ describe("Index", () => {
 		vi.resetModules();
 	});
 
-	it("does not recreate the InfiniFrame API or resend startup messages when loaded twice", async () => {
+	it("does not recreate the InfiniFrame API or resend ready when loaded twice", async () => {
 		const postMessage = vi.fn();
 		window.chrome = {
 			webview: {
@@ -33,7 +33,6 @@ describe("Index", () => {
 		await import("./Index");
 
 		expect(window.infiniframe).toBe(firstInfiniFrame);
-		// One host-ready message and one tunnel-support handshake are sent on the first load only.
-		expect(postMessage).toHaveBeenCalledTimes(2);
+		expect(postMessage).toHaveBeenCalledTimes(1);
 	});
 });
