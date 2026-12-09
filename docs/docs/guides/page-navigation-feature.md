@@ -156,6 +156,16 @@ builder.RegisterCustomSchemeHandler(
 
 The callback is synchronous and uses bounded buffering. Request bodies are limited to 16 MiB, with up to 128 headers and 32 KiB of combined request-header text. The request body stream is valid only during the callback. Response bodies are limited to 256 MiB; InfiniFrame consumes and disposes the response stream before returning to the native browser callback.
 
+Custom-scheme handlers can inspect incoming `Cookie` headers and return
+`Set-Cookie` headers, but InfiniFrame does not provide a cookie jar or guarantee
+that a WebView will persist a cookie from a custom-scheme response and send it
+on the next request. The current WebView2 integration test observes that a
+`Set-Cookie` response from a custom scheme is not sent on the next request;
+Linux/WebKitGTK and macOS/WKWebView behavior still requires validation. Do not
+rely on automatic cookie authentication for custom schemes; use an
+application-owned token/header strategy or the network-backed Web Server
+integration when standard HTTP cookie semantics are required.
+
 ### CORS and platform behavior
 
 When CORS is enabled, InfiniFrame adds `Access-Control-Allow-Origin`, `Access-Control-Allow-Credentials`, and `Vary: Origin` only for an allowed origin. A disallowed origin receives no CORS allow headers.
