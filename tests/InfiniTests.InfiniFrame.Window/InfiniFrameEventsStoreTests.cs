@@ -34,6 +34,8 @@ public class InfiniFrameEventsStoreTests {
         await Assert.That(store.WebMessageGetData).IsNotNull();
         await Assert.That(store.FileDropped).IsNotNull();
         await Assert.That(store.CustomScheme).IsNotNull();
+        await Assert.That(store.CustomSchemeRequestHandlers).IsNotNull();
+        await Assert.That(store.CustomSchemeRegistrationOptions).IsNotNull();
         await Assert.That(store.NavigationStarting).IsNotNull();
     }
 
@@ -85,13 +87,24 @@ public class InfiniFrameEventsStoreTests {
         var source = new InfiniFrameEventsStore();
         var target = new InfiniFrameEventsStore();
         source.CustomScheme.Add("app", handler: (_, _) => (null, null));
+        source.CustomSchemeRequestHandlers.Add("assets", handler: (_, _) => new CustomSchemeResponse());
+        source.CustomSchemeRegistrationOptions.Add("assets", new CustomSchemeOptions {
+            EnableCors = true,
+            AllowedOrigins = ["https://trusted.example"]
+        });
 
         // Act
         source.CopyTo(target);
 
         // Assert
         bool hasCustomScheme = target.CustomScheme.ContainsKey("app");
+        bool hasRequestAwareScheme = target.CustomSchemeRequestHandlers.ContainsKey("assets");
+        bool hasOptions = target.CustomSchemeRegistrationOptions.Snapshot.TryGetValue("assets", out CustomSchemeOptions? options);
         await Assert.That(hasCustomScheme).IsTrue();
+        await Assert.That(hasRequestAwareScheme).IsTrue();
+        await Assert.That(hasOptions).IsTrue();
+        await Assert.That(options!.EnableCors).IsTrue();
+        await Assert.That(options.AllowedOrigins).IsEquivalentTo(["https://trusted.example"]);
     }
 
     [Test]

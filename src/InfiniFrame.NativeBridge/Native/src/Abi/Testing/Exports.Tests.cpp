@@ -87,6 +87,8 @@ EXPORTED InteropStatus InfiniFrameNativeTests_NativeParametersReturnAsIs(
                     ? DuplicateString(params->CustomSchemeNames[i])
                     : nullptr;
             }
+            (*new_params)->CustomSchemeRegistrationOptionsJson =
+                DuplicateString(params->CustomSchemeRegistrationOptionsJson);
             (*new_params)->CustomSchemeHandler = params->CustomSchemeHandler;
             (*new_params)->NavigationStartingHandler = params->NavigationStartingHandler;
 
@@ -165,6 +167,7 @@ EXPORTED InteropStatus InfiniFrameNativeTests_FreeInitParams(InfiniFrameWindowIn
             for (size_t i = 0; i < InfiniFrameWindowInitParams::MaxCustomSchemeNames; ++i) {
                 delete[] params->CustomSchemeNames[i];
             }
+            delete[] params->CustomSchemeRegistrationOptionsJson;
             delete[] params->MenuBarJson;
 
             delete params;
@@ -233,7 +236,17 @@ EXPORTED InteropStatus InfiniFrameNativeTests_ConsumeCustomSchemeResponse(
             auto callback = reinterpret_cast<WebResourceRequestedCallback>(callbackPointer);
             CustomSchemeResponse response{};
             char testUrl[] = "test://platform-abi";
-            const int handled = callback(testUrl, &response);
+            CustomSchemeRequest request{
+                .StructSize = sizeof(CustomSchemeRequest),
+                .AbiVersion = CustomSchemeRequest::CurrentAbiVersion,
+                .UriUtf8 = testUrl,
+                .MethodUtf8 = "GET",
+                .Headers = nullptr,
+                .HeaderCount = 0,
+                .Body = nullptr,
+                .BodyLength = 0
+            };
+            const int handled = callback(&request, &response);
             infiniframe::CustomSchemeResponseLease responseLease(response);
             if (handled == 0 || !infiniframe::IsValidBufferedCustomSchemeResponse(response))
                 return;

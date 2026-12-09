@@ -144,6 +144,9 @@ public struct InfiniFrameNativeWindowParameters() {
     [MarshalAs(UnmanagedType.ByValArray, SizeConst = 16)]
     internal IntPtr[] CustomSchemeNames = new IntPtr[16];
 
+    /// <summary>JSON map containing per-scheme security and origin configuration.</summary>
+    internal string? CustomSchemeRegistrationOptionsJson;
+
     ///<summary>Set by InfiniFrameOptionsBuilder</summary>
     [MarshalAs(UnmanagedType.FunctionPtr)]
     internal CppWebResourceRequestedCallback? CustomSchemeHandler;

@@ -41,17 +41,34 @@ public class CustomSchemeResponseAbiTests {
     }
 
     [Test]
-    public async Task Layout_MatchesNativeVersionOneAbi(CancellationToken ct = default) {
+    public async Task Layout_MatchesNativeVersionTwoAbi(CancellationToken ct = default) {
         // Arrange
         // Act
         int expectedSize = IntPtr.Size == 8 ? 72 : 48;
 
         // Assert
-        await Assert.That(Marshal.SizeOf<CustomSchemeResponse>()).IsEqualTo(expectedSize);
-        await Assert.That(Marshal.OffsetOf<CustomSchemeResponse>(nameof(CustomSchemeResponse.ContentLength)).ToInt32())
+        await Assert.That(Marshal.SizeOf<CustomSchemeResponseDescriptor>()).IsEqualTo(expectedSize);
+        await Assert.That(Marshal.OffsetOf<CustomSchemeResponseDescriptor>(nameof(CustomSchemeResponseDescriptor.ContentLength)).ToInt32())
             .IsEqualTo(16);
-        await Assert.That(Marshal.OffsetOf<CustomSchemeResponse>(nameof(CustomSchemeResponse.Body)).ToInt32())
+        await Assert.That(Marshal.OffsetOf<CustomSchemeResponseDescriptor>(nameof(CustomSchemeResponseDescriptor.Body)).ToInt32())
             .IsEqualTo(24);
+    }
+
+    [Test]
+    public async Task RequestLayout_MatchesNativeVersionOneAbi(CancellationToken ct = default) {
+        // Arrange
+        // Act
+        // Assert
+        if (IntPtr.Size == 8) {
+            await Assert.That(Marshal.SizeOf<CustomSchemeRequestDescriptor>()).IsEqualTo(56);
+            await Assert.That(Marshal.OffsetOf<CustomSchemeRequestDescriptor>(
+                nameof(CustomSchemeRequestDescriptor.Body)).ToInt32()).IsEqualTo(40);
+            await Assert.That(Marshal.SizeOf<CustomSchemeHeaderDescriptor>()).IsEqualTo(16);
+        }
+
+#pragma warning disable TUnitAssertions0005
+        await Assert.That(CustomSchemeRequestDescriptor.CurrentAbiVersion).IsEqualTo(1U);
+#pragma warning restore TUnitAssertions0005
     }
 
     [Test]
@@ -60,10 +77,10 @@ public class CustomSchemeResponseAbiTests {
         // Assert
 #pragma warning disable TUnitAssertions0005
 
-        await Assert.That(CustomSchemeResponse.CurrentAbiVersion).IsEqualTo(1U);
-        await Assert.That(CustomSchemeResponse.BufferedBodyKind).IsEqualTo(1U);
-        await Assert.That(CustomSchemeResponse.MaxBufferedBodyBytes).IsLessThanOrEqualTo((ulong)int.MaxValue);
-        await Assert.That(CustomSchemeResponse.MaxContentTypeBytes).IsEqualTo(1024);
+        await Assert.That(CustomSchemeResponseDescriptor.CurrentAbiVersion).IsEqualTo(2U);
+        await Assert.That(CustomSchemeResponseDescriptor.BufferedBodyKind).IsEqualTo(1U);
+        await Assert.That(CustomSchemeResponseDescriptor.MaxBufferedBodyBytes).IsLessThanOrEqualTo((ulong)int.MaxValue);
+        await Assert.That(CustomSchemeResponseDescriptor.MaxContentTypeBytes).IsEqualTo(1024);
 
 #pragma warning restore TUnitAssertions0005
     }
@@ -99,7 +116,7 @@ public class CustomSchemeResponseAbiTests {
         await Assert.That(Volatile.Read(ref releaseCount)).IsEqualTo(requestCount);
         return;
 
-        int Response(string _, ref CustomSchemeResponse value) {
+        int Response(ref CustomSchemeRequestDescriptor _, ref CustomSchemeResponseDescriptor value) {
             return CreateResponse(releaseCallback, ref value);
         }
     }
@@ -141,28 +158,36 @@ public class CustomSchemeResponseAbiTests {
         await Assert.That(Volatile.Read(ref releaseCount)).IsEqualTo(requestCount);
         return;
 
-        int Response(string _, ref CustomSchemeResponse value) {
+        int Response(ref CustomSchemeRequestDescriptor _, ref CustomSchemeResponseDescriptor value) {
             return CreateResponse(releaseCallback, ref value);
         }
     }
 
     // ReSharper disable once RedundantAssignment
-    private static int CreateResponse(IntPtr releaseCallback, ref CustomSchemeResponse response) {
+    private static int CreateResponse(IntPtr releaseCallback, ref CustomSchemeResponseDescriptor response) {
         byte[] contentType = [.. "application/test\0"u8];
+        byte[] reasonPhrase = [.. "OK\0"u8];
+        byte[] headers = [0];
         const int bodyLength = 4;
-        IntPtr storage = Marshal.AllocCoTaskMem(bodyLength + contentType.Length);
+        IntPtr storage = Marshal.AllocCoTaskMem(bodyLength + contentType.Length + reasonPhrase.Length + headers.Length);
         Marshal.Copy(new byte[] { 1, 2, 3, 4 }, 0, storage, bodyLength);
         Marshal.Copy(contentType, 0, IntPtr.Add(storage, bodyLength), contentType.Length);
-        response = new CustomSchemeResponse {
-            StructSize = (uint)Marshal.SizeOf<CustomSchemeResponse>(),
-            AbiVersion = CustomSchemeResponse.CurrentAbiVersion,
+        IntPtr reasonPointer = IntPtr.Add(storage, bodyLength + contentType.Length);
+        Marshal.Copy(reasonPhrase, 0, reasonPointer, reasonPhrase.Length);
+        IntPtr headersPointer = IntPtr.Add(reasonPointer, reasonPhrase.Length);
+        Marshal.Copy(headers, 0, headersPointer, headers.Length);
+        response = new CustomSchemeResponseDescriptor {
+            StructSize = (uint)Marshal.SizeOf<CustomSchemeResponseDescriptor>(),
+            AbiVersion = CustomSchemeResponseDescriptor.CurrentAbiVersion,
             StatusCode = 200,
-            BodyKind = CustomSchemeResponse.BufferedBodyKind,
+            BodyKind = CustomSchemeResponseDescriptor.BufferedBodyKind,
             ContentLength = bodyLength,
             Body = storage,
             ContentTypeUtf8 = IntPtr.Add(storage, bodyLength),
             OwnerContext = storage,
-            Release = releaseCallback
+            Release = releaseCallback,
+            ReasonPhraseUtf8 = reasonPointer,
+            HeadersUtf8 = headersPointer
         };
         return 1;
     }

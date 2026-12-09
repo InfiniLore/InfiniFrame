@@ -14,6 +14,7 @@
 #include "Runtime/Internal/Operations/NativeOperation.h"
 #include "Runtime/Internal/Operations/NavigationOperation.h"
 #include "Runtime/Internal/Operations/DialogOperation.h"
+#include "Runtime/Internal/WebView/CustomSchemeRegistrationOptions.h"
 // ---------------------------------------------------------------------------------------------------------------------
 // Code
 // ---------------------------------------------------------------------------------------------------------------------
@@ -61,6 +62,8 @@ struct CommonWindowState {
     NavigationStartingCallback _navigationStartingCallback = nullptr;
     FileDroppedCallback _fileDroppedCallback = nullptr;
     bool _dragDropEnabled = false;
+    std::string _customSchemeRegistrationOptionsJson;
+    std::unordered_map<std::string, infiniframe::CustomSchemeRegistrationOptions> _customSchemeRegistrationOptions;
 
     // -----------------------------------------------------------------------------------------------------------------
     // Feature flags

@@ -2,6 +2,7 @@
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using InfiniFrame;
 using InfiniFrame.NativeBridge.Parameters.Window;
 using InfiniFrame.Window.Builder;
@@ -32,6 +33,44 @@ public class RegisterCustomSchemeHandlerTests {
             .Where(ptr => ptr != IntPtr.Zero)
             .Any(ptr => string.Equals(Marshal.PtrToStringAnsi(ptr), "app", StringComparison.Ordinal));
         await Assert.That(foundInNativeParameters).IsTrue();
+    }
+
+    [Test]
+    public async Task AtBuilderStage_CustomSchemeSecurityOptionsAreSerializedWithoutImplicitSecurity(CancellationToken ct = default) {
+        // Arrange
+        var builder = InfiniFrameWindowBuilder.Create();
+        builder.RegisterCustomSchemeHandler(
+            "remote-assets",
+            new CustomSchemeOptions {
+                HasAuthorityComponent = true,
+                TreatAsSecure = true,
+                EnableCors = true,
+                AllowedOrigins = ["https://trusted.example"]
+            },
+            (_, _) => new CustomSchemeResponse()
+        );
+        builder.RegisterCustomSchemeHandler("private-assets", EmptyHandler);
+        builder.RegisterCustomSchemeHandler("app", EmptyHandler);
+        InfiniFrameNativeWindowParameters nativeParameters = builder.CollectNativeParameters();
+        var events = new InfiniFrameEvents(builder.EventsStore, NullLogger<InfiniFrameEvents>.Instance);
+        events.AssignToNativeParameters(ref nativeParameters);
+
+        // Act
+        using JsonDocument options = JsonDocument.Parse(nativeParameters.CustomSchemeRegistrationOptionsJson!);
+        JsonElement remote = options.RootElement.GetProperty("remote-assets");
+        JsonElement privateScheme = options.RootElement.GetProperty("private-assets");
+        JsonElement app = options.RootElement.GetProperty("app");
+
+        // Assert
+        await Assert.That(remote.GetProperty("HasAuthorityComponent").GetBoolean()).IsTrue();
+        await Assert.That(remote.GetProperty("TreatAsSecure").GetBoolean()).IsTrue();
+        await Assert.That(remote.GetProperty("EnableCors").GetBoolean()).IsTrue();
+        await Assert.That(remote.GetProperty("AllowedOrigins")[0].GetString()).IsEqualTo("https://trusted.example");
+        await Assert.That(privateScheme.GetProperty("HasAuthorityComponent").GetBoolean()).IsFalse();
+        await Assert.That(privateScheme.GetProperty("TreatAsSecure").GetBoolean()).IsFalse();
+        await Assert.That(privateScheme.GetProperty("EnableCors").GetBoolean()).IsFalse();
+        await Assert.That(app.GetProperty("HasAuthorityComponent").GetBoolean()).IsTrue();
+        await Assert.That(app.GetProperty("TreatAsSecure").GetBoolean()).IsTrue();
     }
 
     [Test]

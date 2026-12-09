@@ -125,6 +125,7 @@ internal static class InfiniFrameNativeWindowParametersMarshaller {
         internal IntPtr CustomSchemeNames13;
         internal IntPtr CustomSchemeNames14;
         internal IntPtr CustomSchemeNames15;
+        internal IntPtr CustomSchemeRegistrationOptionsJson;
         internal IntPtr CustomSchemeHandler;
         internal IntPtr NavigationStartingHandler;
 
@@ -277,6 +278,7 @@ internal static class InfiniFrameNativeWindowParametersMarshaller {
                 CustomSchemeNames13 = GetCustomSchemeName(managed.CustomSchemeNames, 13),
                 CustomSchemeNames14 = GetCustomSchemeName(managed.CustomSchemeNames, 14),
                 CustomSchemeNames15 = GetCustomSchemeName(managed.CustomSchemeNames, 15),
+                CustomSchemeRegistrationOptionsJson = ToUtf8Ptr(managed.CustomSchemeRegistrationOptionsJson),
                 CustomSchemeHandler = ToFunctionPtr(managed.CustomSchemeHandler),
                 NavigationStartingHandler = ToFunctionPtr(managed.NavigationStartingHandler),
 
@@ -356,6 +358,7 @@ internal static class InfiniFrameNativeWindowParametersMarshaller {
             Marshal.FreeCoTaskMem(_unmanaged.UserAgent);
             Marshal.FreeCoTaskMem(_unmanaged.BrowserControlInitParameters);
             Marshal.FreeCoTaskMem(_unmanaged.DefaultNotificationIcon);
+            Marshal.FreeCoTaskMem(_unmanaged.CustomSchemeRegistrationOptionsJson);
             Marshal.FreeCoTaskMem(_unmanaged.MenuBarJson);
 
             // Release retained delegate references to allow GC.

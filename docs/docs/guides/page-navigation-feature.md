@@ -110,37 +110,60 @@ window.RegisterNavigationStartingHandler((window, args) => {
 
 ## Custom URL Schemes
 
-You can intercept requests for custom URL schemes (e.g. `app://`) and serve content from C# code. This is useful for loading local assets or implementing a virtual file system.
+You can intercept requests for custom URL schemes (e.g. `app://`) and serve content from C# code. The existing URI-only handler remains available:
 
 ```csharp
-builder.RegisterCustomSchemeHandler("app", (sender, scheme, url, out string? contentType) => {
-    contentType = "text/html";
-    var html = "<html><body>Hello from custom scheme</body></html>";
-    return new MemoryStream(Encoding.UTF8.GetBytes(html));
-});
+builder.RegisterCustomSchemeHandler(
+    "app",
+    (window, uri) => (new MemoryStream(Encoding.UTF8.GetBytes("<h1>Hello</h1>")), "text/html")
+);
 ```
 
 - Up to 16 custom schemes can be registered before `Build()` is called.
 - Additional handlers can be added after `Build()` via `window.RegisterCustomSchemeHandler(...)`.
 - Scheme names are lowercased automatically.
 
-### CORS and same-origin policy
+### Request-aware handlers and security options
 
-Custom scheme responses automatically include CORS headers when the request originates from the same origin (same scheme, host, and port). This allows `fetch()` and `XMLHttpRequest` to work without disabling web security.
+Request-aware handlers can read the method, headers, and buffered body, and return a status, headers, and body:
 
-**Same-origin behavior** (e.g., `app://localhost` page fetching `app://localhost/data.json`):
-- `Access-Control-Allow-Origin: app://localhost`
-- `Access-Control-Allow-Credentials: true`
-- `Vary: Origin`
+```csharp
+builder.RegisterCustomSchemeHandler(
+    "assets",
+    new CustomSchemeOptions {
+        HasAuthorityComponent = true,
+        TreatAsSecure = true,
+        EnableCors = true,
+        AllowedOrigins = ["https://trusted.example"]
+    },
+    (window, request) => {
+        string payload = request.Body is null
+            ? ""
+            : new StreamReader(request.Body, leaveOpen: true).ReadToEnd();
 
-**Cross-origin behavior** (e.g., `https://example.com` page fetching `app://localhost/data.json`):
-- No CORS headers are added
-- The browser engine may block the request entirely depending on web security settings
+        return new CustomSchemeResponse {
+            StatusCode = 200,
+            Headers = new Dictionary<string, string[]> {
+                ["Content-Type"] = ["application/json"]
+            },
+            Body = new MemoryStream(Encoding.UTF8.GetBytes(payload))
+        };
+    }
+);
+```
+
+`CustomSchemeOptions` is applied at window creation. `app` retains its compatibility defaults (`HasAuthorityComponent`, secure-context treatment, and CORS enabled for `app://localhost`). Other schemes default to non-secure, no authority component, and CORS disabled; opt in explicitly. `AllowedOrigins` is an exact origin allow-list. With CORS enabled and the list empty, only same-origin requests receive CORS response headers.
+
+The callback is synchronous and uses bounded buffering. Request bodies are limited to 16 MiB, with up to 128 headers and 32 KiB of combined request-header text. The request body stream is valid only during the callback. Response bodies are limited to 256 MiB; InfiniFrame consumes and disposes the response stream before returning to the native browser callback.
+
+### CORS and platform behavior
+
+When CORS is enabled, InfiniFrame adds `Access-Control-Allow-Origin`, `Access-Control-Allow-Credentials`, and `Vary: Origin` only for an allowed origin. A disallowed origin receives no CORS allow headers.
 
 **Platform notes:**
-- **Windows (WebView2):** CORS headers are built via `BuildCustomSchemeResponseHeaders` and set on the `ICoreWebView2WebResourceResponse`. The `app` scheme is registered with `TreatAsSecure(TRUE)` and `HasAuthorityComponent(TRUE)`.
-- **Linux (WebKitGTK):** The `app` scheme is registered as CORS-enabled via `webkit_security_manager_register_uri_scheme_as_cors_enabled()`. WebKitGTK handles CORS header injection natively.
-- **macOS (WKWebView):** CORS headers are built in the `UrlSchemeHandler` delegate using the same `IsSameOrigin` logic as Windows.
+- **Windows (WebView2):** Supports authority-component, secure-context, and allowed-origin registration. Very old WebView2 runtimes may not support custom-scheme registration options.
+- **Linux (WebKitGTK):** Supports secure-context and CORS scheme flags, but does not expose an equivalent authority-component setting.
+- **macOS (WKWebView):** Does not expose equivalent secure-context or authority-component registration controls; InfiniFrame still applies configured CORS response headers.
 
 ## Navigation Result
 

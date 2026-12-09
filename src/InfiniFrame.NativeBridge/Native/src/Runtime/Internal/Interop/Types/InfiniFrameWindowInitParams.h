@@ -53,6 +53,7 @@ struct InfiniFrameWindowInitParams {
 
     // ── Custom scheme support ──────────────────────────────────────────────
     const char* CustomSchemeNames[MaxCustomSchemeNames]; // NOLINT(*-avoid-c-arrays)
+    const char* CustomSchemeRegistrationOptionsJson;
     WebResourceRequestedCallback CustomSchemeHandler;
     NavigationStartingCallback NavigationStartingHandler;
 

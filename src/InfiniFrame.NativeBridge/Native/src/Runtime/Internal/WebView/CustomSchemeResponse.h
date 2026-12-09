@@ -4,23 +4,102 @@
 // ---------------------------------------------------------------------------------------------------------------------
 #include <algorithm>
 #include <string>
+#include <string_view>
 #include <cstddef>
 #include <cstring>
+#include <utility>
+#include <vector>
 
 #include "Runtime/Internal/Interop/Types/CustomSchemeResponse.h"
 // ---------------------------------------------------------------------------------------------------------------------
-// Cross-platform CORS/header helper for custom-scheme responses.
+// Cross-platform response validation and header helpers for custom schemes.
 //
 // Each platform's WebView has its own response API (ICoreWebView2WebResourceResponse on
 // Windows, webkit_uri_scheme_request_finish on Linux, WKURLSchemeTask on macOS), but the
-// CORS header policy is identical: reflect an origin only when it has the same
-// scheme/host/effective-port tuple as the requested resource.
+// bounded response metadata and same-origin helper are shared. Managed callback responses
+// apply their configured origin policy before these native APIs receive the headers.
 //
 // Usage:
 //   auto headers = infiniframe::BuildCustomSchemeResponseHeaders<wchar_t>(contentType, uri, origin);
 // ---------------------------------------------------------------------------------------------------------------------
 namespace infiniframe {
     static constexpr std::size_t MaxCustomSchemeContentTypeBytes = 1024;
+    static constexpr std::size_t MaxCustomSchemeReasonPhraseBytes = 1024;
+    static constexpr std::size_t MaxCustomSchemeResponseHeadersBytes = 32768;
+    static constexpr std::size_t MaxCustomSchemeRequestHeaders = 128;
+    static constexpr uint64_t MaxCustomSchemeRequestBodyBytes = 16ULL * 1024ULL * 1024ULL;
+
+    inline bool IsValidCustomSchemeHeaderName(std::string_view name) {
+        if (name.empty())
+            return false;
+        for (const unsigned char character : name) {
+            const bool alphaNumeric = (character >= 'A' && character <= 'Z')
+                || (character >= 'a' && character <= 'z')
+                || (character >= '0' && character <= '9');
+            const bool punctuation = character == '!' || character == '#' || character == '$'
+                || character == '%' || character == '&' || character == '\'' || character == '*'
+                || character == '+' || character == '-' || character == '.' || character == '^'
+                || character == '_' || character == '`' || character == '|' || character == '~';
+            if (!alphaNumeric && !punctuation)
+                return false;
+        }
+        return true;
+    }
+
+    inline bool IsValidCustomSchemeHeaderValue(std::string_view value) {
+        for (const unsigned char character : value) {
+            if ((character < 0x20 && character != '\t') || character == 0x7f)
+                return false;
+        }
+        return true;
+    }
+
+    inline bool IsValidCustomSchemeField(const char* value, std::size_t maximumLength) {
+        if (value == nullptr)
+            return false;
+        const auto* terminator = static_cast<const char*>(std::memchr(value, '\0', maximumLength + 1));
+        if (terminator == nullptr || terminator == value)
+            return false;
+        for (const char* current = value; current != terminator; ++current) {
+            const auto character = static_cast<unsigned char>(*current);
+            if (character < 0x20 || character == 0x7f)
+                return false;
+        }
+        return true;
+    }
+
+    inline std::vector<std::pair<std::string, std::string>> ParseCustomSchemeResponseHeaders(
+        std::string_view headerBlock
+    ) {
+        std::vector<std::pair<std::string, std::string>> result;
+        if (headerBlock.size() > MaxCustomSchemeResponseHeadersBytes)
+            return result;
+
+        std::size_t lineStart = 0;
+        while (lineStart < headerBlock.size()) {
+            std::size_t lineEnd = headerBlock.find("\r\n", lineStart);
+            if (lineEnd == std::string_view::npos)
+                lineEnd = headerBlock.size();
+            std::string_view line = headerBlock.substr(lineStart, lineEnd - lineStart);
+            std::size_t separator = line.find(':');
+            if (separator == std::string_view::npos || separator == 0)
+                return {};
+            std::string name(line.substr(0, separator));
+            std::size_t valueStart = separator + 1;
+            if (valueStart < line.size() && line[valueStart] == ' ')
+                valueStart++;
+            std::string value(line.substr(valueStart));
+            if (name.size() > 1024 || value.size() > MaxCustomSchemeResponseHeadersBytes ||
+                !IsValidCustomSchemeHeaderName(name) || !IsValidCustomSchemeHeaderValue(value))
+                return {};
+            result.emplace_back(std::move(name), std::move(value));
+            if (result.size() > MaxCustomSchemeRequestHeaders)
+                return {};
+            lineStart = lineEnd + (lineEnd < headerBlock.size() ? 2 : 0);
+        }
+
+        return result;
+    }
 
     /** Calls the producer-provided release function exactly once on every native exit path. */
     class CustomSchemeResponseLease final {
@@ -42,9 +121,9 @@ namespace infiniframe {
         CustomSchemeResponse& _response;
     };
 
-    /** Validate the complete v1 buffered-response prefix before dereferencing producer-owned pointers. */
+    /** Validate the complete v2 buffered response before dereferencing producer-owned pointers. */
     inline bool IsValidBufferedCustomSchemeResponse(const CustomSchemeResponse& response) noexcept {
-        constexpr std::size_t requiredSize = offsetof(CustomSchemeResponse, ReservedRead);
+        constexpr std::size_t requiredSize = sizeof(CustomSchemeResponse);
         if (response.StructSize < requiredSize ||
             response.AbiVersion != CustomSchemeResponse::CurrentAbiVersion ||
             response.BodyKind != static_cast<uint32_t>(CustomSchemeBodyKind::Buffered) ||
@@ -52,11 +131,15 @@ namespace infiniframe {
             response.ContentLength > CustomSchemeResponse::MaxBufferedBodyBytes ||
             (response.ContentLength != 0 && response.Body == nullptr) ||
             response.ContentTypeUtf8 == nullptr ||
+            response.ReasonPhraseUtf8 == nullptr ||
+            response.HeadersUtf8 == nullptr ||
             response.OwnerContext == nullptr || response.Release == nullptr) {
             return false;
         }
 
-        return std::memchr(response.ContentTypeUtf8, '\0', MaxCustomSchemeContentTypeBytes + 1) != nullptr;
+        return IsValidCustomSchemeField(response.ContentTypeUtf8, MaxCustomSchemeContentTypeBytes)
+            && IsValidCustomSchemeField(response.ReasonPhraseUtf8, MaxCustomSchemeReasonPhraseBytes)
+            && std::memchr(response.HeadersUtf8, '\0', MaxCustomSchemeResponseHeadersBytes + 1) != nullptr;
     }
 
     template <typename CharT>
@@ -156,13 +239,19 @@ namespace infiniframe {
     std::basic_string<CharT> BuildCustomSchemeResponseHeaders(
         const std::basic_string<CharT>& contentType,
         const std::basic_string<CharT>& resourceUri,
-        const std::basic_string<CharT>& requestOrigin
+        const std::basic_string<CharT>& requestOrigin,
+        const std::basic_string<CharT>& additionalHeaders = {},
+        const bool addSameOriginCors = true
         ) {
         using T = SchemeResponseTraits<CharT>;
         std::basic_string<CharT> h;
         h += T::ContentTypePrefix;
         h += contentType;
-        if (IsSameOrigin(resourceUri, requestOrigin)) {
+        if (!additionalHeaders.empty()) {
+            h += T::CrLf;
+            h += additionalHeaders;
+        }
+        if (addSameOriginCors && IsSameOrigin(resourceUri, requestOrigin)) {
             h += T::CrLf;
             h += T::AllowOriginPrefix;
             h += requestOrigin;

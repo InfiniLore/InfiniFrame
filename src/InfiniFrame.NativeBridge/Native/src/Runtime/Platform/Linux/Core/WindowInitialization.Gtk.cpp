@@ -98,6 +98,12 @@ void InfiniFrameWindow::Impl::InitializeFromParams(const InfiniFrameWindowInitPa
     common._dragDropEnabled = initParams->DragDropEnabled;
 
     common._customSchemeNames.clear();
+    common._customSchemeRegistrationOptionsJson = initParams->CustomSchemeRegistrationOptionsJson != nullptr
+        ? initParams->CustomSchemeRegistrationOptionsJson
+        : "";
+    common._customSchemeRegistrationOptions = infiniframe::ParseCustomSchemeRegistrationOptions(
+        common._customSchemeRegistrationOptionsJson
+    );
     for (auto* customSchemeName : initParams->CustomSchemeNames) {
         if (customSchemeName == nullptr) {
             continue;

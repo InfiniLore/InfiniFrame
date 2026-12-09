@@ -2,6 +2,10 @@
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
 #include <WebView2EnvironmentOptions.h>
+#include <array>
+#include <string>
+#include <utility>
+#include <vector>
 
 #include "Runtime/Platform/Windows/Window.Win32.Context.h"
 #include "Runtime/Internal/WebView/CustomSchemeResponse.h"
@@ -12,10 +16,13 @@
 using namespace Microsoft::WRL;
 
 bool InfiniFrameWindow::RegisterCustomSchemesOnOptions(ICoreWebView2EnvironmentOptions* options) {
-    bool requiresAppSchemeRegistration = std::any_of(
-        m_impl->common._customSchemeNames.begin(), m_impl->common._customSchemeNames.end(),
-        [](const std::wstring& schemeName) {
-            return _wcsicmp(schemeName.c_str(), L"app") == 0;
+    bool requiresCustomSchemeRegistration = std::any_of(
+        m_impl->common._customSchemeRegistrationOptions.begin(),
+        m_impl->common._customSchemeRegistrationOptions.end(),
+        [](const auto& entry) {
+            const auto& schemeOptions = entry.second;
+            return schemeOptions.HasAuthorityComponent || schemeOptions.TreatAsSecure
+                || schemeOptions.EnableCors || !schemeOptions.AllowedOrigins.empty();
         }
         );
     bool appSchemeRegistrationSupported = false;
@@ -33,13 +40,27 @@ bool InfiniFrameWindow::RegisterCustomSchemesOnOptions(ICoreWebView2EnvironmentO
                 if (!registration)
                     continue;
 
-                // Only the embedded-assets scheme uses app://localhost/... and should be
-                // treated as secure with an authority component.
-                if (_wcsicmp(schemeName.c_str(), L"app") == 0) {
-                    registration->put_HasAuthorityComponent(TRUE);
-                    registration->put_TreatAsSecure(TRUE);
-                    LPCWSTR allowedOrigins[] = {L"app://localhost"};
-                    registration->SetAllowedOrigins(1, allowedOrigins);
+                const std::string schemeUtf8 = WideToUtf8(schemeName.c_str());
+                const auto schemeOptions = m_impl->common._customSchemeRegistrationOptions.find(schemeUtf8);
+                if (schemeOptions != m_impl->common._customSchemeRegistrationOptions.end()) {
+                    registration->put_HasAuthorityComponent(
+                        schemeOptions->second.HasAuthorityComponent ? TRUE : FALSE
+                    );
+                    registration->put_TreatAsSecure(schemeOptions->second.TreatAsSecure ? TRUE : FALSE);
+                    if (!schemeOptions->second.AllowedOrigins.empty()) {
+                        std::vector<std::wstring> allowedOrigins;
+                        std::vector<LPCWSTR> allowedOriginPointers;
+                        allowedOrigins.reserve(schemeOptions->second.AllowedOrigins.size());
+                        allowedOriginPointers.reserve(schemeOptions->second.AllowedOrigins.size());
+                        for (const std::string& allowedOrigin : schemeOptions->second.AllowedOrigins)
+                            allowedOrigins.emplace_back(Utf8ToWide(allowedOrigin.c_str()));
+                        for (const std::wstring& allowedOrigin : allowedOrigins)
+                            allowedOriginPointers.push_back(allowedOrigin.c_str());
+                        registration->SetAllowedOrigins(
+                            static_cast<UINT32>(allowedOriginPointers.size()),
+                            allowedOriginPointers.data()
+                        );
+                    }
                 }
                 registrations.emplace_back(registration);
             }
@@ -57,10 +78,10 @@ bool InfiniFrameWindow::RegisterCustomSchemesOnOptions(ICoreWebView2EnvironmentO
         }
     }
 
-    if (requiresAppSchemeRegistration && !appSchemeRegistrationSupported) {
+    if (requiresCustomSchemeRegistration && !appSchemeRegistrationSupported) {
         MessageBox(
             m_impl->_hWnd,
-            L"This app requires WebView2 custom scheme registration for app://localhost/. Please update "
+            L"This app requires WebView2 custom scheme registration options. Please update "
             L"WebView2 Runtime to a version that supports ICoreWebView2EnvironmentOptions4.",
             L"WebView2 Runtime Too Old", MB_OK | MB_ICONERROR
             );
@@ -100,6 +121,7 @@ void InfiniFrameWindow::AttachCustomSchemeHandler() {
                 if (m_impl->_isClosingOrClosed.load(std::memory_order_acquire))
                     return S_OK;
 
+                try {
                 wil::com_ptr<ICoreWebView2WebResourceRequest> req;
                 if (FAILED(args->get_Request(&req)) || !req)
                     return S_OK;
@@ -107,11 +129,11 @@ void InfiniFrameWindow::AttachCustomSchemeHandler() {
                 wil::unique_cotaskmem_string uri;
                 req->get_Uri(&uri);
                 std::wstring uriString = uri.get();
-                wil::com_ptr<ICoreWebView2HttpRequestHeaders> requestHeaders;
+                wil::com_ptr<ICoreWebView2HttpRequestHeaders> requestHeaderCollection;
                 std::wstring requestOrigin;
-                if (SUCCEEDED(req->get_Headers(&requestHeaders)) && requestHeaders) {
+                if (SUCCEEDED(req->get_Headers(&requestHeaderCollection)) && requestHeaderCollection) {
                     wil::unique_cotaskmem_string originHeaderValue;
-                    if (SUCCEEDED(requestHeaders->GetHeader(L"Origin", &originHeaderValue)) &&
+                    if (SUCCEEDED(requestHeaderCollection->GetHeader(L"Origin", &originHeaderValue)) &&
                         originHeaderValue.get() != nullptr &&
                         originHeaderValue.get()[0] != L'\0') {
                         requestOrigin = originHeaderValue.get();
@@ -148,17 +170,108 @@ void InfiniFrameWindow::AttachCustomSchemeHandler() {
 
                     if (it != m_impl->common._customSchemeNames.end() &&
                         m_impl->common._customSchemeCallback != nullptr) {
+                        wil::unique_cotaskmem_string method;
+                        if (FAILED(req->get_Method(&method)) || method.get() == nullptr)
+                            return S_OK;
+
+                        std::vector<std::pair<std::string, std::string>> copiedHeaders;
+                        wil::com_ptr<ICoreWebView2HttpRequestHeaders> allHeaders;
+                        wil::com_ptr<ICoreWebView2HttpHeadersCollectionIterator> headerIterator;
+                        bool tooManyHeaders = false;
+                        std::size_t totalHeaderBytes = 0;
+                        if (SUCCEEDED(req->get_Headers(&allHeaders)) && allHeaders
+                            && SUCCEEDED(allHeaders->GetIterator(&headerIterator)) && headerIterator) {
+                            BOOL hasHeader = FALSE;
+                            if (SUCCEEDED(headerIterator->get_HasCurrentHeader(&hasHeader))) {
+                                while (hasHeader) {
+                                    if (copiedHeaders.size() >= CustomSchemeRequest::MaxHeaderCount) {
+                                        tooManyHeaders = true;
+                                        break;
+                                    }
+                                    wil::unique_cotaskmem_string name;
+                                    wil::unique_cotaskmem_string value;
+                                    if (FAILED(headerIterator->GetCurrentHeader(&name, &value))
+                                        || name.get() == nullptr || value.get() == nullptr)
+                                        break;
+                                    std::string headerName = WideToUtf8(name.get());
+                                    std::string headerValue = WideToUtf8(value.get());
+                                    totalHeaderBytes += headerName.size() + headerValue.size();
+                                    if (totalHeaderBytes > CustomSchemeRequest::MaxHeaderBytes) {
+                                        tooManyHeaders = true;
+                                        break;
+                                    }
+                                    copiedHeaders.emplace_back(std::move(headerName), std::move(headerValue));
+                                    if (FAILED(headerIterator->MoveNext(&hasHeader)))
+                                        break;
+                                }
+                            }
+                        }
+                        if (tooManyHeaders) {
+                            wil::com_ptr<IStream> emptyBody;
+                            emptyBody.attach(SHCreateMemStream(nullptr, 0));
+                            wil::com_ptr<ICoreWebView2WebResourceResponse> oversizedResponse;
+                            if (emptyBody && SUCCEEDED(m_impl->_webviewEnvironment->CreateWebResourceResponse(
+                                    emptyBody.get(), 431, L"Request Header Fields Too Large",
+                                    L"Content-Type: text/plain; charset=utf-8\r\n", &oversizedResponse))
+                                && oversizedResponse)
+                                args->put_Response(oversizedResponse.get());
+                            return S_OK;
+                        }
+
+                        std::vector<CustomSchemeHeader> requestHeaders;
+                        requestHeaders.reserve(copiedHeaders.size());
+                        for (const auto& [name, value] : copiedHeaders)
+                            requestHeaders.push_back({name.c_str(), value.c_str()});
+
+                        std::vector<uint8_t> requestBody;
+                        wil::com_ptr<IStream> requestContent;
+                        if (SUCCEEDED(req->get_Content(&requestContent)) && requestContent) {
+                            std::array<uint8_t, 8192> buffer{};
+                            while (true) {
+                                ULONG bytesRead = 0;
+                                if (FAILED(requestContent->Read(buffer.data(), static_cast<ULONG>(buffer.size()), &bytesRead)))
+                                    return S_OK;
+                                if (bytesRead == 0)
+                                    break;
+                                if (requestBody.size() + bytesRead > CustomSchemeRequest::MaxBodyBytes) {
+                                    wil::com_ptr<IStream> emptyBody;
+                                    emptyBody.attach(SHCreateMemStream(nullptr, 0));
+                                    wil::com_ptr<ICoreWebView2WebResourceResponse> oversizedResponse;
+                                    if (emptyBody && SUCCEEDED(m_impl->_webviewEnvironment->CreateWebResourceResponse(
+                                            emptyBody.get(), 413, L"Payload Too Large",
+                                            L"Content-Type: text/plain; charset=utf-8\r\n", &oversizedResponse))
+                                        && oversizedResponse)
+                                        args->put_Response(oversizedResponse.get());
+                                    return S_OK;
+                                }
+                                requestBody.insert(requestBody.end(), buffer.begin(), buffer.begin() + bytesRead);
+                            }
+                        }
+
                         CustomSchemeResponse managedResponse{};
                         auto uriUtf8 = WideToUtf8(uriString.c_str());
+                        auto methodUtf8 = WideToUtf8(method.get());
+                        CustomSchemeRequest request{
+                            .StructSize = sizeof(CustomSchemeRequest),
+                            .AbiVersion = CustomSchemeRequest::CurrentAbiVersion,
+                            .UriUtf8 = uriUtf8.c_str(),
+                            .MethodUtf8 = methodUtf8.c_str(),
+                            .Headers = requestHeaders.empty() ? nullptr : requestHeaders.data(),
+                            .HeaderCount = static_cast<uint32_t>(requestHeaders.size()),
+                            .Body = requestBody.empty() ? nullptr : requestBody.data(),
+                            .BodyLength = static_cast<uint64_t>(requestBody.size())
+                        };
                         const int handled = m_impl->common._customSchemeCallback(
-                            uriUtf8.c_str(), &managedResponse
-                            );
+                            &request, &managedResponse
+                        );
                         infiniframe::CustomSchemeResponseLease responseLease(managedResponse);
                         if (handled == 0 || !infiniframe::IsValidBufferedCustomSchemeResponse(managedResponse))
                             return S_OK;
 
                         std::wstring contentTypeWS = Utf8ToWide(managedResponse.ContentTypeUtf8);
-                        if (contentTypeWS.empty())
+                        std::wstring reasonPhraseWS = Utf8ToWide(managedResponse.ReasonPhraseUtf8);
+                        std::wstring additionalHeadersWS = Utf8ToWide(managedResponse.HeadersUtf8);
+                        if (contentTypeWS.empty() || reasonPhraseWS.empty())
                             return S_OK;
 
                         wil::com_ptr<IStream> dataStream;
@@ -172,11 +285,11 @@ void InfiniFrameWindow::AttachCustomSchemeHandler() {
 
                         wil::com_ptr<ICoreWebView2WebResourceResponse> response;
                         auto responseHeaders = infiniframe::BuildCustomSchemeResponseHeaders<wchar_t>(
-                            contentTypeWS, uriString, requestOrigin
+                            contentTypeWS, uriString, requestOrigin, additionalHeadersWS, false
                             );
                         if (SUCCEEDED(
                             m_impl->_webviewEnvironment->CreateWebResourceResponse(
-                                dataStream.get(), static_cast<int>(managedResponse.StatusCode), L"OK",
+                                dataStream.get(), static_cast<int>(managedResponse.StatusCode), reasonPhraseWS.c_str(),
                                 responseHeaders.c_str(), &response
                                 )) && response) {
                             args->put_Response(response.get());
@@ -185,6 +298,15 @@ void InfiniFrameWindow::AttachCustomSchemeHandler() {
                 }
 
                 return S_OK;
+                }
+                catch (const std::exception& ex) {
+                    OutputDebugStringA(ex.what());
+                    return E_FAIL;
+                }
+                catch (...) {
+                    OutputDebugStringA("Unhandled exception in custom scheme request callback.");
+                    return E_FAIL;
+                }
             }
             ).Get(),
         &webResourceRequestedToken

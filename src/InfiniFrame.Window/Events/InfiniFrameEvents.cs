@@ -43,7 +43,7 @@ public partial class InfiniFrameEvents : IInfiniFrameEvents {
         ResizedHandler = (width, height) => InvokeNativeCallback("window resized", callback: () => OnSizeChanged(width, height));
         RestoredHandler = () => InvokeNativeCallback("window restored", OnRestored);
         WebMessageReceivedHandler = (message, origin) => InvokeNativeCallback("web message received", callback: () => OnWebMessageReceived(message, origin));
-        CustomSchemeHandler = OnCustomScheme;
+        CustomSchemeHandler = OnCustomSchemeNative;
         NavigationStartingHandler = (url, isUserInitiated, isRedirect, isMainFrame) =>
             InvokeNativeCallback("navigation starting", callback: () => OnNavigationStarting(url, isUserInitiated, isRedirect, isMainFrame), fallback: static () => (byte)0);
         FileDroppedHandler = (pathsPtr, count, x, y) =>

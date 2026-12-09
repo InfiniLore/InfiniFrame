@@ -68,6 +68,7 @@ internal sealed class InfiniFrameNativeWindowParametersEqualityComparer : IEqual
             }
         }
         else if (x.CustomSchemeNames != y.CustomSchemeNames) return false;
+        if (x.CustomSchemeRegistrationOptionsJson != y.CustomSchemeRegistrationOptionsJson) return false;
 
         // Window geometry
         if (x.Left != y.Left) return false;

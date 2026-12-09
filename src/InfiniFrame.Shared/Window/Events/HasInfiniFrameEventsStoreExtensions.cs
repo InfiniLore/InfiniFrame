@@ -259,17 +259,85 @@ public static class HasInfiniFrameEventsStoreExtensions {
     /// <exception cref="ArgumentException">Thrown if no scheme or handler was provided</exception>
     /// <exception cref="InvalidOperationException">Thrown if more than 16 custom schemes were set</exception>
     public static IInfiniFrameWindowBuilder RegisterCustomSchemeHandler(this IInfiniFrameWindowBuilder builder, string scheme, Func<IInfiniFrameWindow, string, (Stream? Data, string? ContentType)> handler) {
-        if (string.IsNullOrWhiteSpace(scheme)) throw new ArgumentException("A scheme must be provided. (for example 'app' or 'custom'");
-
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrWhiteSpace(scheme);
         ArgumentNullException.ThrowIfNull(handler);
 
         string schemeLower = scheme.ToLowerInvariant();
-
-        if (builder.EventsStore.CustomScheme.Count > 15 && !builder.EventsStore.CustomScheme.ContainsKey(schemeLower))
-            throw new InvalidOperationException("No more than 16 custom schemes can be set prior to initialization. Additional handlers can be added after initialization.");
-
+        ValidateCustomSchemeCapacity(builder.EventsStore, schemeLower);
+        AddDefaultCustomSchemeOptions(builder.EventsStore, schemeLower);
         builder.EventsStore.CustomScheme.Add(schemeLower, handler);
 
+        return builder;
+    }
+
+    /// <summary>
+    ///     Registers a request-aware custom scheme handler and its per-scheme security options.
+    /// </summary>
+    /// <remarks>
+    ///     Security registration options are applied during window creation. On WKWebView, secure-context and
+    ///     authority-component controls are not exposed by the platform; CORS headers are still handled by InfiniFrame.
+    /// </remarks>
+    /// <param name="builder">The window builder.</param>
+    /// <param name="scheme">The custom scheme name.</param>
+    /// <param name="options">Explicit authority, secure-context, and allowed-origin settings.</param>
+    /// <param name="handler">The synchronous request handler.</param>
+    /// <returns>The builder for chaining.</returns>
+    public static IInfiniFrameWindowBuilder RegisterCustomSchemeHandler(
+        this IInfiniFrameWindowBuilder builder,
+        string scheme,
+        CustomSchemeOptions options,
+        Func<IInfiniFrameWindow, CustomSchemeRequest, CustomSchemeResponse> handler
+    ) {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrWhiteSpace(scheme);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(handler);
+
+        string schemeLower = scheme.ToLowerInvariant();
+        ValidateCustomSchemeOptions(options);
+        ValidateCustomSchemeCapacity(builder.EventsStore, schemeLower);
+        builder.EventsStore.CustomSchemeRegistrationOptions.Add(schemeLower, CopyCustomSchemeOptions(options));
+        builder.EventsStore.CustomSchemeRequestHandlers.Add(schemeLower, handler);
+        return builder;
+    }
+
+    /// <summary>Registers a bounded, request-aware custom-scheme handler with default security settings.</summary>
+    public static IInfiniFrameWindowBuilder RegisterCustomSchemeRequestHandler(
+        this IInfiniFrameWindowBuilder builder,
+        string scheme,
+        Func<IInfiniFrameWindow, CustomSchemeRequest, CustomSchemeResponse> handler
+    ) {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrWhiteSpace(scheme);
+        ArgumentNullException.ThrowIfNull(handler);
+
+        string schemeLower = scheme.ToLowerInvariant();
+        ValidateCustomSchemeCapacity(builder.EventsStore, schemeLower);
+        AddDefaultCustomSchemeOptions(builder.EventsStore, schemeLower);
+        builder.EventsStore.CustomSchemeRequestHandlers.Add(schemeLower, handler);
+        return builder;
+    }
+
+    /// <summary>
+    ///     Registers a URI-only handler with explicit per-scheme security options.
+    /// </summary>
+    public static IInfiniFrameWindowBuilder RegisterCustomSchemeHandler(
+        this IInfiniFrameWindowBuilder builder,
+        string scheme,
+        CustomSchemeOptions options,
+        Func<IInfiniFrameWindow, string, (Stream? Data, string? ContentType)> handler
+    ) {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentException.ThrowIfNullOrWhiteSpace(scheme);
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(handler);
+
+        string schemeLower = scheme.ToLowerInvariant();
+        ValidateCustomSchemeOptions(options);
+        ValidateCustomSchemeCapacity(builder.EventsStore, schemeLower);
+        builder.EventsStore.CustomSchemeRegistrationOptions.Add(schemeLower, CopyCustomSchemeOptions(options));
+        builder.EventsStore.CustomScheme.Add(schemeLower, handler);
         return builder;
     }
 
@@ -281,8 +349,9 @@ public static class HasInfiniFrameEventsStoreExtensions {
     /// <param name="handler">The handler to invoke when the scheme is encountered.</param>
     /// <returns>The current <see cref="IInfiniFrameWindow" /> instance.</returns>
     public static IInfiniFrameWindow RegisterCustomSchemeHandler(this IInfiniFrameWindow window, string scheme, Func<IInfiniFrameWindow, string, (Stream? Data, string? ContentType)> handler) {
-        if (string.IsNullOrWhiteSpace(scheme)) throw new ArgumentException("A scheme must be provided. (for example 'app' or 'custom'");
-
+        ArgumentNullException.ThrowIfNull(window);
+        ArgumentException.ThrowIfNullOrWhiteSpace(scheme);
+        ArgumentNullException.ThrowIfNull(handler);
         string schemeLower = scheme.ToLowerInvariant();
 
         ILogger logger = window.ServiceProvider?.GetService(typeof(ILogger)) as ILogger ?? NullLogger.Instance;
@@ -294,8 +363,81 @@ public static class HasInfiniFrameEventsStoreExtensions {
             InfiniFrameNative.AddCustomSchemeName,
             schemeLower
         );
+        AddDefaultCustomSchemeOptions(window.Events.EventsStore, schemeLower);
         window.Events.EventsStore.CustomScheme.Add(schemeLower, handler);
         return window;
+    }
+
+    /// <summary>Registers a bounded, request-aware custom-scheme handler on an initialized window.</summary>
+    /// <remarks>
+    ///     Native scheme security options are fixed at window creation. Use the builder overload when those options
+    ///     need to be configured.
+    /// </remarks>
+    public static IInfiniFrameWindow RegisterCustomSchemeRequestHandler(
+        this IInfiniFrameWindow window,
+        string scheme,
+        Func<IInfiniFrameWindow, CustomSchemeRequest, CustomSchemeResponse> handler
+    ) {
+        ArgumentNullException.ThrowIfNull(window);
+        ArgumentException.ThrowIfNullOrWhiteSpace(scheme);
+        ArgumentNullException.ThrowIfNull(handler);
+        string schemeLower = scheme.ToLowerInvariant();
+
+        ILogger logger = window.ServiceProvider?.GetService(typeof(ILogger)) as ILogger ?? NullLogger.Instance;
+        NativeInvoke.InvokeSyncWithValidation(
+            logger,
+            window,
+            window.ManagedThreadId,
+            InfiniFrameNative.AddCustomSchemeName,
+            schemeLower
+        );
+        AddDefaultCustomSchemeOptions(window.Events.EventsStore, schemeLower);
+        window.Events.EventsStore.CustomSchemeRequestHandlers.Add(schemeLower, handler);
+        return window;
+    }
+
+    private static void ValidateCustomSchemeCapacity(IInfiniFrameEventsStore eventsStore, string scheme) {
+        HashSet<string> registeredSchemes = eventsStore.CustomScheme.Snapshot.Keys
+            .Concat(eventsStore.CustomSchemeRequestHandlers.Snapshot.Keys)
+            .ToHashSet(StringComparer.Ordinal);
+        if (!registeredSchemes.Contains(scheme) && registeredSchemes.Count >= 16)
+            throw new InvalidOperationException(
+                "No more than 16 custom schemes can be set prior to initialization. Additional handlers can be added after initialization."
+            );
+    }
+
+    private static void AddDefaultCustomSchemeOptions(IInfiniFrameEventsStore eventsStore, string scheme) {
+        if (!eventsStore.CustomSchemeRegistrationOptions.ContainsKey(scheme))
+            eventsStore.CustomSchemeRegistrationOptions.Add(scheme, GetDefaultCustomSchemeOptions(scheme));
+    }
+
+    private static CustomSchemeOptions GetDefaultCustomSchemeOptions(string scheme)
+        => string.Equals(scheme, "app", StringComparison.OrdinalIgnoreCase)
+            ? CustomSchemeOptions.ApplicationDefaults
+            : new CustomSchemeOptions();
+
+    private static CustomSchemeOptions CopyCustomSchemeOptions(CustomSchemeOptions options)
+        => options with {
+            AllowedOrigins = Array.AsReadOnly(options.AllowedOrigins.ToArray())
+        };
+
+    private static void ValidateCustomSchemeOptions(CustomSchemeOptions options) {
+        if (options.AllowedOrigins is null)
+            throw new ArgumentException("AllowedOrigins cannot be null.", nameof(options));
+        if (options.AllowedOrigins.Count > 64)
+            throw new ArgumentOutOfRangeException(nameof(options), "No more than 64 custom-scheme origins can be allowed.");
+
+        foreach (string origin in options.AllowedOrigins) {
+            if (string.IsNullOrWhiteSpace(origin)
+                || !Uri.TryCreate(origin, UriKind.Absolute, out Uri? uri)
+                || uri.UserInfo.Length != 0
+                || uri.Query.Length != 0
+                || uri.Fragment.Length != 0
+                || (uri.AbsolutePath.Length > 1 && uri.AbsolutePath.Trim('/') != string.Empty)) {
+                throw new ArgumentException($"Allowed origin '{origin}' is not a valid origin.", nameof(options));
+            }
+        }
+
     }
 
     /// <summary>

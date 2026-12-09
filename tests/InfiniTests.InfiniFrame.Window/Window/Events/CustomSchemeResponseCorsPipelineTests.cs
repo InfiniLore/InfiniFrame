@@ -19,7 +19,7 @@ public class CustomSchemeResponseCorsPipelineTests {
         // Arrange
         InfiniFrameEvents events = CreateEvents((_, _) => (
             new MemoryStream([.. "test"u8]), "application/json"));
-        var response = new CustomSchemeResponse();
+        var response = new CustomSchemeResponseDescriptor();
 
         // Act
         int handled = events.OnCustomScheme("app://localhost/data.json", ref response);
@@ -52,7 +52,7 @@ public class CustomSchemeResponseCorsPipelineTests {
         // Arrange
         InfiniFrameEvents events = CreateEvents((_, _) => (
             new MemoryStream([.. "test"u8]), "application/json"));
-        var response = new CustomSchemeResponse();
+        var response = new CustomSchemeResponseDescriptor();
 
         // Act
         int handled = events.OnCustomScheme("app://localhost/data.json", ref response);
@@ -84,7 +84,7 @@ public class CustomSchemeResponseCorsPipelineTests {
         // Arrange
         InfiniFrameEvents events = CreateEvents((_, _) => (
             new MemoryStream([.. "test"u8]), "text/html"));
-        var response = new CustomSchemeResponse();
+        var response = new CustomSchemeResponseDescriptor();
 
         // Act
         int handled = events.OnCustomScheme("app://localhost/page.html", ref response);
@@ -114,7 +114,7 @@ public class CustomSchemeResponseCorsPipelineTests {
         // Arrange
         InfiniFrameEvents events = CreateEvents((_, _) => (
             new MemoryStream([.. "test"u8]), "application/octet-stream"));
-        var response = new CustomSchemeResponse();
+        var response = new CustomSchemeResponseDescriptor();
 
         // Act
         int handled = events.OnCustomScheme("app://localhost/data.bin", ref response);
@@ -144,7 +144,7 @@ public class CustomSchemeResponseCorsPipelineTests {
         // Arrange
         InfiniFrameEvents events = CreateEvents((_, _) => (
             new MemoryStream([.. "test"u8]), "text/plain"));
-        var response = new CustomSchemeResponse();
+        var response = new CustomSchemeResponseDescriptor();
 
         // Act
         int handled = events.OnCustomScheme("app://localhost/page.txt", ref response);
@@ -174,8 +174,8 @@ public class CustomSchemeResponseCorsPipelineTests {
         // Arrange
         InfiniFrameEvents events = CreateEvents((_, _) => (
             new MemoryStream([.. "test"u8]), "text/html"));
-        var responseA = new CustomSchemeResponse();
-        var responseB = new CustomSchemeResponse();
+        var responseA = new CustomSchemeResponseDescriptor();
+        var responseB = new CustomSchemeResponseDescriptor();
 
         // Act
         int handledA = events.OnCustomScheme("app://localhost/a", ref responseA);
@@ -221,7 +221,7 @@ public class CustomSchemeResponseCorsPipelineTests {
         return events;
     }
 
-    private static void Release(ref CustomSchemeResponse response) {
+    private static void Release(ref CustomSchemeResponseDescriptor response) {
         if (response.OwnerContext == IntPtr.Zero) return;
         var release = Marshal.GetDelegateForFunctionPointer<CppReleaseCustomSchemeResponseCallback>(response.Release);
         release(response.OwnerContext);
