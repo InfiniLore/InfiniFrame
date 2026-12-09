@@ -64,7 +64,7 @@ internal sealed class PipeResponseBodyStream(
             return 0;
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 
-        using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(
             cancellationToken,
             lifetime.RequestCancellationToken
         );

@@ -308,7 +308,7 @@ internal sealed class InProcessWebSocketTunnel : IAsyncDisposable {
         string? activeMessageId = null;
         int expectedFragmentIndex = 0;
         long activeMessageBytes = 0;
-        WebSocketMessageType activeMessageType = WebSocketMessageType.Text;
+        var activeMessageType = WebSocketMessageType.Text;
         await foreach (OutgoingFrame frame in connection.Outgoing.Reader.ReadAllAsync(
             connection.Cancellation.Token
         ).ConfigureAwait(false)) {
@@ -369,7 +369,7 @@ internal sealed class InProcessWebSocketTunnel : IAsyncDisposable {
         string? activeMessageId = null;
         int fragmentIndex = 0;
         long activeMessageBytes = 0;
-        WebSocketMessageType activeMessageType = WebSocketMessageType.Text;
+        var activeMessageType = WebSocketMessageType.Text;
         Decoder? decoder = null;
         try {
             while (!connection.Cancellation.IsCancellationRequested) {

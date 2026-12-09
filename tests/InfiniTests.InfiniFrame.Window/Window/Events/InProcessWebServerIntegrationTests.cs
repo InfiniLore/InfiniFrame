@@ -28,7 +28,7 @@ public class InProcessWebServerIntegrationTests {
         // Arrange
         var result = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var pageScriptStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using InfiniFrameTestServer server = await InfiniFrameTestServer.CreateAsync(
+        await using var server = await InfiniFrameTestServer.CreateAsync(
             cancellationToken: ct,
             inProcessScheme: "app",
             mapStaticAssets: false,
@@ -403,7 +403,7 @@ public class InProcessWebServerIntegrationTests {
         await application.StartAsync(ct);
 
         var sentFrames = Channel.CreateUnbounded<string>();
-        Guid windowId = Guid.NewGuid();
+        var windowId = Guid.NewGuid();
         var windowMock = MockFactory.CreateWindowMock();
         var featuresMock = MockFactory.CreateFeaturesMock();
         var messagingMock = MockFactory.CreateWebMessagingMock();
@@ -533,7 +533,7 @@ public class InProcessWebServerIntegrationTests {
         string connectionToken = negotiateDocument.RootElement.GetProperty("connectionToken").GetString()!;
 
         var sentFrames = Channel.CreateUnbounded<string>();
-        Guid windowId = Guid.NewGuid();
+        var windowId = Guid.NewGuid();
         var windowMock = MockFactory.CreateWindowMock();
         var featuresMock = MockFactory.CreateFeaturesMock();
         var messagingMock = MockFactory.CreateWebMessagingMock();

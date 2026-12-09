@@ -66,7 +66,7 @@ public partial class InfiniFrameEvents {
             int headerStride = Marshal.SizeOf<CustomSchemeHeaderDescriptor>();
             for (int index = 0; index < request.HeaderCount; index++) {
                 IntPtr headerPointer = IntPtr.Add(request.Headers, checked(index * headerStride));
-                CustomSchemeHeaderDescriptor header = Marshal.PtrToStructure<CustomSchemeHeaderDescriptor>(headerPointer);
+                var header = Marshal.PtrToStructure<CustomSchemeHeaderDescriptor>(headerPointer);
                 string name = Marshal.PtrToStringUTF8(header.NameUtf8)
                     ?? throw new InvalidDataException("Native custom-scheme request header name is invalid.");
                 string value = Marshal.PtrToStringUTF8(header.ValueUtf8)
