@@ -239,11 +239,13 @@ internal sealed class InProcessWebSocketTunnel : IAsyncDisposable {
         string[] protocols
     ) {
         try {
+            string knownOrigin = connection.Origin;
+            
             WebSocketClient client = _testServer.CreateWebSocketClient();
             foreach (string protocol in protocols)
                 client.SubProtocols.Add(protocol);
             client.ConfigureRequest = request =>
-                request.Headers.Origin = connection.Origin;
+                request.Headers.Origin = knownOrigin;
 
             WebSocket socket = await client.ConnectAsync(
                 webSocketUri,
@@ -636,9 +638,9 @@ internal sealed class InProcessWebSocketTunnel : IAsyncDisposable {
 
         internal TaskCompletionSource ExpectReceivedFragment(string messageId, int fragmentIndex) {
             var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            if (!_receivedFragmentAcks.TryAdd((messageId, fragmentIndex), completion))
-                throw new InvalidOperationException("Duplicate WebSocket receive fragment id");
-            return completion;
+            return _receivedFragmentAcks.TryAdd((messageId, fragmentIndex), completion) 
+                ? completion 
+                : throw new InvalidOperationException("Duplicate WebSocket receive fragment id");
         }
 
         internal void AcknowledgeReceivedFragment(string messageId, int fragmentIndex) {

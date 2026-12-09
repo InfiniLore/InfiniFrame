@@ -6,8 +6,8 @@ using System.IO.Pipelines;
 using InfiniFrame.Application;
 using InfiniFrame.Security;
 using InfiniFrame.Window.Features.WebMessaging.Handlers;
-using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Primitives;
 
@@ -72,7 +72,7 @@ public static class InfiniFrameApplicationWebServerExtensions {
                         WebApplication server = configuration.BuildApplication();
                         webApplication = server;
                         await server.StartAsync(ct).ConfigureAwait(false);
-                        if (configuration.InProcessScheme is { } scheme) {
+                        if (configuration.InProcessScheme is {} scheme) {
                             Uri origin = new($"{scheme}://localhost/");
                             TestServer testServer = server.GetTestServer();
                             CancellationToken serverStopping = server.Services
@@ -91,7 +91,7 @@ public static class InfiniFrameApplicationWebServerExtensions {
                                 windowBuilder.RegisterCustomSchemeHandler(
                                     scheme,
                                     options,
-                                    (_, request) => DispatchInProcessRequest(
+                                    handler: (_, request) => DispatchInProcessRequest(
                                         testServer,
                                         request,
                                         configuration.InProcessRequestTimeout,
@@ -106,7 +106,7 @@ public static class InfiniFrameApplicationWebServerExtensions {
                                         .GetValueOrDefault(WindowReadyMessageId);
                                 windowBuilder.RegisterWebMessagePostHandler(
                                     WindowReadyMessageId,
-                                    (window, payload) => {
+                                    handler: (window, payload) => {
                                         existingReadyHandler?.Invoke(window, payload);
                                         _ = Task.Run(() => tunnel.EnableWindowAsync(window));
                                     }
@@ -196,17 +196,22 @@ public static class InfiniFrameApplicationWebServerExtensions {
         long? knownRequestBodyLength = request.Body?.CanSeek == true
             ? checked(request.Body.Length - request.Body.Position)
             : null;
-        Task<HttpContext> requestTask;
+        
+        CancellationToken lifetimeRequestCancellationToken = lifetime.RequestCancellationToken;
+        Action completedCallback = lifetime.RequestCompleted;
+        
         try {
-            requestTask = Task.Run(() => testServer.SendAsync(
-                    httpContext => {
+            Task<HttpContext> requestTask = Task.Run(function: () => testServer.SendAsync(
+                    configureContext: httpContext => {
                         httpContext.Request.Method = request.Method;
                         httpContext.Request.Scheme = uri.Scheme;
                         httpContext.Request.Host = new HostString(uri.Authority);
                         httpContext.Request.Path = PathString.FromUriComponent(uri.AbsolutePath);
                         httpContext.Request.QueryString = QueryString.FromUriComponent(uri.Query);
-                        foreach ((string name, string[] values) in request.Headers)
+                        foreach ((string name, string[] values) in request.Headers) {
                             httpContext.Request.Headers[name] = new StringValues(values);
+                        }
+
                         if (requestPipe is not null) {
                             if (!httpContext.Request.Headers.ContainsKey("Content-Length")
                                 && knownRequestBodyLength.HasValue)
@@ -226,12 +231,12 @@ public static class InfiniFrameApplicationWebServerExtensions {
                             return Task.CompletedTask;
                         });
                     },
-                    lifetime.RequestCancellationToken
+                    lifetimeRequestCancellationToken
                 ),
                 CancellationToken.None
             );
             _ = requestTask.ContinueWith(
-                task => {
+                continuationAction: task => {
                     if (task.IsFaulted) {
                         Exception exception = task.Exception?.GetBaseException()
                             ?? new InvalidOperationException("The in-process HTTP request failed.");
@@ -239,15 +244,15 @@ public static class InfiniFrameApplicationWebServerExtensions {
                         responseHead.TrySetException(exception);
                     }
                     else if (task.IsCanceled) {
-                        responseWriter.Complete(new OperationCanceledException(lifetime.RequestCancellationToken));
-                        responseHead.TrySetCanceled(lifetime.RequestCancellationToken);
+                        responseWriter.Complete(new OperationCanceledException(lifetimeRequestCancellationToken));
+                        responseHead.TrySetCanceled(lifetimeRequestCancellationToken);
                     }
                     else {
                         responseHead.TrySetResult(CaptureResponseHead(task.Result));
                         responseWriter.Complete();
                     }
 
-                    lifetime.RequestCompleted();
+                    completedCallback();
                     requestPipeReader?.Dispose();
                 },
                 CancellationToken.None,
@@ -256,7 +261,7 @@ public static class InfiniFrameApplicationWebServerExtensions {
             );
 
             if (requestPipe is not null && request.Body is not null)
-                PumpRequestBody(request.Body, requestPipe.Writer, responseHead.Task, lifetime.RequestCancellationToken);
+                PumpRequestBody(request.Body, requestPipe.Writer, responseHead.Task, lifetimeRequestCancellationToken);
             else
                 requestPipe?.Writer.Complete();
 
@@ -282,6 +287,7 @@ public static class InfiniFrameApplicationWebServerExtensions {
                 catch (InvalidOperationException) {
                 }
             }
+
             lifetime.Dispose();
             throw;
         }
@@ -298,7 +304,7 @@ public static class InfiniFrameApplicationWebServerExtensions {
             requestCancellation
         );
         _ = responseHead.ContinueWith(
-            static (_, state) => {
+            continuationAction: static (_, state) => {
                 var cancellation = (CancellationTokenSource)state!;
                 try {
                     cancellation.Cancel();
@@ -320,6 +326,7 @@ public static class InfiniFrameApplicationWebServerExtensions {
                 int bytesRead = requestBody.Read(buffer, 0, buffer.Length);
                 if (bytesRead == 0)
                     break;
+
                 writer.WriteAsync(
                     buffer.AsMemory(0, bytesRead),
                     earlyResponseCancellation.Token
@@ -342,8 +349,8 @@ public static class InfiniFrameApplicationWebServerExtensions {
         Dictionary<string, string[]> headers = context.Response.Headers
             .Where(static header => !IsHopByHopHeader(header.Key))
             .ToDictionary(
-                static header => header.Key,
-                static header => header.Value.Select(static value => value ?? string.Empty).ToArray(),
+                keySelector: static header => header.Key,
+                elementSelector: static header => header.Value.Select(static value => value ?? string.Empty).ToArray(),
                 StringComparer.OrdinalIgnoreCase
             );
         string? reasonPhrase = context.Features.Get<IHttpResponseFeature>()?.ReasonPhrase;
