@@ -5,6 +5,7 @@
 import {
 	registerInternalWebMessageHandler,
 } from "./NativeInteropBridge";
+import type { InfiniFrameSetup } from "../../Contracts";
 
 export const InProcessWebSocketTunnelEnableMessage =
 	"__infiniframe:websocket-tunnel:enable:v1";
@@ -50,7 +51,9 @@ const MaximumTunnelFragmentBytes = 24 * 1024;
  * Installs the internal control-message receiver. The WebSocket constructor is patched only after the
  * in-process host explicitly enables the tunnel, so regular windows keep the platform WebSocket unchanged.
  */
-export function installInProcessWebSocketTunnelSupport(): void {
+export function installInProcessWebSocketTunnelSupport(setup: InfiniFrameSetup): void {
+	if (setup.inProcessWebSocketTunnelSupportInitialized) return;
+	setup.inProcessWebSocketTunnelSupportInitialized = true;
 	registerInternalWebMessageHandler(handleInternalMessage);
 	window.infiniframe?.host?.postText?.(InProcessWebSocketTunnelReadyMessage);
 }

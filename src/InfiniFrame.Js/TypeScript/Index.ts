@@ -20,7 +20,7 @@ import windowChrome from "./Window/WindowChrome";
 
 const setup = getSetupGuard();
 installNativeInteropBridge(setup);
-installInProcessWebSocketTunnelSupport();
+installInProcessWebSocketTunnelSupport(setup);
 initWindowExternalBridge(setup);
 initBlazorModulesFetchPatch(setup);
 initBlazorCustomElementsPatch(setup);
