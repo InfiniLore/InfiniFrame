@@ -22,10 +22,6 @@ public class CustomSchemeCookieIntegrationTests {
         int setCookieResponses = 0;
         int cookieReadRequests = 0;
         using var testWindow = InfiniFrameTestWindow.Create(builder: builder => {
-            builder.RegisterWebMessagePostHandler(
-                "cookie-test-result",
-                (_, payload) => cookieHeaderResult.TrySetResult(payload)
-            );
             builder.RegisterCustomSchemeHandler(
                 "app",
                 CustomSchemeOptions.ApplicationDefaults,
@@ -52,6 +48,7 @@ public class CustomSchemeCookieIntegrationTests {
                             string cookieHeader = request.Headers.TryGetValue("Cookie", out string[]? values)
                                 ? string.Join("; ", values)
                                 : "";
+                            cookieHeaderResult.TrySetResult(cookieHeader);
                             return new CustomSchemeResponse {
                                 Headers = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase) {
                                     ["Content-Type"] = ["text/plain"]
@@ -74,23 +71,12 @@ public class CustomSchemeCookieIntegrationTests {
                                     <script>
                                     window.addEventListener("load", () => {
                                         void (async () => {
-                                            try {
-                                                await fetch("/set-cookie", { credentials: "include" });
-                                                const cookie = await (await fetch("/echo-cookie", { credentials: "include" })).text();
-                                                window.infiniframe.host.postData({
-                                                    id: "cookie-test-result",
-                                                    command: "Post",
-                                                    version: 2,
-                                                    data: cookie
-                                                });
-                                            } catch (error) {
-                                                window.infiniframe.host.postData({
-                                                    id: "cookie-test-result",
-                                                    command: "Post",
-                                                    version: 2,
-                                                    data: `ERROR: ${error}`
-                                                });
-                                            }
+                                        try {
+                                            await fetch("/set-cookie", { credentials: "include" });
+                                            await fetch("/echo-cookie", { credentials: "include" });
+                                        } catch (error) {
+                                            console.error(`Cookie integration request failed: ${error}`);
+                                        }
                                         })();
                                     }, { once: true });
                                     </script>
