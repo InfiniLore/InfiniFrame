@@ -2,7 +2,6 @@
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using InfiniFrame;
@@ -26,7 +25,10 @@ public class WebKitJavaScriptDispatchIntegrationTests {
 
         // Arrange
         var pageReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var pendingResults = new ConcurrentQueue<TaskCompletionSource<string?>>();
+        var pendingResults = new ConcurrentDictionary<string, TaskCompletionSource<string?>>(
+            StringComparer.Ordinal
+        );
+        var observedResults = new ConcurrentQueue<string?>();
         const string page = """
             <!doctype html>
             <meta charset="utf-8">
@@ -58,7 +60,11 @@ public class WebKitJavaScriptDispatchIntegrationTests {
                 .SetStartPageContent(page)
                 .RegisterWebMessagePostHandler("dispatch-ready", (_, _) => pageReady.TrySetResult());
             builder.RegisterWebMessagePostHandler("dispatch-result", (_, payload) => {
-                if (pendingResults.TryDequeue(out TaskCompletionSource<string?>? completion))
+                observedResults.Enqueue(payload);
+                if (payload is not null && pendingResults.TryRemove(
+                        payload,
+                        out TaskCompletionSource<string?>? completion
+                    ))
                     completion.TrySetResult(payload);
             });
         }, ct);
@@ -69,7 +75,8 @@ public class WebKitJavaScriptDispatchIntegrationTests {
         string controlAndUnicodeMessage = "quote:\" slash:\\ newline:\n tab:\t control:\u0001 accent:é CJK:漢字 emoji:🙂";
         string largeControlMessage = new('\u0001', 1024 * 1024);
         string envelopeMessage = """{"id":"dispatch-test","command":"Post","version":2,"data":"quote:\" newline:\n unicode:雪🙂"}""";
-        string chunkFrame = InteropMessageChunkProtocol.CreateFrames(new string('x', 128 * 1024))[0];
+        string chunkFrame = " "
+            + InteropMessageChunkProtocol.CreateFrames(new string('x', 128 * 1024))[0];
         string[] messages = [controlAndUnicodeMessage, envelopeMessage, chunkFrame, largeControlMessage];
 
         // The old generated source escaped each U+0001 as six JavaScript source characters.
@@ -87,10 +94,16 @@ public class WebKitJavaScriptDispatchIntegrationTests {
 
         // Act
         TaskCompletionSource<string?>[] receivedMessages = messages
-            .Select(_ => new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously))
+            .Select(message => {
+                var completion = new TaskCompletionSource<string?>(
+                    TaskCreationOptions.RunContinuationsAsynchronously
+                );
+                string fingerprint = CreateFingerprint(message);
+                if (!pendingResults.TryAdd(fingerprint, completion))
+                    throw new InvalidOperationException("The dispatch test messages must have unique fingerprints.");
+                return completion;
+            })
             .ToArray();
-        foreach (TaskCompletionSource<string?> received in receivedMessages)
-            pendingResults.Enqueue(received);
 
         var dispatchResults = new InfiniFrameDispatchResult[messages.Length];
         for (int index = 0; index < messages.Length; index++) {
@@ -109,8 +122,19 @@ public class WebKitJavaScriptDispatchIntegrationTests {
         }
 
         // Assert
+        try {
+            await Task.WhenAll(receivedMessages.Select(static completion => completion.Task))
+                .WaitAsync(TimeSpan.FromSeconds(5), ct);
+        }
+        catch (TimeoutException exception) {
+            throw new InvalidOperationException(
+                $"Timed out waiting for dispatch replies. Observed: {string.Join(", ", observedResults)}",
+                exception
+            );
+        }
+
         for (int index = 0; index < messages.Length; index++) {
-            string? observedFingerprint = await receivedMessages[index].Task.WaitAsync(ct);
+            string? observedFingerprint = await receivedMessages[index].Task;
             await Assert.That(dispatchResults[index]).IsEqualTo(InfiniFrameDispatchResult.Completed);
             await Assert.That(observedFingerprint).IsEqualTo(CreateFingerprint(messages[index]));
         }

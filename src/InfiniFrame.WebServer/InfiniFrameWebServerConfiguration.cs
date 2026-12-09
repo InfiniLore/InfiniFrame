@@ -42,8 +42,9 @@ public sealed class InfiniFrameWebServerConfiguration {
     /// </param>
     /// <returns>This configuration for chaining.</returns>
     /// <remarks>
-    ///     Custom-scheme callbacks are synchronous and buffered. Long-running middleware can therefore block
-    ///     the native request callback. Requests are canceled after the configured timeout or when the web
+    ///     The native custom-scheme callback waits synchronously for response headers. Request and response
+    ///     bodies stream through bounded pipes with backpressure; long-running middleware can still block the
+    ///     native request callback. Requests are canceled after the configured timeout or when the web
     ///     application shuts down.
     /// </remarks>
     public InfiniFrameWebServerConfiguration UseInProcessServer(

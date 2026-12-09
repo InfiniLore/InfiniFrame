@@ -7,9 +7,8 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
-using InfiniFrame;
+using InfiniFrame.Utilities;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.Logging;
 
 namespace InfiniFrame.WebServer;
 // ---------------------------------------------------------------------------------------------------------------------
@@ -54,7 +53,7 @@ internal sealed class InProcessWebSocketTunnel : IAsyncDisposable {
         string headerJson = message.Substring(FramePrefix.Length, separator - FramePrefix.Length);
         string payload = message[(separator + 1)..];
         if (Encoding.UTF8.GetByteCount(payload) > MaximumControlPayloadBytes) {
-            _logger.LogWarning("Rejected an oversized WebSocket tunnel frame.");
+            _logger.LogWarning("Rejected an oversized WebSocket tunnel frame");
             return;
         }
 
@@ -84,7 +83,7 @@ internal sealed class InProcessWebSocketTunnel : IAsyncDisposable {
             }
         }
         catch (JsonException exception) {
-            _logger.LogWarning(exception, "Rejected malformed WebSocket tunnel control data.");
+            _logger.LogWarning(exception, "Rejected malformed WebSocket tunnel control data");
         }
     }
 
@@ -93,6 +92,19 @@ internal sealed class InProcessWebSocketTunnel : IAsyncDisposable {
             if (key.WindowId != windowId)
                 continue;
             CancelConnection(connection);
+        }
+    }
+
+    internal async Task EnableWindowAsync(IInfiniFrameWindow window) {
+        try {
+            await window.SendWebMessageTextAsync(EnableMessage).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (ExceptionsUtility.IsNonFatalException(exception)) {
+            _logger.LogDebug(
+                exception,
+                "Could not enable the in-process WebSocket tunnel for closing window {WindowId}",
+                window.Id
+            );
         }
     }
 
@@ -184,7 +196,7 @@ internal sealed class InProcessWebSocketTunnel : IAsyncDisposable {
             }
         }
         catch (FormatException exception) {
-            _logger.LogWarning(exception, "Rejected invalid base64 WebSocket tunnel data.");
+            _logger.LogWarning(exception, "Rejected invalid base64 WebSocket tunnel data");
         }
     }
 
@@ -231,7 +243,7 @@ internal sealed class InProcessWebSocketTunnel : IAsyncDisposable {
             foreach (string protocol in protocols)
                 client.SubProtocols.Add(protocol);
             client.ConfigureRequest = request =>
-                request.Headers["Origin"] = connection.Origin;
+                request.Headers.Origin = connection.Origin;
 
             WebSocket socket = await client.ConnectAsync(
                 webSocketUri,
@@ -267,7 +279,7 @@ internal sealed class InProcessWebSocketTunnel : IAsyncDisposable {
             }
         }
         catch (Exception exception) when (exception is not OperationCanceledException) {
-            _logger.LogWarning(exception, "In-process WebSocket tunnel connection failed.");
+            _logger.LogWarning(exception, "In-process WebSocket tunnel connection failed");
             SendFrame(
                 connection.Window,
                 new TunnelFrameHeader(
@@ -312,7 +324,7 @@ internal sealed class InProcessWebSocketTunnel : IAsyncDisposable {
 
             if (activeMessageId is null) {
                 if (frame.FragmentIndex != 0)
-                    throw new InvalidDataException("A WebSocket tunnel message must start at fragment zero.");
+                    throw new InvalidDataException("A WebSocket tunnel message must start at fragment zero");
                 activeMessageId = frame.MessageId;
                 expectedFragmentIndex = 0;
                 activeMessageBytes = 0;
@@ -321,10 +333,10 @@ internal sealed class InProcessWebSocketTunnel : IAsyncDisposable {
             if (!string.Equals(activeMessageId, frame.MessageId, StringComparison.Ordinal)
                 || activeMessageType != frame.Type
                 || expectedFragmentIndex != frame.FragmentIndex)
-                throw new InvalidDataException("WebSocket tunnel fragments were interleaved or out of order.");
+                throw new InvalidDataException("WebSocket tunnel fragments were interleaved or out of order");
             activeMessageBytes += frame.Payload.Length;
             if (activeMessageBytes > MaximumWebSocketMessageBytes)
-                throw new InvalidDataException("The WebSocket message exceeded the 256 MiB limit.");
+                throw new InvalidDataException("The WebSocket message exceeded the 256 MiB limit");
 
             await socket.SendAsync(
                 frame.Payload.AsMemory(),
@@ -395,7 +407,7 @@ internal sealed class InProcessWebSocketTunnel : IAsyncDisposable {
                         decoder = Encoding.UTF8.GetDecoder();
                 }
                 if (result.MessageType != activeMessageType)
-                    throw new InvalidDataException("WebSocket message type changed between fragments.");
+                    throw new InvalidDataException("WebSocket message type changed between fragments");
                 activeMessageBytes += result.Count;
                 if (activeMessageBytes > MaximumWebSocketMessageBytes) {
                     connection.Outgoing.Writer.TryWrite(
@@ -625,7 +637,7 @@ internal sealed class InProcessWebSocketTunnel : IAsyncDisposable {
         internal TaskCompletionSource ExpectReceivedFragment(string messageId, int fragmentIndex) {
             var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             if (!_receivedFragmentAcks.TryAdd((messageId, fragmentIndex), completion))
-                throw new InvalidOperationException("Duplicate WebSocket receive fragment id.");
+                throw new InvalidOperationException("Duplicate WebSocket receive fragment id");
             return completion;
         }
 

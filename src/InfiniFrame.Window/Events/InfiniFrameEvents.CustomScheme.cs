@@ -402,7 +402,6 @@ public partial class InfiniFrameEvents {
         long? knownLength = TryGetRemainingLength(source);
         if (knownLength is < 0)
             throw new InvalidDataException("Custom scheme response body length is invalid.");
-
         var metadata = new ResponseMetadata(
             contentTypeBytes,
             reasonPhraseBytes,

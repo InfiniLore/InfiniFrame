@@ -9,8 +9,6 @@ using InfiniFrame.Window.Features.WebMessaging.Handlers;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.TestHost;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Primitives;
 
 namespace InfiniFrame.WebServer;
@@ -101,24 +99,18 @@ public static class InfiniFrameApplicationWebServerExtensions {
                                     )
                                 );
                                 windowBuilder.RegisterRawWebMessageReceivedHandler(
-                                    (window, message, origin) => tunnel.HandleMessage(window, message, origin)
+                                    tunnel.HandleMessage
                                 );
                                 Action<IInfiniFrameWindow, string?>? existingReadyHandler =
                                     windowBuilder.EventsStore.WebMessagePostData.Snapshot
                                         .GetValueOrDefault(WindowReadyMessageId);
-                                windowBuilder.RegisterWebMessagePostHandler(WindowReadyMessageId, (window, payload) => {
-                                    existingReadyHandler?.Invoke(window, payload);
-                                    _ = Task.Run(() => {
-                                        try {
-                                            window.SendWebMessageText(InProcessWebSocketTunnel.EnableMessage);
-                                        }
-                                        catch (Exception exception) when (
-                                            exception is ObjectDisposedException or InvalidOperationException
-                                        ) {
-                                            // A closing window may not accept the tunnel-enable message.
-                                        }
-                                    });
-                                });
+                                windowBuilder.RegisterWebMessagePostHandler(
+                                    WindowReadyMessageId,
+                                    (window, payload) => {
+                                        existingReadyHandler?.Invoke(window, payload);
+                                        _ = Task.Run(() => tunnel.EnableWindowAsync(window));
+                                    }
+                                );
                                 windowBuilder.RegisterWindowClosedHandler(window => tunnel.CloseWindow(window.Id));
                                 windowBuilder.RegisterGetWebMessageHandler();
                                 InfiniFrameUriSecurityPolicyRegistry.ConfigureForBuilder(

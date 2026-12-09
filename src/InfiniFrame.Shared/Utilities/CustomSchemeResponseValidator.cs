@@ -43,7 +43,7 @@ public static class CustomSchemeResponseValidator {
     /// <exception cref="InvalidDataException">Thrown if the body is too large.</exception>
     public static void ValidateBodyLength(long? bodyLength) {
         if (bodyLength is < 0
-            || (ulong)(bodyLength ?? 0) > global::InfiniFrame.CustomSchemeTransportLimits.MaximumBufferedResponseBodyBytes)
+            || (ulong)(bodyLength ?? 0) > CustomSchemeTransportLimits.MaximumBufferedResponseBodyBytes)
             throw new InvalidDataException("Custom scheme buffered response exceeds the 256 MiB limit.");
     }
 }

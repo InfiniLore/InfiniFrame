@@ -28,7 +28,7 @@ public class InProcessWebServerIntegrationTests {
         // Arrange
         var result = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var pageScriptStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        await using InfiniFrameTestServer server = InfiniFrameTestServer.Create(
+        await using InfiniFrameTestServer server = await InfiniFrameTestServer.CreateAsync(
             cancellationToken: ct,
             inProcessScheme: "app",
             mapStaticAssets: false,
@@ -40,35 +40,33 @@ public class InProcessWebServerIntegrationTests {
                         <!doctype html>
                         <meta charset="utf-8">
                         <script>
-                        window.addEventListener("load", () => {
-                            void (async () => {
-                                try {
-                                    await fetch("/_in-process-test-result?stage=started");
-                                    const response = await fetch("/api/echo?mode=test", {
-                                        method: "POST",
-                                        headers: {
-                                            "Content-Type": "text/plain"
-                                        },
-                                        body: "{\"message\":\"in-process\"}"
-                                    });
-                                    const largeBody = "x".repeat(16 * 1024 * 1024 + 17);
-                                    const largeResponse = await fetch("/api/count", {
-                                        method: "POST",
-                                        headers: { "Content-Type": "text/plain" },
-                                        body: largeBody
-                                    });
-                                    const result = {
-                                        status: response.status,
-                                        header: response.headers.get("X-Response-Id"),
-                                        body: await response.text(),
-                                        largeRequestLength: await largeResponse.text()
-                                    };
-                                    await fetch("/_in-process-test-result?payload=" + encodeURIComponent(JSON.stringify(result)));
-                                } catch (error) {
-                                    await fetch("/_in-process-test-result?payload=" + encodeURIComponent(JSON.stringify({ error: String(error) })));
-                                }
-                            })();
-                        }, { once: true });
+                        void (async () => {
+                            try {
+                                await fetch("/_in-process-test-result?stage=started");
+                                const response = await fetch("/api/echo?mode=test", {
+                                    method: "POST",
+                                    headers: {
+                                        "Content-Type": "text/plain"
+                                    },
+                                    body: "{\"message\":\"in-process\"}"
+                                });
+                                const largeBody = "x".repeat(16 * 1024 * 1024 + 17);
+                                const largeResponse = await fetch("/api/count", {
+                                    method: "POST",
+                                    headers: { "Content-Type": "text/plain" },
+                                    body: largeBody
+                                });
+                                const result = {
+                                    status: response.status,
+                                    header: response.headers.get("X-Response-Id"),
+                                    body: await response.text(),
+                                    largeRequestLength: await largeResponse.text()
+                                };
+                                await fetch("/_in-process-test-result?payload=" + encodeURIComponent(JSON.stringify(result)));
+                            } catch (error) {
+                                await fetch("/_in-process-test-result?payload=" + encodeURIComponent(JSON.stringify({ error: String(error) })));
+                            }
+                        })();
                         </script>
                         """,
                         context.RequestAborted
@@ -121,6 +119,49 @@ public class InProcessWebServerIntegrationTests {
             .IsEqualTo("{\"message\":\"in-process\"}");
         await Assert.That(resultDocument.RootElement.GetProperty("largeRequestLength").GetString())
             .IsEqualTo((16 * 1024 * 1024 + 17).ToString());
+    }
+
+    [Test]
+    [DefaultTimeout(10_000)]
+    public async Task Diagnostic_CustomSchemeCanLoadRootMemoryResponse(CancellationToken ct = default) {
+        var pageStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        const string page = """
+            <!doctype html>
+            <meta charset="utf-8">
+            <script>fetch("/diagnostic-started");</script>
+            """;
+        using var testWindow = InfiniFrameTestWindow.Create(windowBuilder => {
+            windowBuilder
+                .SetStartPageUrl("app://localhost/?diagnostic=1")
+                .RegisterCustomSchemeHandler(
+                    "app",
+                    CustomSchemeOptions.ApplicationDefaults,
+                    (_, request) => Uri.TryCreate(request.Uri, UriKind.Absolute, out Uri? uri)
+                        && uri.AbsolutePath == "/"
+                            ? new CustomSchemeResponse {
+                                Headers = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase) {
+                                    ["Content-Type"] = ["text/html; charset=utf-8"]
+                                },
+                                Body = new MemoryStream(Encoding.UTF8.GetBytes(page))
+                            }
+                            : Uri.TryCreate(request.Uri, UriKind.Absolute, out uri)
+                                && uri.AbsolutePath == "/diagnostic-started"
+                                    ? MarkDiagnosticPageStarted(pageStarted)
+                                    : new CustomSchemeResponse {
+                                        StatusCode = StatusCodes.Status404NotFound,
+                                        Body = Stream.Null
+                                    }
+                );
+        }, ct);
+
+        await pageStarted.Task.WaitAsync(ct);
+    }
+
+    private static CustomSchemeResponse MarkDiagnosticPageStarted(
+        TaskCompletionSource pageStarted
+    ) {
+        pageStarted.TrySetResult();
+        return new CustomSchemeResponse { StatusCode = StatusCodes.Status204NoContent };
     }
 
     [Test]
@@ -273,7 +314,7 @@ public class InProcessWebServerIntegrationTests {
         );
         await using Stream responseBody = response.Body!;
         using var responseReader = new StreamReader(responseBody);
-        string? actualLength = await responseReader.ReadToEndAsync(ct);
+        string actualLength = await responseReader.ReadToEndAsync(ct);
 
         // Assert
         await Assert.That(actualLength).IsEqualTo(bodyLength.ToString());
