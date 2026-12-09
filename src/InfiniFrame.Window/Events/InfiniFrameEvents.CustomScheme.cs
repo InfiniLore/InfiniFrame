@@ -45,13 +45,13 @@ public partial class InfiniFrameEvents {
                 || request.UriUtf8 == IntPtr.Zero
                 || request.MethodUtf8 == IntPtr.Zero
                 || request.HeaderCount > CustomSchemeTransportLimits.MaximumHeaderCount
-                || (request.HeaderCount > 0 && request.Headers == IntPtr.Zero)
-                || (request.ReadBody != IntPtr.Zero
-                    && (request.BodyContext == IntPtr.Zero || request.Body != IntPtr.Zero))
-                || (request.ReadBody == IntPtr.Zero
-                    && (request.BodyContext != IntPtr.Zero
-                        || request.BodyLength == CustomSchemeRequestDescriptor.UnknownBodyLength
-                        || (request.BodyLength > 0 && request.Body == IntPtr.Zero))))
+                || request.HeaderCount > 0 && request.Headers == IntPtr.Zero
+                || request.ReadBody != IntPtr.Zero
+                && (request.BodyContext == IntPtr.Zero || request.Body != IntPtr.Zero)
+                || request.ReadBody == IntPtr.Zero
+                && (request.BodyContext != IntPtr.Zero
+                    || request.BodyLength == CustomSchemeRequestDescriptor.UnknownBodyLength
+                    || request.BodyLength > 0 && request.Body == IntPtr.Zero))
                 throw new InvalidDataException("Native custom-scheme request metadata is invalid or exceeds its limits.");
 
             string url = Marshal.PtrToStringUTF8(request.UriUtf8)
@@ -497,7 +497,7 @@ public partial class InfiniFrameEvents {
     }
 
     private static void ValidateHeaderValue(string value, string description) {
-        if (value.Any(static character => (character < 0x20 && character != '\t') || character == 0x7f))
+        if (value.Any(static character => character < 0x20 && character != '\t' || character == 0x7f))
             throw new InvalidDataException($"Custom scheme response {description} contains invalid control characters.");
     }
 
@@ -641,7 +641,7 @@ public partial class InfiniFrameEvents {
         out ulong bytesRead
     ) {
         bytesRead = 0;
-        if (ownerContext == IntPtr.Zero || (capacity > 0 && destination == IntPtr.Zero) || capacity > int.MaxValue)
+        if (ownerContext == IntPtr.Zero || capacity > 0 && destination == IntPtr.Zero || capacity > int.MaxValue)
             return 0;
 
         byte[] copyBuffer = ArrayPool<byte>.Shared.Rent(StreamCopyBufferSize);

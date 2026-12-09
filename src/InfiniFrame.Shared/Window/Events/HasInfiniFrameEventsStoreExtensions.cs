@@ -458,7 +458,7 @@ public static class HasInfiniFrameEventsStoreExtensions {
                 || uri.UserInfo.Length != 0
                 || uri.Query.Length != 0
                 || uri.Fragment.Length != 0
-                || (uri.AbsolutePath.Length > 1 && uri.AbsolutePath.Trim('/') != string.Empty)) {
+                || uri.AbsolutePath.Length > 1 && uri.AbsolutePath.Trim('/') != string.Empty) {
                 throw new ArgumentException($"Allowed origin '{origin}' is not a valid origin.", nameof(options));
             }
         }

@@ -355,11 +355,11 @@ internal sealed class InProcessWebSocketTunnel : IAsyncDisposable {
                 )
             );
             expectedFragmentIndex++;
-            if (frame.EndOfMessage) {
-                activeMessageId = null;
-                expectedFragmentIndex = 0;
-                activeMessageBytes = 0;
-            }
+            if (!frame.EndOfMessage) continue;
+
+            activeMessageId = null;
+            expectedFragmentIndex = 0;
+            activeMessageBytes = 0;
         }
     }
 
@@ -454,11 +454,11 @@ internal sealed class InProcessWebSocketTunnel : IAsyncDisposable {
                 );
                 await acknowledgement.Task.WaitAsync(connection.Cancellation.Token).ConfigureAwait(false);
                 fragmentIndex++;
-                if (result.EndOfMessage) {
-                    activeMessageId = null;
-                    decoder = null;
-                    activeMessageBytes = 0;
-                }
+                if (!result.EndOfMessage) continue;
+
+                activeMessageId = null;
+                decoder = null;
+                activeMessageBytes = 0;
             }
         }
         finally {
@@ -472,8 +472,8 @@ internal sealed class InProcessWebSocketTunnel : IAsyncDisposable {
         if (!Uri.TryCreate(value, UriKind.Absolute, out Uri? input)
             || input.UserInfo.Length > 0
             || !string.Equals(input.Host, "localhost", StringComparison.OrdinalIgnoreCase)
-            || (input.Scheme is not ("ws" or "wss")
-                && !string.Equals(input.Scheme, _scheme, StringComparison.OrdinalIgnoreCase)))
+            || input.Scheme is not ("ws" or "wss")
+            && !string.Equals(input.Scheme, _scheme, StringComparison.OrdinalIgnoreCase))
             return false;
 
         var builder = new UriBuilder(Uri.UriSchemeWs, "localhost", -1, input.AbsolutePath) {

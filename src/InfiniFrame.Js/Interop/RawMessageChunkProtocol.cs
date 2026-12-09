@@ -239,7 +239,7 @@ internal static class RawMessageChunkProtocol {
                     || totalChunks <= 0
                     || index < 0
                     || index >= totalChunks
-                    || (totalBytes == 0 && (index != 0 || totalChunks != 1 || offset != 0))) {
+                    || totalBytes == 0 && (index != 0 || totalChunks != 1 || offset != 0)) {
                     error = "Raw chunk header has invalid size or sequence metadata.";
                     return false;
                 }

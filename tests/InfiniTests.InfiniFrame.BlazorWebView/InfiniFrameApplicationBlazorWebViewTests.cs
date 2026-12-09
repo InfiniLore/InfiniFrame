@@ -102,7 +102,7 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
     [NotInParallelInfiniTests]
     public async Task UseBlazorWebView_SingleRegistration_TargetsCorrectWindow() {
         // Arrange & Act
-        if ((!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()) || Environment.Version.Major < 8) return;
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS() || Environment.Version.Major < 8) return;
 
         bool windowResolved = false;
         await using InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
@@ -218,7 +218,7 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
     [Timeout(60_000)]
     public async Task UseBlazorWebView_CombinesSingleUnnamedWindowConfiguration(CancellationToken ct = default) {
         // Arrange & Act
-        if ((!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()) || Environment.Version.Major < 10) return;
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS() || Environment.Version.Major < 10) return;
 
         await using InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
             .WithWindow(window => window.SetTitle("Combined Blazor window"))
@@ -345,7 +345,7 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
     [Timeout(60_000)]
     public async Task UseBlazorWebView_StartupAndShutdown_CompletesCleanly(CancellationToken ct = default) {
         // Arrange & Act
-        if ((!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()) || Environment.Version.Major < 8) return;
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS() || Environment.Version.Major < 8) return;
 
         await using InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
             .WithWindow(static _ => { })
