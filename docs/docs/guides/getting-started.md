@@ -263,6 +263,8 @@ are canceled after 30 seconds by default or when the application shuts down;
 set `requestTimeout` for endpoints such as long polling. WebSocket upgrades and
 streaming responses are not supported in this mode; see
 [custom-scheme transport limitations](page-navigation-feature.md#websockets-and-streaming).
+The in-process scheme uses an InfiniFrame-managed cookie jar so `Set-Cookie`
+headers from its pipeline are included on later matching requests.
 Calling `UseInProcessServer()` explicitly opts its scheme into the secure,
 authority-based custom-scheme settings needed for an application origin.
 

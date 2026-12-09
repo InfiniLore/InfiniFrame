@@ -14,7 +14,41 @@ public class CustomSchemeCookieIntegrationTests {
     [Test]
     [DefaultTimeout(30_000)]
     public async Task CookieRoundTrip_IsCharacterizedForCustomSchemeRequests(CancellationToken ct = default) {
-        // Arrange
+        // Arrange & Act
+        CookieRoundTripResult result = await ObserveCookieRoundTrip(enableManagedCookieJar: false, ct);
+
+        // Assert
+        await Assert.That(result.SetCookieResponses).IsEqualTo(1);
+        await Assert.That(result.CookieReadRequests).IsEqualTo(1);
+        await Assert.That(result.CookieHeader).IsNotNull();
+        if (OperatingSystem.IsWindows())
+            await Assert.That(result.CookieHeader).IsEqualTo(string.Empty);
+        Console.WriteLine(
+            $"Custom-scheme cookie round-trip without managed jar on {RuntimeInformation.OSDescription}: '{result.CookieHeader}'"
+        );
+    }
+
+    [Test]
+    [DefaultTimeout(30_000)]
+    public async Task ManagedCookieJar_SendsSetCookiesOnLaterCustomSchemeRequests(CancellationToken ct = default) {
+        // Arrange & Act
+        CookieRoundTripResult result = await ObserveCookieRoundTrip(enableManagedCookieJar: true, ct);
+
+        // Assert
+        await Assert.That(result.SetCookieResponses).IsEqualTo(1);
+        await Assert.That(result.CookieReadRequests).IsEqualTo(1);
+        await Assert.That(result.CookieHeader).IsNotNull();
+        await Assert.That(result.CookieHeader!.Contains("session=alpha", StringComparison.Ordinal)).IsTrue();
+        await Assert.That(result.CookieHeader.Contains("theme=dark", StringComparison.Ordinal)).IsTrue();
+        Console.WriteLine(
+            $"Managed custom-scheme cookie round-trip on {RuntimeInformation.OSDescription}: '{result.CookieHeader}'"
+        );
+    }
+
+    private static async Task<CookieRoundTripResult> ObserveCookieRoundTrip(
+        bool enableManagedCookieJar,
+        CancellationToken ct
+    ) {
         var pageRequested = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var cookieHeaderResult = new TaskCompletionSource<string?>(
             TaskCreationOptions.RunContinuationsAsynchronously
@@ -24,7 +58,7 @@ public class CustomSchemeCookieIntegrationTests {
         using var testWindow = InfiniFrameTestWindow.Create(builder: builder => {
             builder.RegisterCustomSchemeHandler(
                 "app",
-                CustomSchemeOptions.ApplicationDefaults,
+                CustomSchemeOptions.ApplicationDefaults with { EnableManagedCookieJar = enableManagedCookieJar },
                 handler: (_, request) => {
                     string path = Uri.TryCreate(request.Uri, UriKind.Absolute, out Uri? uri)
                         ? uri.AbsolutePath
@@ -97,18 +131,13 @@ public class CustomSchemeCookieIntegrationTests {
             builder.SetStartPageUrl("app://localhost/index.html");
         }, ct);
         await pageRequested.Task.WaitAsync(ct);
-
-        // Act
         string? cookieHeader = await cookieHeaderResult.Task.WaitAsync(ct);
-
-        // Assert
-        await Assert.That(setCookieResponses).IsEqualTo(1);
-        await Assert.That(cookieReadRequests).IsEqualTo(1);
-        await Assert.That(cookieHeader).IsNotNull();
-        if (OperatingSystem.IsWindows())
-            await Assert.That(cookieHeader).IsEqualTo(string.Empty);
-        Console.WriteLine(
-            $"Custom-scheme cookie round-trip on {RuntimeInformation.OSDescription}: '{cookieHeader}'"
-        );
+        return new CookieRoundTripResult(setCookieResponses, cookieReadRequests, cookieHeader);
     }
+
+    private readonly record struct CookieRoundTripResult(
+        int SetCookieResponses,
+        int CookieReadRequests,
+        string? CookieHeader
+    );
 }

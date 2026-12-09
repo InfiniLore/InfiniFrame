@@ -117,11 +117,12 @@ public static class InfiniFrameApplicationWebServerExtensions {
 
     private static CustomSchemeOptions GetInProcessSchemeOptions(string scheme)
         => string.Equals(scheme, "app", StringComparison.Ordinal)
-            ? CustomSchemeOptions.ApplicationDefaults
+            ? CustomSchemeOptions.ApplicationDefaults with { EnableManagedCookieJar = true }
             : new CustomSchemeOptions {
                 HasAuthorityComponent = true,
                 TreatAsSecure = true,
                 EnableCors = true,
+                EnableManagedCookieJar = true,
                 AllowedOrigins = Array.AsReadOnly(new[] { $"{scheme}://localhost" })
             };
 

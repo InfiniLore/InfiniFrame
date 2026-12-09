@@ -18,6 +18,7 @@ public partial class InfiniFrameEvents {
     private const int StreamCopyBufferSize = 81920;
     private static readonly CppReleaseCustomSchemeResponseCallback ReleaseCustomSchemeResponse = ReleaseResponseStorage;
     private static long _activeCustomSchemeResponseAllocations;
+    private readonly CustomSchemeCookieJar _customSchemeCookieJar = new();
 
     /// <inheritdoc cref="IInfiniFrameEvents.OnCustomScheme" />
     public int OnCustomScheme(string url, ref CustomSchemeResponseDescriptor response)
@@ -110,11 +111,23 @@ public partial class InfiniFrameEvents {
             string? origin = headers.TryGetValue("Origin", out List<string>? originValues)
                 ? originValues.FirstOrDefault()
                 : null;
+            CustomSchemeOptions options = EventsStore.CustomSchemeRegistrationOptions.Snapshot
+                .TryGetValue(scheme, out CustomSchemeOptions? configuredOptions)
+                    ? configuredOptions
+                    : scheme == "app" ? CustomSchemeOptions.ApplicationDefaults : new CustomSchemeOptions();
             Dictionary<string, string[]> requestHeaders = headers.ToDictionary(
                 static pair => pair.Key,
                 static pair => pair.Value.ToArray(),
                 StringComparer.OrdinalIgnoreCase
             );
+            if (options.EnableManagedCookieJar)
+                _customSchemeCookieJar.AddRequestCookies(
+                    scheme,
+                    url,
+                    method,
+                    options.TreatAsSecure,
+                    requestHeaders
+                );
             using MemoryStream? requestBody = body is null ? null : new MemoryStream(body, writable: false);
             var managedRequest = new CustomSchemeRequest(scheme, url, method, requestHeaders, requestBody);
 
@@ -158,13 +171,16 @@ public partial class InfiniFrameEvents {
             if (managedResponse is null)
                 throw new InvalidDataException("Custom scheme handler returned a null response.");
 
-            CustomSchemeOptions options = EventsStore.CustomSchemeRegistrationOptions.Snapshot
-                .TryGetValue(scheme, out CustomSchemeOptions? configuredOptions)
-                    ? configuredOptions
-                    : scheme == "app" ? CustomSchemeOptions.ApplicationDefaults : new CustomSchemeOptions();
             using (managedResponse.Body) {
                 CustomSchemeResponse corsResponse = ApplyCorsOptions(managedResponse, options, url, origin);
                 response = BufferResponse(corsResponse);
+                if (options.EnableManagedCookieJar)
+                    _customSchemeCookieJar.StoreResponseCookies(
+                        scheme,
+                        url,
+                        options.TreatAsSecure,
+                        managedResponse.Headers
+                    );
             }
 
             return 1;
