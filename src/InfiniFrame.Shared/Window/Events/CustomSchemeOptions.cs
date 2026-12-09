@@ -1,5 +1,10 @@
+// ---------------------------------------------------------------------------------------------------------------------
+// Imports
+// ---------------------------------------------------------------------------------------------------------------------
 namespace InfiniFrame;
-
+// ---------------------------------------------------------------------------------------------------------------------
+// Code
+// ---------------------------------------------------------------------------------------------------------------------
 /// <summary>Controls the security and origin behavior of one registered custom URI scheme.</summary>
 public sealed record CustomSchemeOptions {
     /// <summary>Allows URLs for the scheme to contain an authority component, such as <c>scheme://host</c>.</summary>

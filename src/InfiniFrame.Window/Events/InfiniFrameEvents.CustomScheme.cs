@@ -9,9 +9,6 @@ using InfiniFrame.NativeBridge.Delegates;
 using InfiniFrame.NativeBridge.Parameters.Window;
 using InfiniFrame.Utilities;
 using Microsoft.Extensions.Logging;
-using NativeCustomSchemeHeader = InfiniFrame.NativeBridge.Delegates.CustomSchemeHeaderDescriptor;
-using NativeCustomSchemeRequest = InfiniFrame.NativeBridge.Delegates.CustomSchemeRequestDescriptor;
-using NativeCustomSchemeResponse = InfiniFrame.NativeBridge.Delegates.CustomSchemeResponseDescriptor;
 
 namespace InfiniFrame.Window.Events;
 // ---------------------------------------------------------------------------------------------------------------------
@@ -23,7 +20,7 @@ public partial class InfiniFrameEvents {
     private static long _activeCustomSchemeResponseAllocations;
 
     /// <inheritdoc cref="IInfiniFrameEvents.OnCustomScheme" />
-    public int OnCustomScheme(string url, ref NativeCustomSchemeResponse response)
+    public int OnCustomScheme(string url, ref CustomSchemeResponseDescriptor response)
         => ProcessCustomSchemeRequest(
             url,
             "GET",
@@ -33,13 +30,13 @@ public partial class InfiniFrameEvents {
         );
 
     private int OnCustomSchemeNative(
-        ref NativeCustomSchemeRequest request,
-        ref NativeCustomSchemeResponse response
+        ref CustomSchemeRequestDescriptor request,
+        ref CustomSchemeResponseDescriptor response
     ) {
         response = default;
         try {
-            if (request.StructSize < (uint)Marshal.SizeOf<NativeCustomSchemeRequest>()
-                || request.AbiVersion != NativeCustomSchemeRequest.CurrentAbiVersion
+            if (request.StructSize < (uint)Marshal.SizeOf<CustomSchemeRequestDescriptor>()
+                || request.AbiVersion != CustomSchemeRequestDescriptor.CurrentAbiVersion
                 || request.UriUtf8 == IntPtr.Zero
                 || request.MethodUtf8 == IntPtr.Zero
                 || request.HeaderCount > CustomSchemeTransportLimits.MaximumHeaderCount
@@ -54,10 +51,10 @@ public partial class InfiniFrameEvents {
                 ?? throw new InvalidDataException("Native custom-scheme request method is not valid UTF-8.");
             var headers = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
             int headerSize = 0;
-            int headerStride = Marshal.SizeOf<NativeCustomSchemeHeader>();
+            int headerStride = Marshal.SizeOf<CustomSchemeHeaderDescriptor>();
             for (int index = 0; index < request.HeaderCount; index++) {
                 IntPtr headerPointer = IntPtr.Add(request.Headers, checked(index * headerStride));
-                NativeCustomSchemeHeader header = Marshal.PtrToStructure<NativeCustomSchemeHeader>(headerPointer);
+                CustomSchemeHeaderDescriptor header = Marshal.PtrToStructure<CustomSchemeHeaderDescriptor>(headerPointer);
                 string name = Marshal.PtrToStringUTF8(header.NameUtf8)
                     ?? throw new InvalidDataException("Native custom-scheme request header name is invalid.");
                 string value = Marshal.PtrToStringUTF8(header.ValueUtf8)
@@ -71,10 +68,10 @@ public partial class InfiniFrameEvents {
             }
 
             byte[]? body = null;
-            if (request.BodyLength > 0) {
-                body = new byte[checked((int)request.BodyLength)];
-                Marshal.Copy(request.Body, body, 0, body.Length);
-            }
+            if (request.BodyLength <= 0) return ProcessCustomSchemeRequest(url, method, headers, body, ref response);
+
+            body = new byte[checked((int)request.BodyLength)];
+            Marshal.Copy(request.Body, body, 0, body.Length);
 
             return ProcessCustomSchemeRequest(url, method, headers, body, ref response);
         }
@@ -82,7 +79,7 @@ public partial class InfiniFrameEvents {
             // Exceptions must never unwind through a reverse P/Invoke boundary.
             if (response.OwnerContext != IntPtr.Zero) ReleaseResponseStorage(response.OwnerContext);
             response = default;
-            Logger.LogError(ex, "Custom scheme request could not be processed.");
+            Logger.LogError(ex, "Custom scheme request could not be processed");
             return 0;
         }
     }
@@ -92,9 +89,8 @@ public partial class InfiniFrameEvents {
         string method,
         Dictionary<string, List<string>> headers,
         byte[]? body,
-        ref NativeCustomSchemeResponse response
+        ref CustomSchemeResponseDescriptor response
     ) {
-        response = default;
         try {
             ArgumentNullException.ThrowIfNull(Sender);
             ArgumentNullException.ThrowIfNull(url);
@@ -114,12 +110,12 @@ public partial class InfiniFrameEvents {
             string? origin = headers.TryGetValue("Origin", out List<string>? originValues)
                 ? originValues.FirstOrDefault()
                 : null;
-            var requestHeaders = headers.ToDictionary(
+            Dictionary<string, string[]> requestHeaders = headers.ToDictionary(
                 static pair => pair.Key,
                 static pair => pair.Value.ToArray(),
                 StringComparer.OrdinalIgnoreCase
             );
-            using var requestBody = body is null ? null : new MemoryStream(body, writable: false);
+            using MemoryStream? requestBody = body is null ? null : new MemoryStream(body, writable: false);
             var managedRequest = new CustomSchemeRequest(scheme, url, method, requestHeaders, requestBody);
 
             CustomSchemeResponse? managedResponse;
@@ -238,17 +234,17 @@ public partial class InfiniFrameEvents {
             headers[name] = values;
         }
 
-        if (options.EnableCors
-            && !string.IsNullOrWhiteSpace(requestOrigin)
-            && IsAllowedOrigin(options, requestUri, requestOrigin)) {
-            headers["Access-Control-Allow-Origin"] = [requestOrigin];
-            headers["Access-Control-Allow-Credentials"] = ["true"];
-            string[] vary = headers.TryGetValue("Vary", out string[]? existingVary)
-                ? existingVary
-                : [];
-            headers["Vary"] = [.. vary.Where(value => !value.Split(',').Any(static token =>
-                string.Equals(token.Trim(), "Origin", StringComparison.OrdinalIgnoreCase))), "Origin"];
-        }
+        if (!options.EnableCors
+            || string.IsNullOrWhiteSpace(requestOrigin)
+            || !IsAllowedOrigin(options, requestUri, requestOrigin)) return response with { Headers = headers };
+
+        headers["Access-Control-Allow-Origin"] = [requestOrigin];
+        headers["Access-Control-Allow-Credentials"] = ["true"];
+        string[] vary = headers.TryGetValue("Vary", out string[]? existingVary)
+            ? existingVary
+            : [];
+        headers["Vary"] = [.. vary.Where(value => !value.Split(',').Any(static token =>
+            string.Equals(token.Trim(), "Origin", StringComparison.OrdinalIgnoreCase))), "Origin"];
 
         return response with { Headers = headers };
     }
@@ -261,9 +257,7 @@ public partial class InfiniFrameEvents {
         if (!Uri.TryCreate(requestOrigin, UriKind.Absolute, out Uri? origin))
             return false;
         if (options.AllowedOrigins.Count == 0) {
-            if (!Uri.TryCreate(requestUri, UriKind.Absolute, out Uri? resource))
-                return false;
-            return SameOrigin(origin, resource);
+            return Uri.TryCreate(requestUri, UriKind.Absolute, out Uri? resource) && SameOrigin(origin, resource);
         }
 
         return options.AllowedOrigins.Any(allowed =>
@@ -341,7 +335,7 @@ public partial class InfiniFrameEvents {
             totalHeaderCount = checked(totalHeaderCount + values.Length);
             if (totalHeaderCount > CustomSchemeTransportLimits.MaximumHeaderCount)
                 throw new InvalidDataException("Custom scheme response contains too many header values.");
-            var valueCopy = new string[values.Length];
+            string[] valueCopy = new string[values.Length];
             for (int index = 0; index < values.Length; index++) {
                 string value = values[index] ?? throw new InvalidDataException("Custom scheme response header value cannot be null.");
                 ValidateHeaderValue(value, $"header '{name}'");
@@ -481,7 +475,7 @@ public partial class InfiniFrameEvents {
         Marshal.WriteByte(destination, value.Length, 0);
     }
 
-    private static NativeCustomSchemeResponse CreateOwnedResponse(
+    private static CustomSchemeResponseDescriptor CreateOwnedResponse(
         IntPtr storage,
         int bodyLength,
         ResponseMetadata metadata
@@ -489,11 +483,11 @@ public partial class InfiniFrameEvents {
         IntPtr contentType = IntPtr.Add(storage, bodyLength);
         IntPtr reasonPhrase = IntPtr.Add(contentType, metadata.ContentType.Length + 1);
         IntPtr headers = IntPtr.Add(reasonPhrase, metadata.ReasonPhrase.Length + 1);
-        return new NativeCustomSchemeResponse {
-        StructSize = checked((uint)Marshal.SizeOf<NativeCustomSchemeResponse>()),
-        AbiVersion = NativeCustomSchemeResponse.CurrentAbiVersion,
+        return new CustomSchemeResponseDescriptor {
+        StructSize = checked((uint)Marshal.SizeOf<CustomSchemeResponseDescriptor>()),
+        AbiVersion = CustomSchemeResponseDescriptor.CurrentAbiVersion,
         StatusCode = metadata.StatusCode,
-        BodyKind = NativeCustomSchemeResponse.BufferedBodyKind,
+        BodyKind = CustomSchemeResponseDescriptor.BufferedBodyKind,
         ContentLength = checked((ulong)bodyLength),
         Body = bodyLength == 0 ? IntPtr.Zero : storage,
         ContentTypeUtf8 = contentType,
