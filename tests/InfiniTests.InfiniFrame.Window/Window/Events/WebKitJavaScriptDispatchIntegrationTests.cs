@@ -4,6 +4,7 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using InfiniFrame;
 using InfiniFrame.Js.Interop;
 using InfiniFrame.NativeBridge;
@@ -16,6 +17,7 @@ namespace InfiniTests.InfiniFrame.Window.Events;
 [NotInParallelInfiniTests]
 public class WebKitJavaScriptDispatchIntegrationTests {
     private const string ArgumentDispatchBody = "window.__infiniframe_dispatch(message);";
+    private const string BenchmarkDispatchCommand = "__infiniframe:dispatch-benchmark";
 
     [Test]
     [DefaultTimeout(30_000)]
@@ -29,11 +31,52 @@ public class WebKitJavaScriptDispatchIntegrationTests {
             StringComparer.Ordinal
         );
         var observedResults = new ConcurrentQueue<string?>();
+        var dispatchBenchmark = new TaskCompletionSource<string?>(
+            TaskCreationOptions.RunContinuationsAsynchronously
+        );
         const string page = """
             <!doctype html>
             <meta charset="utf-8">
             <script>
             window.infiniframe.host.receiveCallback(value => {
+                if (value === "__infiniframe:dispatch-benchmark") {
+                    window.__infiniframe_dispatch = () => {};
+                    const payload = "\u0001".repeat(64 * 1024);
+                    const legacySource = `__infiniframe_dispatch(${JSON.stringify(payload)});`;
+                    const argumentBody = "window.__infiniframe_dispatch(message);";
+                    const iterations = 100;
+                    const measureCompile = (createFunction, invoke) => {
+                        const started = performance.now();
+                        for (let index = 0; index < iterations; index++) {
+                            const compiled = createFunction();
+                            invoke(compiled);
+                        }
+                        return performance.now() - started;
+                    };
+                    const legacyCompileMs = measureCompile(
+                        () => new Function(legacySource),
+                        compiled => compiled()
+                    );
+                    const argumentCompileMs = measureCompile(
+                        () => new Function("message", argumentBody),
+                        compiled => compiled(payload)
+                    );
+                    window.webkit.messageHandlers.infiniFrameInterop.postMessage(JSON.stringify({
+                        id: "dispatch-benchmark",
+                        command: "Post",
+                        version: 2,
+                        data: JSON.stringify({
+                            iterations,
+                            payloadBytes: new TextEncoder().encode(payload).length,
+                            legacySourceBytes: new TextEncoder().encode(legacySource).length,
+                            argumentBodyBytes: new TextEncoder().encode(argumentBody).length,
+                            legacyCompileMs,
+                            argumentCompileMs
+                        })
+                    }));
+                    return;
+                }
+
                 let hash = 2166136261;
                 for (let index = 0; index < value.length; index++) {
                     hash ^= value.charCodeAt(index);
@@ -67,6 +110,10 @@ public class WebKitJavaScriptDispatchIntegrationTests {
                     ))
                     completion.TrySetResult(payload);
             });
+            builder.RegisterWebMessagePostHandler(
+                "dispatch-benchmark",
+                (_, payload) => dispatchBenchmark.TrySetResult(payload)
+            );
         }, ct);
         IInfiniFrameWindow window = testWindow.Window;
         await window.WaitForReadyAsync(ct);
@@ -139,6 +186,27 @@ public class WebKitJavaScriptDispatchIntegrationTests {
             await Assert.That(observedFingerprint).IsEqualTo(CreateFingerprint(messages[index]));
         }
         await Assert.That(legacyScriptBytes).IsGreaterThan(argumentScriptBytes);
+
+        // Measure the JavaScript compilation cost of the old payload-interpolated source
+        // against the constant argument-based body used by the native WebKit adapters.
+        // The timing is diagnostic only; runtime noise must not make this integration test flaky.
+        window.SendWebMessage(BenchmarkDispatchCommand);
+        string? benchmarkJson = await dispatchBenchmark.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+        await Assert.That(benchmarkJson).IsNotNull();
+        using JsonDocument benchmark = JsonDocument.Parse(benchmarkJson!);
+        JsonElement benchmarkData = benchmark.RootElement;
+        await Assert.That(benchmarkData.GetProperty("payloadBytes").GetInt32()).IsEqualTo(64 * 1024);
+        await Assert.That(benchmarkData.GetProperty("legacySourceBytes").GetInt32())
+            .IsGreaterThan(benchmarkData.GetProperty("argumentBodyBytes").GetInt32());
+        Console.WriteLine(
+            "WebKit JavaScript compilation measurement: "
+            + $"payload={benchmarkData.GetProperty("payloadBytes").GetInt32():N0} bytes, "
+            + $"legacy-source={benchmarkData.GetProperty("legacySourceBytes").GetInt32():N0} bytes, "
+            + $"argument-body={benchmarkData.GetProperty("argumentBodyBytes").GetInt32():N0} bytes, "
+            + $"legacy={benchmarkData.GetProperty("legacyCompileMs").GetDouble():F2} ms, "
+            + $"argument={benchmarkData.GetProperty("argumentCompileMs").GetDouble():F2} ms "
+            + $"for {benchmarkData.GetProperty("iterations").GetInt32()} compilations."
+        );
     }
 
     private static string CreateFingerprint(string message) {
