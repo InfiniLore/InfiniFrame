@@ -24,6 +24,7 @@
         "build": "npm run typecheck && vite build --config vite.config.prod.ts && vite build --config vite.config.dev.ts",
         "watch": "concurrently \"vite build --watch --config vite.config.prod.ts\" \"vite build --watch --config vite.config.dev.ts\"",
         "test": "vitest run",
+        "bench:envelope-router": "vitest run TypeScript/Interop/EnvelopeProtocol/InteropEnvelopeProtocol.benchmark.test.ts --disableConsoleIntercept",
         "bench:raw-messaging": "vitest run TypeScript/Interop/EnvelopeProtocol/RawMessageChunkTransport.benchmark.test.ts --disableConsoleIntercept",
         "test:watch": "vitest",
         "test:coverage": "vitest run --coverage"

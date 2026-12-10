@@ -181,6 +181,12 @@ reports framing and reassembly times for the same payload sizes. These timings
 are diagnostic and machine-dependent; the benchmark also verifies byte-for-byte
 reassembly and reports the transport size difference.
 
+To measure the envelope router's non-envelope fast path, run
+`npm run bench:envelope-router` from `src/InfiniFrame.Js`. It compares per-message
+routing time and the UTF-8 byte-array allocation avoided for 1 MiB and 8 MiB raw
+messages. The routed result is checked to remain unchanged; benchmark timings are
+informational rather than pass/fail thresholds.
+
 On Linux, this dispatch path requires WebKitGTK 2.40 or newer (the supported
 WebKitGTK 6.0 development package satisfies this requirement). WKWebView uses
 argument-based dispatch on macOS 11 and newer; macOS 10.15 remains supported
