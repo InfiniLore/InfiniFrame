@@ -14,7 +14,7 @@
     "@docusaurus/preset-classic": "^3.10.2",
     "clsx": "^2.1.1",
     "prism-react-renderer": "^2.4.1",
-    "serialize-javascript": "^7.1.4"
+    "serialize-javascript": "^7.1.5"
   },
   "devDependencies": {
     "@docusaurus/module-type-aliases": "^3.10.2",
@@ -28,7 +28,8 @@
     "uuid": "^14.0.1",
     "image-size": "npm:image-size-next@^2.1.1",
     "tinypool": "^2.2.0",
-    "websocket-driver": "^0.8.3"
+    "websocket-driver": "^0.8.3",
+    "css-what": "^8.1.0"
   },
   "engines": {
     "node": ">=26.0"
