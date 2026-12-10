@@ -8,6 +8,7 @@
     <PackageVersion Include="Microsoft.AspNetCore.Components.WebView" Version="[10.0.16]" />
     <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="[10.0.16]" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="[10.0.16]" />
+    <PackageVersion Include="Microsoft.Extensions.Validation" Version="[10.0.16]" />
   </ItemGroup>
   <!-- .NET 11 -->
   <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">

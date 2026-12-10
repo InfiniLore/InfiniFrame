@@ -8,6 +8,7 @@
         <PackageReference Include="bUnit"/>
         <PackageReference Include="TUnit"/>
         <PackageReference Include="TUnit.Mocks"/>
+        <PackageReference Include="Microsoft.Extensions.Validation" Condition="'$(TargetFramework)' == 'net10.0'" />
     </ItemGroup>
 
     <ItemGroup>
