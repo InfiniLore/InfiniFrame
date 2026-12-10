@@ -21,6 +21,17 @@ public class MacOsTestingPlatform {
     // -----------------------------------------------------------------------------------------------------------------
     [UsedImplicitly]
     public static async Task<int> RunTestingPlatformAsync(string[] args) {
+        if (OperatingSystem.IsMacOS()
+            && string.Equals(
+                Environment.GetEnvironmentVariable("INFINIFRAME_MACOS_TRACE_TIMINGS"),
+                "1",
+                StringComparison.Ordinal
+            )) {
+            TaskScheduler.UnobservedTaskException += static (_, eventArgs) =>
+                Console.Error.WriteLine(
+                    $"[InfiniFrame macOS unobserved task] {eventArgs.Exception}");
+        }
+
         ITestApplicationBuilder builder = await TestApplication.CreateBuilderAsync(args);
         AddSelfRegisteredExtensions(builder, args);
 
