@@ -165,20 +165,30 @@ stream instead of allocating one contiguous native response buffer; memory use
 is bounded by the WebView's read chunks and the producer's backpressure.
 
 Custom-scheme handlers can inspect incoming `Cookie` headers and return
-`Set-Cookie` headers. By default, InfiniFrame does not rely on the WebView's
-cookie store for custom schemes: the current WebView2 integration test observes
-that a `Set-Cookie` response is not sent on the next request, while
-Linux/WebKitGTK and macOS/WKWebView behavior still requires platform validation.
+`Set-Cookie` headers. Native custom-scheme cookie behavior is engine-specific
+and is not part of InfiniFrame's contract. The integration round-trip runs on
+Windows/WebView2, Linux/WebKitGTK, and macOS/WKWebView; Windows currently does
+not send a custom-scheme `Set-Cookie` value on the next request. Do not rely on
+native cookie persistence for custom schemes on any platform.
 
 Opt a scheme into an InfiniFrame-managed cookie jar with
 `CustomSchemeOptions.EnableManagedCookieJar`. The jar is isolated per window and
-scheme, applies normal domain/path/secure matching, and captures `Set-Cookie`
-before the native WebView handles the response. It is request-side storage; it
-does not synchronize `document.cookie` or persist across windows/restarts.
-Because native custom-scheme callbacks do not report the Fetch credentials
-mode, enabling the jar opts that scheme into sending eligible cookies on
-requests (except CORS preflights). Review this behavior before using it with
-cross-origin origins.
+scheme, captures each `Set-Cookie` header separately, applies domain, path,
+secure, and expiration matching, and retains cookies across navigation in that
+window. It does not synchronize `document.cookie` or persist across window
+recreation/restarts. The managed jar does not enforce `SameSite`: native
+custom-scheme callbacks do not provide the top-level site context needed to
+apply that policy. Do not use it for cookies whose security depends on
+`SameSite`.
+
+Native callbacks also do not report Fetch's credentials mode. Enabling the
+managed jar opts that scheme into sending eligible cookies on requests,
+including requests made with `credentials: "omit"` (except CORS preflights).
+For cross-origin requests, configure the scheme's CORS allow-list and review
+the domain-scoped cookies that can be sent. The integration tests cover
+credentialed same-origin round-trips across navigation, domain/path/secure and
+expiration matching, cross-origin domain cookies, and the per-window isolation
+boundary.
 
 The in-process Web Server integration enables the managed jar for its scheme.
 For other schemes, leave it disabled unless the application wants this
