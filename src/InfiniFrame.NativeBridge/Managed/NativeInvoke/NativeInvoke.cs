@@ -151,12 +151,7 @@ internal static partial class NativeInvoke {
             foundMessage = Interlocked.Exchange(ref _lastCrossThreadErrorMessage, null);
         }
 
-        if (foundMessage is not null) {
-            message = foundMessage;
-        }
-        else {
-            message = NoNativeMessage;
-        }
+        message = foundMessage is not null ? foundMessage : NoNativeMessage;
 
 
         InfiniFrameNativeInteropStatus actualStatus = status;
