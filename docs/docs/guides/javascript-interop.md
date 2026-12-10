@@ -172,6 +172,15 @@ frames are reassembled before delivery, and the configured per-window message
 size limit still applies. `postData` and `SendWebMessage` retain their existing
 envelope/routing behavior.
 
+To compare legacy nested-envelope framing with raw-text framing, run
+`npm run bench:raw-messaging` from `src/InfiniFrame.Js`. It reports frame count,
+UTF-8 wire bytes, and average JavaScript create/reassemble time for representative
+64 KiB, 1 MiB, and 8 MiB request payloads. The .NET host-side counterpart runs as
+`RawMessageFramingBenchmarkTests` in the `InfiniTests.InfiniFrame.Js` suite and
+reports framing and reassembly times for the same payload sizes. These timings
+are diagnostic and machine-dependent; the benchmark also verifies byte-for-byte
+reassembly and reports the transport size difference.
+
 On Linux, this dispatch path requires WebKitGTK 2.40 or newer (the supported
 WebKitGTK 6.0 development package satisfies this requirement). WKWebView uses
 argument-based dispatch on macOS 11 and newer; macOS 10.15 remains supported
