@@ -10,7 +10,7 @@ namespace InfiniFrame;
 /// <summary>
 ///     Fluent extension methods for <see cref="ISizeInfiniFrameWindowFeature"/> on <see cref="IInfiniFrameWindow"/>.
 /// </summary>
-public static class ISizeInfiniFrameWindowFeatureExtensions {
+public static class SizeInfiniFrameWindowFeatureExtensions {
     /// <param name="window">The window instance.</param>
     extension(IInfiniFrameWindow window) {
         /// <summary>

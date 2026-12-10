@@ -12,4 +12,4 @@ namespace InfiniFrame.NativeBridge.Parameters.Application;
     MarshalMode.ManagedToUnmanagedIn,
     typeof(InfiniFrameNativeApplicationParametersManagedToUnmanagedIn)
 )]
-internal static class InfiniFrameNativeApplicationParametersMarshaller { }
+internal static class InfiniFrameNativeApplicationParametersMarshaller;

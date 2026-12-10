@@ -12,4 +12,4 @@ namespace InfiniFrame.NativeBridge.Parameters.Window;
     MarshalMode.ManagedToUnmanagedIn,
     typeof(InfiniFrameNativeWindowParametersManagedToUnmanagedIn)
 )]
-internal static class InfiniFrameNativeWindowParametersMarshaller { }
+internal static class InfiniFrameNativeWindowParametersMarshaller;

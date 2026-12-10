@@ -9,7 +9,7 @@ namespace InfiniFrame;
 ///     Fluent extension methods for <see cref="IBrowserInfiniFrameWindowBuilderFeature" /> on
 ///     <see cref="IInfiniFrameWindowBuilder" />.
 /// </summary>
-public static class IBrowserInfiniFrameWindowBuilderFeatureExtensions {
+public static class BrowserInfiniFrameWindowBuilderFeatureExtensions {
     /// <param name="builder">The builder instance.</param>
     extension(IInfiniFrameWindowBuilder builder) {
         /// <summary>

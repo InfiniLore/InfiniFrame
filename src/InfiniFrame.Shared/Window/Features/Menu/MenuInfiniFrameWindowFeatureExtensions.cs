@@ -8,7 +8,7 @@ namespace InfiniFrame;
 /// <summary>
 ///     Fluent extension methods for the menu feature on <see cref="IInfiniFrameWindow" />.
 /// </summary>
-public static class IMenuInfiniFrameWindowFeatureExtensions {
+public static class MenuInfiniFrameWindowFeatureExtensions {
     /// <param name="window">The window instance.</param>
     extension(IInfiniFrameWindow window) {
         /// <summary>

@@ -8,7 +8,7 @@ namespace InfiniFrame;
 /// <summary>
 ///     Fluent extension methods for the menu builder feature on <see cref="IInfiniFrameWindowBuilder" />.
 /// </summary>
-public static class IMenuInfiniFrameWindowBuilderFeatureExtensions {
+public static class MenuInfiniFrameWindowBuilderFeatureExtensions {
     /// <summary>
     ///     Sets the menu bar for the window and returns the builder for chaining.
     /// </summary>
