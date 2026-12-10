@@ -82,6 +82,13 @@ public sealed class MacOsMainThreadExecutor : ITestExecutor {
         CancellationToken cancellationToken
     ) {
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        // A test can time out while its main-queue continuation is still completing.
+        // Observe any late fault without changing what an active waiter receives.
+        _ = completion.Task.ContinueWith(
+            static task => _ = task.Exception,
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
         var state = new MainQueueTestWork(action, completion, cancellationToken);
         GCHandle handle = GCHandle.Alloc(state);
 

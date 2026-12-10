@@ -24,14 +24,14 @@ internal sealed class MainQueueTestWork(
         try {
             ValueTask actionTask = action();
             if (actionTask.IsCompletedSuccessfully) {
-                completion.SetResult();
+                completion.TrySetResult();
                 return;
             }
 
             _ = CompleteAsync(actionTask);
         }
         catch (Exception exception) {
-            completion.SetException(exception);
+            completion.TrySetException(exception);
         }
         finally {
             SynchronizationContext.SetSynchronizationContext(previousContext);
@@ -41,10 +41,10 @@ internal sealed class MainQueueTestWork(
     private async Task CompleteAsync(ValueTask actionTask) {
         try {
             await actionTask;
-            completion.SetResult();
+            completion.TrySetResult();
         }
         catch (Exception exception) {
-            completion.SetException(exception);
+            completion.TrySetException(exception);
         }
     }
 }

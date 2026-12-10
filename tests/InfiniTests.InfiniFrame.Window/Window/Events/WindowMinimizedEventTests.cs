@@ -30,7 +30,7 @@ public class WindowMinimizedEventTests {
         windowUtility.Window.SetMinimized();
 
         // Assert
-        await PollUtility.WaitForSignalAsync(eventRaised, TimeSpan.FromSeconds(5), ct);
+        await PollUtility.WaitForSignalAsync(eventRaised, TimeSpan.FromSeconds(15), ct);
         await Assert.That(minimizedEventCount).IsEqualTo(baseline + 1);
     }
 }

@@ -514,6 +514,8 @@ public class InProcessWebServerIntegrationTests {
     [DefaultTimeout(15_000)]
     public async Task InProcessWebSocketTunnel_CompletesSignalRJsonHandshakeAndHubInvocation(CancellationToken ct = default) {
         // Arrange
+        var hubRequestCompleted = new TaskCompletionSource<Exception?>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
         var webApplicationBuilder = WebApplication.CreateBuilder();
         webApplicationBuilder.Services.AddSignalR();
         var configuration = new InfiniFrameWebServerConfiguration(
@@ -521,7 +523,29 @@ public class InProcessWebServerIntegrationTests {
             new ServiceCollection()
         );
         configuration.UseInProcessServer();
-        configuration.ConfigureWebApplication(application => application.MapHub<SignalREchoHub>("/hub"));
+        configuration.ConfigureWebApplication(application => {
+            application.Use(async (context, next) => {
+                if (context.Request.Path == "/hub") {
+                    Exception? requestException = null;
+                    try {
+                        await next(context);
+                    }
+                    catch (Exception exception) {
+                        requestException = exception;
+                        throw;
+                    }
+                    finally {
+                        // TestServer.StopAsync does not drain active requests. Keep the host's
+                        // service provider alive until SignalR has completed OnDisconnectedAsync.
+                        hubRequestCompleted.TrySetResult(requestException);
+                    }
+                    return;
+                }
+
+                await next(context);
+            });
+            application.MapHub<SignalREchoHub>("/hub");
+        });
         await using WebApplication application = configuration.BuildApplication();
         await application.StartAsync(ct);
 
@@ -636,6 +660,12 @@ public class InProcessWebServerIntegrationTests {
                 );
             }
         }
+
+        Exception? hubRequestException = await hubRequestCompleted.Task.WaitAsync(
+            TimeSpan.FromSeconds(5),
+            ct
+        );
+        await Assert.That(hubRequestException).IsNull();
     }
 
     private static async Task<string> ReadUntilSendAcknowledgementAsync(
