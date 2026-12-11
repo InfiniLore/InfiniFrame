@@ -40,7 +40,7 @@ public class WebKitJavaScriptDispatchIntegrationTests {
             <script>
             window.infiniframe.host.receiveCallback(value => {
                 if (value === "__infiniframe:dispatch-benchmark") {
-                    window.__infiniframe_dispatch = () => {};
+                    const dispatch = () => {};
                     const payload = "\u0001".repeat(64 * 1024);
                     const legacySource = `__infiniframe_dispatch(${JSON.stringify(payload)});`;
                     const argumentBody = "window.__infiniframe_dispatch(message);";
@@ -54,12 +54,12 @@ public class WebKitJavaScriptDispatchIntegrationTests {
                         return performance.now() - started;
                     };
                     const legacyCompileMs = measureCompile(
-                        () => new Function(legacySource),
-                        compiled => compiled()
+                        () => new Function("__infiniframe_dispatch", legacySource),
+                        compiled => compiled(dispatch)
                     );
                     const argumentCompileMs = measureCompile(
-                        () => new Function("message", argumentBody),
-                        compiled => compiled(payload)
+                        () => new Function("window", "message", argumentBody),
+                        compiled => compiled({ __infiniframe_dispatch: dispatch }, payload)
                     );
                     window.webkit.messageHandlers.infiniFrameInterop.postMessage(JSON.stringify({
                         id: "dispatch-benchmark",
