@@ -127,7 +127,7 @@ public sealed class InfiniFrameApplicationWebServerTests {
 
     [Test]
     [NotInParallelInfiniTests]
-    [Timeout(60_000)]
+    [Timeout(90_000)]
     public async Task WithWebServer_StartupAndShutdown_CompletesCleanly(CancellationToken ct = default) {
         // Arrange & Act
         if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS() || Environment.Version.Major < 8) return;
@@ -140,24 +140,39 @@ public sealed class InfiniFrameApplicationWebServerTests {
 
         Task runTask = application.RunAsync(ct);
         try {
-            for (int attempt = 0; attempt < 100; attempt++) {
+            IInfiniFrameWindow? window = null;
+            DateTime windowDeadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+            while (window is null && DateTime.UtcNow < windowDeadline) {
                 if (runTask.IsFaulted) await runTask;
 
-                IInfiniFrameWindow? window = application.TryGetWindow("server");
-                Uri? currentUri = window?.Features.PageNavigation.GetCurrentUri();
-                if (window is not null && currentUri?.Port == port) {
-                    // The URL is published before WebKit has finished its initial startup.
-                    // Wait for the ready milestone before shutting down to avoid closing
-                    // while native initialization/teardown callbacks are still in flight.
-                    await window.Features.Lifecycle.WaitForReadyAsync(ct);
-                    break;
-                }
+                window = application.TryGetWindow("server");
+                if (window is not null) break;
+
+                await Task.Delay(100, ct);
+            }
+            if (window is null)
+                throw new TimeoutException("The Web Server integration did not construct its window.");
+
+            // Startup can complete before the native WebView reports its initial URL.
+            // Keep the ready milestone and navigation checks separate so slow WebView2
+            // initialization cannot leave the test asserting the transient Creating state.
+            await window.Features.Lifecycle.WaitForReadyAsync(ct)
+                .AsTask()
+                .WaitAsync(TimeSpan.FromSeconds(30), ct);
+            Uri? currentUri = null;
+            DateTime navigationDeadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
+            while (DateTime.UtcNow < navigationDeadline) {
+                if (runTask.IsFaulted) await runTask;
+
+                currentUri = window.Features.PageNavigation.GetCurrentUri();
+                if (currentUri?.Port == port) break;
 
                 await Task.Delay(100, ct);
             }
 
             // Assert
-            await Assert.That(application.TryGetWindow("server")?.Features.Lifecycle.State)
+            await Assert.That(currentUri?.Port).IsEqualTo(port);
+            await Assert.That(window.Features.Lifecycle.State)
                 .IsEqualTo(InfiniFrameWindowLifecycleState.Ready);
             application.Shutdown();
             await runTask.WaitAsync(TimeSpan.FromSeconds(30), ct);
