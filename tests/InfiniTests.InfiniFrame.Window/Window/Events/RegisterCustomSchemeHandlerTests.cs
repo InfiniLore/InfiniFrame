@@ -130,10 +130,10 @@ public class RegisterCustomSchemeHandlerTests {
     public async Task OnMacOs_PooledSession_DoesNotReusePriorCustomSchemeRegistration(CancellationToken ct = default) {
         // Arrange & Act
         using (var first = InfiniFrameTestWindow.Create(builder: builder => {
-                builder.RegisterCustomSchemeHandler("first-session", EmptyHandler);
+            builder.RegisterCustomSchemeHandler("first-session", EmptyHandler);
             }, ct)) {
             first.Window.Close();
-            first.Window.WaitForClose();
+            await first.Window.WaitForCloseAsync(ct);
         }
 
         using var second = InfiniFrameTestWindow.Create(builder: builder => {
@@ -161,7 +161,7 @@ public class RegisterCustomSchemeHandlerTests {
             }, ct)) {
             await WaitForAsync(condition: () => Volatile.Read(ref firstCalls) > 0, ct);
             first.Window.Close();
-            first.Window.WaitForClose();
+            await first.Window.WaitForCloseAsync(ct);
         }
 
         using var second = InfiniFrameTestWindow.Create(builder: builder => {

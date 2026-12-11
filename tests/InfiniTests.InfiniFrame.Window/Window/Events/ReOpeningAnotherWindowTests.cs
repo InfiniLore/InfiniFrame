@@ -19,9 +19,9 @@ public class ReOpeningAnotherWindowTests {
         try {
             // Act
             await Task.Run(window1Utility.Window.Close, ct);
-            window1Utility.Window.WaitForClose();
+            await window1Utility.Window.WaitForCloseAsync(ct);
             await Task.Run(window2Utility.Window.Close, ct);
-            window2Utility.Window.WaitForClose();
+            await window2Utility.Window.WaitForCloseAsync(ct);
 
             // Assert
             await Assert.That(window1Utility.Window.IsClosedOrClosing()).IsTrue();

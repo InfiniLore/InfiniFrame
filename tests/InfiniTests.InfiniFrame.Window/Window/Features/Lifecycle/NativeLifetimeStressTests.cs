@@ -17,10 +17,10 @@ public class NativeLifetimeStressTests {
     [OnlyRunOnMacOs]
     [NotInParallelInfiniTests]
     [DefaultTimeout(20_000)]
-    public Task RepeatedCloseAndRecreate_ReusesMacWebKitHost(CancellationToken ct) {
+    public async Task RepeatedCloseAndRecreate_ReusesMacWebKitHost(CancellationToken ct) {
         // Arrange
         // macOS keeps the complete AppKit/WebKit host alive across logical sessions.  Besides
-        // catching the original display-link crash, this asserts that Close/WaitForClose expose
+        // catching the original display-link crash, this asserts that Close/WaitForCloseAsync expose
         // a completed logical session before the next compatible lease is constructed.
         const int iterations = 12;
 
@@ -31,14 +31,13 @@ public class NativeLifetimeStressTests {
             using var windowUtility = InfiniFrameTestWindow.Create(ct);
             IInfiniFrameWindow window = windowUtility.Window;
             window.Close();
-            window.WaitForClose();
+            await window.WaitForCloseAsync(ct);
         }
 
         // Assert
         if (InfiniFrameNativeTesting.MacPooledHostCount() == 0)
             throw new InvalidOperationException("Repeated compatible macOS sessions did not leave a reusable host in the pool.");
 
-        return Task.CompletedTask;
     }
 
     [Test]
@@ -60,7 +59,7 @@ public class NativeLifetimeStressTests {
 
             // Act
             minimized.Window.Close();
-            minimized.Window.WaitForClose();
+            await minimized.Window.WaitForCloseAsync(ct);
         }
 
         using var reused = InfiniFrameTestWindow.Create(ct);
@@ -89,7 +88,7 @@ public class NativeLifetimeStressTests {
 
             // Act
             fullscreen.Window.Close();
-            fullscreen.Window.WaitForClose();
+            await fullscreen.Window.WaitForCloseAsync(ct);
         }
 
         using var reused = InfiniFrameTestWindow.Create(ct);
@@ -105,7 +104,7 @@ public class NativeLifetimeStressTests {
     [OnlyRunOnMacOs]
     [NotInParallelInfiniTests]
     [DefaultTimeout(30_000)]
-    public Task Pool_RemainsBounded_WhenMoreCompatibleSessionsClose(CancellationToken ct) {
+    public async Task Pool_RemainsBounded_WhenMoreCompatibleSessionsClose(CancellationToken ct) {
         // Arrange
         const int hostPoolLimit = 8;
 
@@ -115,19 +114,18 @@ public class NativeLifetimeStressTests {
             using var windowUtility = InfiniFrameTestWindow.Create(builder: builder =>
                 builder.Features.Decorations.SetChromeless(i1 % 2 == 0), ct);
             windowUtility.Window.Close();
-            windowUtility.Window.WaitForClose();
+            await windowUtility.Window.WaitForCloseAsync(ct);
         }
 
         // Assert
-        return InfiniFrameNativeTesting.MacPooledHostCount() > hostPoolLimit
-            ? throw new InvalidOperationException("The macOS host pool exceeded its configured bound.")
-            : Task.CompletedTask;
+        if (InfiniFrameNativeTesting.MacPooledHostCount() > hostPoolLimit)
+            throw new InvalidOperationException("The macOS host pool exceeded its configured bound.");
     }
 
     [Test]
     [OnlyRunOnMacOs]
     [NotInParallelInfiniTests]
-    public Task IncompatibleConstructionSettings_DoNotReuseHost(CancellationToken ct) {
+    public async Task IncompatibleConstructionSettings_DoNotReuseHost(CancellationToken ct) {
         // Arrange
         IntPtr titled;
         using (var first = InfiniFrameTestWindow.Create(ct)) {
@@ -135,7 +133,7 @@ public class NativeLifetimeStressTests {
 
             // Act
             first.Window.Close();
-            first.Window.WaitForClose();
+            await first.Window.WaitForCloseAsync(ct);
         }
 
         // Act (continued)
@@ -146,7 +144,6 @@ public class NativeLifetimeStressTests {
         if (borderless.Window.WindowHandle == titled)
             throw new InvalidOperationException("A chromeless session reused an incompatible titled macOS host.");
 
-        return Task.CompletedTask;
     }
 
     [Test]
@@ -177,7 +174,7 @@ public class NativeLifetimeStressTests {
         // Act
         await Task.Delay(50, ct);
         window.Close();
-        window.WaitForClose();
+        await window.WaitForCloseAsync(ct);
         stop.Cancel();
 
         try {
@@ -207,7 +204,7 @@ public class NativeLifetimeStressTests {
 
         // Act
         await Task.WhenAll(closeRequests);
-        window.WaitForClose();
+        await window.WaitForCloseAsync(ct);
 
         // Assert
         await Assert.That((int)window.Features.Lifecycle.State)
