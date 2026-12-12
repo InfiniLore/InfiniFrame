@@ -32,6 +32,22 @@ public sealed class InfiniFrameWindow(
     private InfiniFrameOperationDiagnostics? _lastOperation;
     private bool _ownsServiceProvider;
     private readonly SemaphoreSlim _disposeLock = new(1, 1);
+
+    private sealed class PendingNativeWindowHandle(NativeWindowHandle handle) : IDisposable {
+        private NativeWindowHandle? _ownedHandle = handle;
+
+        internal NativeWindowHandle Handle
+            => _ownedHandle ?? throw new InvalidOperationException("Native window handle ownership has already transferred.");
+
+        internal void Transfer() {
+            _ = Interlocked.Exchange(ref _ownedHandle, null)
+                ?? throw new InvalidOperationException("Native window handle ownership has already transferred.");
+        }
+
+        public void Dispose()
+            => Interlocked.Exchange(ref _ownedHandle, null)?.Dispose();
+    }
+
     /// <inheritdoc cref="IInfiniFrameWindow.MainProgramHandle" />
     public IntPtr MainProgramHandle => LazyMainProgramHandle.Value;
 
@@ -159,20 +175,13 @@ public sealed class InfiniFrameWindow(
 
     void IInfiniFrameWindow.AssignNativeHandle(IntPtr handle) {
         ArgumentOutOfRangeException.ThrowIfZero(handle);
-        // The SafeHandle is transferred to _instanceHandle only after CompareExchange;
-        // this finally disposes it only when transfer fails, which a using would undo.
-        // codeql[cs/missed-using-statement]
-        NativeWindowHandle? safeHandle = new(handle);
-        try {
-            if (Interlocked.CompareExchange(ref _instanceHandle, safeHandle, null) is not null)
-                throw new InvalidOperationException("A native handle is already assigned.");
+        using var pending = new PendingNativeWindowHandle(new NativeWindowHandle(handle));
+        NativeWindowHandle safeHandle = pending.Handle;
+        if (Interlocked.CompareExchange(ref _instanceHandle, safeHandle, null) is not null)
+            throw new InvalidOperationException("A native handle is already assigned.");
 
-            // Ownership transferred to _instanceHandle.
-            safeHandle = null;
-        }
-        finally {
-            safeHandle?.Dispose();
-        }
+        // Ownership transferred to _instanceHandle.
+        pending.Transfer();
 
         if (LifecycleState == InfiniFrameWindowLifecycleState.Creating) return;
 

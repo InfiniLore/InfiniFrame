@@ -28,7 +28,7 @@ public sealed class NativeApplicationHandle : SafeHandleZeroOrMinusOneIsInvalid 
 
     protected override bool ReleaseHandle() {
         // This is the native SafeHandle release boundary; no managed equivalent exists.
-        // codeql[cs/call-to-unmanaged-code]
+        // lgtm[cs/call-to-unmanaged-code]
         InfiniFrameNativeInteropStatus status = InfiniFrameNative.ApplicationDestructor(handle);
         Volatile.Write(ref _releaseStatus, (int)status);
         return status == InfiniFrameNativeInteropStatus.Success;

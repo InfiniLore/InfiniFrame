@@ -48,6 +48,24 @@ extern "C" {
 namespace infiniframe::linux_update_benchmark::detail {
     std::mutex g_mutex;
     std::condition_variable g_cv;
+
+    void PrintPercentiles(std::vector<double> values, const char* label) {
+        if (values.empty()) {
+            std::printf("%s: no samples\n", label);
+            return;
+        }
+        std::sort(values.begin(), values.end());
+        double sum = 0;
+        for (double value : values)
+            sum += value;
+        const auto at = [&](const double q) {
+            const size_t index = static_cast<size_t>(q * (values.size() - 1));
+            return values[index];
+        };
+        std::printf("%s: samples=%zu mean=%.3fms min=%.3fms p50=%.3fms p95=%.3fms p99=%.3fms max=%.3fms\n",
+                    label, values.size(), sum / values.size(), values.front(),
+                    at(0.50), at(0.95), at(0.99), values.back());
+    }
 }
 
 namespace {
@@ -56,6 +74,7 @@ namespace {
     InfiniFrameWindow* g_window = nullptr;
     using infiniframe::linux_update_benchmark::detail::g_cv;
     using infiniframe::linux_update_benchmark::detail::g_mutex;
+    using infiniframe::linux_update_benchmark::detail::PrintPercentiles;
 
     bool g_pageReady = false;
     long long g_ackSeq = -1; // highest sequential ack received
@@ -205,26 +224,6 @@ namespace {
         return -1;
     }
 
-    // Invoked at the end of the benchmark's main run; CodeQL misses the local
-    // function reference in that entry-point path.
-    // codeql[cpp/unused-static-variable]
-    void PrintPercentiles(std::vector<double> values, const char* label) {
-        if (values.empty()) {
-            std::printf("%s: no samples\n", label);
-            return;
-        }
-        std::sort(values.begin(), values.end());
-        double sum = 0;
-        for (double value : values)
-            sum += value;
-        const auto at = [&](const double q) {
-            const size_t index = static_cast<size_t>(q * (values.size() - 1));
-            return values[index];
-        };
-        std::printf("%s: samples=%zu mean=%.3fms min=%.3fms p50=%.3fms p95=%.3fms p99=%.3fms max=%.3fms\n",
-                    label, values.size(), sum / values.size(), values.front(),
-                    at(0.50), at(0.95), at(0.99), values.back());
-    }
 }
 
 int main() {

@@ -19,7 +19,7 @@ public sealed class NativeWindowHandle : SafeHandleZeroOrMinusOneIsInvalid {
 
     protected override bool ReleaseHandle() {
         // This is the native SafeHandle release boundary; no managed equivalent exists.
-        // codeql[cs/call-to-unmanaged-code]
+        // lgtm[cs/call-to-unmanaged-code]
         InfiniFrameNative.Destructor(handle);
 
         // Always return true to prevent SafeHandle finalizer from retrying a doomed destructor.
