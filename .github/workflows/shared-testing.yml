@@ -6,15 +6,6 @@ permissions:
 on:
     workflow_call:
         inputs:
-            pr_number:
-                description: 'PR number to test. Leave empty to test the current trigger commit (github.sha).'
-                type: string
-                required: true
-            checkout_ref:
-                description: 'Explicit git ref to checkout in downstream test jobs.'
-                type: string
-                required: false
-                default: ''
             run_windows:
                 description: 'Run Windows tests'
                 type: boolean
@@ -74,14 +65,12 @@ jobs:
         if: ${{ inputs.run_docs == true }}
         uses: ./.github/workflows/shared-testing-docs.yml
         with:
-            checkout_ref: ${{ inputs.checkout_ref }}
             target_sha: ${{ github.sha }}
 
     js-validation:
         name: "CI: js"
         uses: ./.github/workflows/shared-testing-js.yml
         with:
-            checkout_ref: ${{ inputs.checkout_ref }}
             target_sha: ${{ github.sha }}
             enable_coverage: ${{ inputs.enable_coverage }}
 
@@ -89,9 +78,6 @@ jobs:
         name: Build Native Artifacts
         uses: ./.github/workflows/shared-testing-build.yml
         with:
-            pr_number: ${{ inputs.pr_number }}
-            checkout_ref: ${{ inputs.checkout_ref }}
-            target_sha: ${{ github.sha }}
             enable_test_exports: ${{ inputs.enable_test_exports }}
             linux_image_x64: ${{ inputs.linux_image_x64 }}
             linux_image_arm64: ${{ inputs.linux_image_arm64 }}
@@ -101,7 +87,6 @@ jobs:
         needs: [ native-build ]
         uses: ./.github/workflows/shared-testing-dotnetpack.yml
         with:
-            checkout_ref: ${{ inputs.checkout_ref }}
             target_sha: ${{ github.sha }}
             enable_test_exports: ${{ inputs.enable_test_exports }}
             linux_image_x64: ${{ inputs.linux_image_x64 }}
@@ -112,8 +97,6 @@ jobs:
         needs: [ native-build ]
         uses: ./.github/workflows/shared-testing-linux.yml
         with:
-            pr_number: ${{ inputs.pr_number }}
-            checkout_ref: ${{ inputs.checkout_ref }}
             target_sha: ${{ github.sha }}
             workflow_url: ${{ format('https://github.com/{0}/actions/runs/{1}', github.repository, github.run_id) }}
             enable_test_exports: ${{ inputs.enable_test_exports }}
@@ -127,8 +110,6 @@ jobs:
         needs: [ native-build ]
         uses: ./.github/workflows/shared-testing-macos.yml
         with:
-            pr_number: ${{ inputs.pr_number }}
-            checkout_ref: ${{ inputs.checkout_ref }}
             target_sha: ${{ github.sha }}
             workflow_url: ${{ format('https://github.com/{0}/actions/runs/{1}', github.repository, github.run_id) }}
             enable_test_exports: ${{ inputs.enable_test_exports }}
@@ -147,8 +128,6 @@ jobs:
         needs: [ native-build ]
         uses: ./.github/workflows/shared-testing-windows.yml
         with:
-            pr_number: ${{ inputs.pr_number }}
-            checkout_ref: ${{ inputs.checkout_ref }}
             target_sha: ${{ github.sha }}
             workflow_url: ${{ format('https://github.com/{0}/actions/runs/{1}', github.repository, github.run_id) }}
             enable_test_exports: ${{ inputs.enable_test_exports }}
@@ -160,8 +139,6 @@ jobs:
         needs: [ native-build ]
         uses: ./.github/workflows/shared-testing-windows-automation.yml
         with:
-            pr_number: ${{ inputs.pr_number }}
-            checkout_ref: ${{ inputs.checkout_ref }}
             target_sha: ${{ github.sha }}
             workflow_url: ${{ format('https://github.com/{0}/actions/runs/{1}', github.repository, github.run_id) }}
             enable_test_exports: ${{ inputs.enable_test_exports }}
@@ -171,8 +148,6 @@ jobs:
         needs: [ native-build ]
         uses: ./.github/workflows/shared-testing-singlefile-e2e.yml
         with:
-            pr_number: ${{ inputs.pr_number }}
-            checkout_ref: ${{ inputs.checkout_ref }}
             target_sha: ${{ github.sha }}
             workflow_url: ${{ format('https://github.com/{0}/actions/runs/{1}', github.repository, github.run_id) }}
             linux_image_x64: ${{ inputs.linux_image_x64 }}
@@ -184,6 +159,5 @@ jobs:
         needs: [ native-build ]
         uses: ./.github/workflows/shared-testing-windows-trim-aot.yml
         with:
-            checkout_ref: ${{ inputs.checkout_ref }}
             target_sha: ${{ github.sha }}
             enable_test_exports: ${{ inputs.enable_test_exports }}

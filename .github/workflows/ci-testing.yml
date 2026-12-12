@@ -46,7 +46,6 @@ jobs:
         name: "CI: tests"
         uses: ./.github/workflows/shared-testing.yml
         with:
-            pr_number: ''
             run_windows: ${{ inputs.run_windows == true }}
             run_windows_playwright: ${{ inputs.run_windows_playwright == true }}
             run_linux: ${{ inputs.run_linux == true }}

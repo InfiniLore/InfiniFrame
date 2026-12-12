@@ -66,15 +66,16 @@ extern "C" {
 // ---------------------------------------------------------------------------------------------------------------------
 // Code
 // ---------------------------------------------------------------------------------------------------------------------
+namespace infiniframe::linux_teardown_stress::detail {
+    std::mutex g_mutex;
+    std::condition_variable g_cv;
+}
+
 namespace {
     using Clock = std::chrono::steady_clock;
 
-    // CodeQL does not model std::unique_lock/wait_for here; both globals synchronize
-    // callback state consumed by the teardown scenarios below.
-    // codeql[cpp/unused-static-variable]
-    std::mutex g_mutex;
-    // codeql[cpp/unused-static-variable]
-    std::condition_variable g_cv;
+    using infiniframe::linux_teardown_stress::detail::g_cv;
+    using infiniframe::linux_teardown_stress::detail::g_mutex;
     std::atomic<int> g_closedCount{0};
     std::atomic<int> g_closingCount{0};
     std::atomic<int> g_teardownCount{0};
@@ -571,7 +572,8 @@ namespace {
         const bool isX11 = display != nullptr && GDK_IS_X11_DISPLAY(display);
 
         int depth = 0;
-        int maxAlpha = -1;
+        uint8_t maxAlpha = 0;
+        bool initialAlphaSamplesRead = false;
         if (isX11 && widget != nullptr) {
             GdkSurface* surface = gtk_native_get_surface(GTK_NATIVE(widget));
             if (surface != nullptr) {
@@ -585,11 +587,11 @@ G_GNUC_END_IGNORE_DEPRECATIONS
                 if (xid != 0 && depth == 32) {
                     XImage* image = XGetImage(xdpy, xid, 5, 5, 40, 40, AllPlanes, ZPixmap);
                     if (image != nullptr) {
-                        maxAlpha = 0;
+                        initialAlphaSamplesRead = true;
                         for (int y = 0; y < 40; y++) {
                             for (int x = 0; x < 40; x++) {
                                 const unsigned long pixel = XGetPixel(image, x, y);
-                                const int alpha = static_cast<int>((pixel >> 24) & 0xFF);
+                                const uint8_t alpha = static_cast<uint8_t>((pixel >> 24) & 0xFF);
                                 if (alpha > maxAlpha)
                                     maxAlpha = alpha;
                             }
@@ -608,7 +610,8 @@ G_GNUC_END_IGNORE_DEPRECATIONS
         std::this_thread::sleep_for(std::chrono::milliseconds(600));
         InfiniFrameNative_GetTransparentEnabled(window, &transparentAfter);
         InfiniFrameNative_GetBackgroundColor(window, &r2, &g2, &b2, &a2);
-        int maxAlphaOpaque = -1;
+        uint8_t maxAlphaOpaque = 0;
+        bool opaqueAlphaSamplesRead = false;
         if (isX11 && widget != nullptr && depth == 32) {
             GdkSurface* surface = gtk_native_get_surface(GTK_NATIVE(widget));
             if (surface != nullptr) {
@@ -618,11 +621,11 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 G_GNUC_END_IGNORE_DEPRECATIONS
                 XImage* image = XGetImage(xdpy, xid, 5, 5, 40, 40, AllPlanes, ZPixmap);
                 if (image != nullptr) {
-                    maxAlphaOpaque = 0;
+                    opaqueAlphaSamplesRead = true;
                     for (int y = 0; y < 40; y++) {
                         for (int x = 0; x < 40; x++) {
                             const unsigned long pixel = XGetPixel(image, x, y);
-                            const int alpha = static_cast<int>((pixel >> 24) & 0xFF);
+                            const uint8_t alpha = static_cast<uint8_t>((pixel >> 24) & 0xFF);
                             if (alpha > maxAlphaOpaque)
                                 maxAlphaOpaque = alpha;
                         }
@@ -639,7 +642,7 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 
         bool ok = transparent && cssClass && !transparentAfter;
         if (isX11)
-            ok = ok && depth == 32 && maxAlpha <= 8
+            ok = ok && depth == 32 && initialAlphaSamplesRead && opaqueAlphaSamplesRead && maxAlpha <= 8
                 && maxAlphaOpaque >= 200; // transparent pixels on, opaque pixels off
 
         CloseOnOwner(window);

@@ -61,8 +61,6 @@ jobs:
             - prepare-linux-image
         uses: ./.github/workflows/shared-testing.yml
         with:
-            pr_number: ''
-            checkout_ref: ${{ github.sha }}
             run_windows: true
             run_windows_playwright: true
             run_linux: true
@@ -72,7 +70,6 @@ jobs:
             enable_test_exports: true
             linux_image_x64: ${{ needs.prepare-linux-image.outputs.image_x64 }}
             linux_image_arm64: ${{ needs.prepare-linux-image.outputs.image_arm64 }}
-        secrets: inherit
 
     # ------------------------------------------------------------------------------------------------------------------
     # Bump version, commit, and tag

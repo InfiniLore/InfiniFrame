@@ -45,16 +45,17 @@ extern "C" {
 // ---------------------------------------------------------------------------------------------------------------------
 // Code
 // ---------------------------------------------------------------------------------------------------------------------
+namespace infiniframe::linux_update_benchmark::detail {
+    std::mutex g_mutex;
+    std::condition_variable g_cv;
+}
+
 namespace {
     using Clock = std::chrono::steady_clock;
 
     InfiniFrameWindow* g_window = nullptr;
-    // These are consumed by std::unique_lock and condition-variable waits; CodeQL
-    // does not currently recognize those standard-library synchronization calls.
-    // codeql[cpp/unused-static-variable]
-    std::mutex g_mutex;
-    // codeql[cpp/unused-static-variable]
-    std::condition_variable g_cv;
+    using infiniframe::linux_update_benchmark::detail::g_cv;
+    using infiniframe::linux_update_benchmark::detail::g_mutex;
 
     bool g_pageReady = false;
     long long g_ackSeq = -1; // highest sequential ack received

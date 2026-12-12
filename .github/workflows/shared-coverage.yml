@@ -73,11 +73,15 @@ jobs:
 
             -   name: Generate Coverage Report
                 shell: pwsh
+                env:
+                    PR_NUMBER: ${{ inputs.pr_number }}
+                    BADGE_BRANCH: ${{ inputs.badge_branch || github.ref_name }}
+                    REPOSITORY: ${{ github.repository }}
+                    REF_NAME: ${{ github.ref_name }}
+                    GH_TOKEN: ${{ steps.helperbot-token.outputs.token || github.token }}
                 run: |
                     python scripts/coverage_report.py `
-                        --pr-number "${{ inputs.pr_number }}" `
-                        --badge-branch "${{ inputs.badge_branch || github.ref_name }}" `
-                        --repo "${{ github.repository }}" `
-                        --ref-name "${{ github.ref_name }}"
-                env:
-                    GH_TOKEN: ${{ steps.helperbot-token.outputs.token || github.token }}
+                        --pr-number "$env:PR_NUMBER" `
+                        --badge-branch "$env:BADGE_BRANCH" `
+                        --repo "$env:REPOSITORY" `
+                        --ref-name "$env:REF_NAME"
