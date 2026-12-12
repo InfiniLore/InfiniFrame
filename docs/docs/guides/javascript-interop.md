@@ -172,6 +172,11 @@ frames are reassembled before delivery, and the configured per-window message
 size limit still applies. `postData` and `SendWebMessage` retain their existing
 envelope/routing behavior.
 
+The raw-text APIs accept UTF-8 text strings, not binary buffers. To send binary
+data, encode it explicitly in the application (for example, as base64) and
+decode it in the receiving handler; InfiniFrame does not perform binary
+conversion.
+
 To compare legacy nested-envelope framing with raw-text framing, run
 `npm run bench:raw-messaging` from `src/InfiniFrame.Js`. It reports frame count,
 UTF-8 wire bytes, and average JavaScript create/reassemble time for representative
