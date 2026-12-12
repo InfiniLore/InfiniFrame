@@ -142,6 +142,7 @@ void ReconcilePooledMacHostAfterTransition(NSWindow* window) {
         return;
     }
 
+    [window setLevel:NSNormalWindowLevel];
     [window orderOut:nil];
     if (found->reusabilityObserver != nil) {
         [[NSNotificationCenter defaultCenter] removeObserver:found->reusabilityObserver];

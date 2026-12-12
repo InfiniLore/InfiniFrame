@@ -124,8 +124,13 @@ void InfiniFrameWindow::FinishCloseWebView()
         m_impl->_windowDelegate->infiniFrame = nullptr;
     m_impl->_preMaximizedWidth = m_impl->_preMaximizedHeight = 0;
     m_impl->_preMaximizedXPosition = m_impl->_preMaximizedYPosition = 0;
-    [m_impl->_window setLevel:NSNormalWindowLevel];
-    [m_impl->_window orderOut:nil];
+    // AppKit's fullscreen and minimize transitions are asynchronous. Avoid mutating or
+    // hiding the NSWindow while one is in flight; the pooled-host observer will restore
+    // its normal level and order it out after AppKit delivers the matching notification.
+    if (canReuseHost) {
+        [m_impl->_window setLevel:NSNormalWindowLevel];
+        [m_impl->_window orderOut:nil];
+    }
     // Hosts use WKWebsiteDataStore.nonPersistentDataStore.  Do not make close depend on
     // removeDataOfTypes: its completion can be indefinitely delayed by WebKit while a view is
     // hidden, which would deadlock WaitForExit.  The old document, scripts, handlers, and all

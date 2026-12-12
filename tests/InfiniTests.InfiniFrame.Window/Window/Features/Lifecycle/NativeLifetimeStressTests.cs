@@ -104,6 +104,24 @@ public class NativeLifetimeStressTests {
     [OnlyRunOnMacOs]
     [NotInParallelInfiniTests]
     [DefaultTimeout(30_000)]
+    public async Task CloseImmediatelyAfterFullscreenRequest_Completes(CancellationToken ct) {
+        // AppKit applies fullscreen asynchronously. Close before the style-mask transition
+        // completes to verify teardown defers NSWindow visibility changes until AppKit settles.
+        for (int iteration = 0; iteration < 2; iteration++) {
+            using var windowUtility = InfiniFrameTestWindow.Create(ct);
+            windowUtility.Window.SetFullScreen(true);
+            windowUtility.Window.Close();
+            await windowUtility.Window.WaitForCloseAsync(ct);
+        }
+
+        using var nextWindow = InfiniFrameTestWindow.Create(ct);
+        await Assert.That(nextWindow.Window.Features.State.IsFullScreen).IsFalse();
+    }
+
+    [Test]
+    [OnlyRunOnMacOs]
+    [NotInParallelInfiniTests]
+    [DefaultTimeout(30_000)]
     public async Task Pool_RemainsBounded_WhenMoreCompatibleSessionsClose(CancellationToken ct) {
         // Arrange
         const int hostPoolLimit = 8;
