@@ -27,6 +27,21 @@ internal sealed class InProcessWebSocketTunnel : IAsyncDisposable {
     private readonly ILogger _logger;
     private readonly ConcurrentDictionary<TunnelConnectionKey, TunnelConnection> _connections = new();
 
+    private sealed class PendingConnection(TunnelConnection connection) : IDisposable {
+        private TunnelConnection? _ownedConnection = connection;
+
+        internal TunnelConnection Connection
+            => _ownedConnection ?? throw new InvalidOperationException("Connection ownership has already transferred.");
+
+        internal void Transfer() {
+            _ = Interlocked.Exchange(ref _ownedConnection, null)
+                ?? throw new InvalidOperationException("Connection ownership has already transferred.");
+        }
+
+        public void Dispose()
+            => Interlocked.Exchange(ref _ownedConnection, null)?.Dispose();
+    }
+
     internal InProcessWebSocketTunnel(
         TestServer testServer,
         string scheme,
@@ -144,29 +159,19 @@ internal sealed class InProcessWebSocketTunnel : IAsyncDisposable {
         }
 
         string[] protocols = ReadStringArray(header, "protocols");
-        // This is an ownership transfer: the temporary owner disposes a rejected
-        // connection, while the dictionary/runner owns an accepted one.
-        // codeql[cs/missed-using-statement]
-        var connection = new TunnelConnection(window, key, origin, _serverStopping);
-        bool registered = false;
-        try {
-            registered = _connections.TryAdd(key, connection);
-            if (!registered) {
-                SendFrame(window, new TunnelFrameHeader(
-                    "error",
-                    key.ConnectionId,
-                    Reason: "Duplicate WebSocket connection id."
-                ));
-                return;
-            }
-        }
-        finally {
-            // Until TryAdd succeeds, this method owns the connection. The dictionary
-            // owns it after registration and RunConnectionAsync disposes it on completion.
-            if (!registered)
-                connection.Dispose();
+        using var pending = new PendingConnection(new TunnelConnection(window, key, origin, _serverStopping));
+        TunnelConnection connection = pending.Connection;
+        if (!_connections.TryAdd(key, connection)) {
+            SendFrame(window, new TunnelFrameHeader(
+                "error",
+                key.ConnectionId,
+                Reason: "Duplicate WebSocket connection id."
+            ));
+            return;
         }
 
+        // The dictionary now owns the connection; RunConnectionAsync disposes it on completion.
+        pending.Transfer();
         connection.Runner = Task.Run(() => RunConnectionAsync(connection, webSocketUri!, protocols));
     }
 
