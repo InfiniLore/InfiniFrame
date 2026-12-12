@@ -9,6 +9,7 @@ namespace InfiniFrame;
 ///     Extension methods for configuring instance arbitration on the window builder.
 /// </summary>
 public static class InstanceArbitrationInfiniFrameWindowBuilderFeatureExtensions {
+    /// <summary>Provides fluent extensions for the InstanceArbitration feature on the builder.</summary>
     /// <param name="builder">The window builder instance.</param>
     extension(IInfiniFrameWindowBuilder builder) {
         /// <summary>

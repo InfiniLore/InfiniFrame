@@ -10,6 +10,7 @@ namespace InfiniFrame;
 ///     <see cref="IInfiniFrameWindow" />.
 /// </summary>
 public static class FilePickerDialogsInfiniFrameWindowFeatureExtensions {
+    /// <summary>Provides fluent extensions for the FilePickerDialogs feature on the window.</summary>
     /// <param name="window">The window instance.</param>
     extension(IInfiniFrameWindow window) {
         /// <summary>

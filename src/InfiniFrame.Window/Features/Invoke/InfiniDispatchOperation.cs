@@ -140,7 +140,7 @@ internal sealed class InfiniDispatchOperation : IDisposable {
             _logger.LogError(exception, "Native-window dispatch {OperationId} failed. WindowId={WindowId}", Id, _window.Id);
         else if (result is not InfiniFrameDispatchResult.Completed) {
             (_window as InfiniFrameWindow)?.CompleteDiagnosticOperation(
-                _diagnosticKey, result.ToString(), failureReason: exception?.Message
+                _diagnosticKey, result.ToString()
             );
         }
 

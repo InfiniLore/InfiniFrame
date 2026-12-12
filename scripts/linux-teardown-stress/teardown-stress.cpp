@@ -69,7 +69,11 @@ extern "C" {
 namespace {
     using Clock = std::chrono::steady_clock;
 
+    // CodeQL does not model std::unique_lock/wait_for here; both globals synchronize
+    // callback state consumed by the teardown scenarios below.
+    // codeql[cpp/unused-static-variable]
     std::mutex g_mutex;
+    // codeql[cpp/unused-static-variable]
     std::condition_variable g_cv;
     std::atomic<int> g_closedCount{0};
     std::atomic<int> g_closingCount{0};
@@ -453,32 +457,30 @@ namespace {
                 GtkWidget* row = menuBox != nullptr ? gtk_widget_get_first_child(menuBox) : nullptr;
                 if (row == nullptr)
                     return;
-                int ok = 1;
-                int index = 0;
-                for (GtkWidget* child = gtk_widget_get_first_child(row); child != nullptr;
-                     child = gtk_widget_get_next_sibling(child), index++) {
-                    if (index == 0) {
-                        if (!GTK_IS_MENU_BUTTON(child))
-                            ok = 0;
-                        const char* label = GTK_IS_MENU_BUTTON(child)
-                            ? gtk_menu_button_get_label(GTK_MENU_BUTTON(child))
-                            : nullptr;
-                        if (label == nullptr || std::strcmp(label, "File") != 0)
-                            ok = 0;
-                    } else if (index == 1) {
-                        if (!GTK_IS_BUTTON(child) || GTK_IS_MENU_BUTTON(child))
-                            ok = 0;
-                        const char* label = GTK_IS_BUTTON(child) ? gtk_button_get_label(GTK_BUTTON(child)) : nullptr;
-                        if (label == nullptr || std::strcmp(label, "Edit") != 0)
-                            ok = 0;
-                        if (gtk_widget_get_sensitive(child)) // SetMenuItemEnabled("edit", false) must sync
-                            ok = 0;
-                    } else {
+                GtkWidget* firstChild = gtk_widget_get_first_child(row);
+                GtkWidget* secondChild = firstChild != nullptr ? gtk_widget_get_next_sibling(firstChild) : nullptr;
+                GtkWidget* thirdChild = secondChild != nullptr ? gtk_widget_get_next_sibling(secondChild) : nullptr;
+                int ok = firstChild != nullptr && secondChild != nullptr && thirdChild == nullptr;
+                if (firstChild != nullptr) {
+                    if (!GTK_IS_MENU_BUTTON(firstChild))
                         ok = 0;
-                    }
+                    const char* label = GTK_IS_MENU_BUTTON(firstChild)
+                        ? gtk_menu_button_get_label(GTK_MENU_BUTTON(firstChild))
+                        : nullptr;
+                    if (label == nullptr || std::strcmp(label, "File") != 0)
+                        ok = 0;
                 }
-                if (index != 2) // [File submenu button, Edit command button]; separator skipped
-                    ok = 0;
+                if (secondChild != nullptr) {
+                    if (!GTK_IS_BUTTON(secondChild) || GTK_IS_MENU_BUTTON(secondChild))
+                        ok = 0;
+                    const char* label = GTK_IS_BUTTON(secondChild)
+                        ? gtk_button_get_label(GTK_BUTTON(secondChild))
+                        : nullptr;
+                    if (label == nullptr || std::strcmp(label, "Edit") != 0)
+                        ok = 0;
+                    if (gtk_widget_get_sensitive(secondChild)) // SetMenuItemEnabled("edit", false) must sync
+                        ok = 0;
+                }
                 g_menuRowCheck.store(ok);
             });
             std::this_thread::sleep_for(std::chrono::milliseconds(400));
@@ -637,8 +639,8 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 
         bool ok = transparent && cssClass && !transparentAfter;
         if (isX11)
-            ok = ok && depth == 32 && maxAlpha >= 0 && maxAlpha <= 8
-                && maxAlphaOpaque >= 0 && maxAlphaOpaque >= 200; // transparent pixels on, opaque pixels off
+            ok = ok && depth == 32 && maxAlpha <= 8
+                && maxAlphaOpaque >= 200; // transparent pixels on, opaque pixels off
 
         CloseOnOwner(window);
         AwaitClosed(1, kTimeoutSeconds);

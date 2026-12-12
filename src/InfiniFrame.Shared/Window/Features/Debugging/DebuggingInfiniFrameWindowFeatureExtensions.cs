@@ -12,6 +12,7 @@ namespace InfiniFrame;
 ///     Fluent extension methods for <see cref="IDebuggingInfiniFrameWindowFeature" /> on <see cref="IInfiniFrameWindow" />.
 /// </summary>
 public static class DebuggingInfiniFrameWindowFeatureExtensions {
+    /// <summary>Provides fluent extensions for the Debugging feature on the window.</summary>
     /// <param name="window">The window instance.</param>
     extension(IInfiniFrameWindow window) {
         /// <summary>

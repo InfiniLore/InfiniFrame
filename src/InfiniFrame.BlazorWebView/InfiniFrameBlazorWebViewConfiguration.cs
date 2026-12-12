@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace InfiniFrame.BlazorWebView;
@@ -179,8 +180,14 @@ public sealed class InfiniFrameBlazorWebViewConfiguration {
                 var window = services.GetService<IInfiniFrameWindow>();
                 window?.Invoke(() => window.ShowMessage("Fatal exception", error.ExceptionObject.ToString()));
             }
-            catch (ObjectDisposedException) {}
-            catch (InvalidOperationException) {}
+            catch (ObjectDisposedException exception) {
+                services.GetService<ILogger<InfiniFrameBlazorWebViewConfiguration>>()?
+                    .LogDebug(exception, "Unhandled-exception dialog was skipped because the window is disposed");
+            }
+            catch (InvalidOperationException exception) {
+                services.GetService<ILogger<InfiniFrameBlazorWebViewConfiguration>>()?
+                    .LogDebug(exception, "Unhandled-exception dialog could not be dispatched");
+            }
         });
     }
 }

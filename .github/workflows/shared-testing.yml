@@ -76,7 +76,6 @@ jobs:
         with:
             checkout_ref: ${{ inputs.checkout_ref }}
             target_sha: ${{ github.sha }}
-        secrets: inherit
 
     js-validation:
         name: "CI: js"
@@ -121,7 +120,6 @@ jobs:
             enable_coverage: ${{ inputs.enable_coverage }}
             linux_image_x64: ${{ inputs.linux_image_x64 }}
             linux_image_arm64: ${{ inputs.linux_image_arm64 }}
-        secrets: inherit
 
     macos:
         name: "CI: osx"
@@ -142,7 +140,6 @@ jobs:
             # macOS coverage output was unusable for the badge anyway. Re-enable once a
             # fixed coverage extension is published. Linux and Windows keep coverage.
             enable_coverage: false
-        secrets: inherit
 
     windows:
         name: "CI: win"
@@ -156,7 +153,6 @@ jobs:
             workflow_url: ${{ format('https://github.com/{0}/actions/runs/{1}', github.repository, github.run_id) }}
             enable_test_exports: ${{ inputs.enable_test_exports }}
             enable_coverage: ${{ inputs.enable_coverage }}
-        secrets: inherit
 
     windows-playwright:
         name: "CI: win/automation"
@@ -169,7 +165,6 @@ jobs:
             target_sha: ${{ github.sha }}
             workflow_url: ${{ format('https://github.com/{0}/actions/runs/{1}', github.repository, github.run_id) }}
             enable_test_exports: ${{ inputs.enable_test_exports }}
-        secrets: inherit
 
     singlefile-e2e:
         name: "CI: singlefile"

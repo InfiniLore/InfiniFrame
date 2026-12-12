@@ -9,6 +9,7 @@ namespace InfiniFrame;
 ///     Fluent extension methods for <see cref="IDecorationsInfiniFrameWindowFeature" /> on <see cref="IInfiniFrameWindow" />.
 /// </summary>
 public static class DecorationsInfiniFrameWindowFeatureExtensions {
+    /// <summary>Provides fluent extensions for the Decorations feature on the window.</summary>
     /// <param name="window">The window instance.</param>
     extension(IInfiniFrameWindow window) {
         /// <summary>

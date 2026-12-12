@@ -11,6 +11,7 @@ namespace InfiniFrame;
 ///     Fluent extension methods for <see cref="ISizeInfiniFrameWindowBuilderFeature"/> on <see cref="IInfiniFrameWindowBuilder"/>.
 /// </summary>
 public static class SizeInfiniFrameWindowBuilderFeatureExtensions {
+    /// <summary>Provides fluent extensions for the Size feature on the builder.</summary>
     /// <param name="builder">The window builder instance.</param>
     extension(IInfiniFrameWindowBuilder builder) {
         /// <summary>

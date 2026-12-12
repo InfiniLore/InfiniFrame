@@ -290,6 +290,7 @@ public class InfiniFrameWebViewManager : WebViewManager, IInfiniFrameWebViewMana
             _logger.LogDebug(ex, "WebView message channel closed; stopping message pump");
         }
         catch (OperationCanceledException) {
+            _logger.LogDebug("WebView message pump was cancelled during shutdown");
         }
         catch (Exception ex) when (ExceptionsUtility.IsNonFatalException(ex)) {
             _logger.LogError(ex, "Unhandled exception in WebView message pump");

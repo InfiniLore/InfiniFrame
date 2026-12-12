@@ -74,11 +74,10 @@ public class FilePickerDialogsInfiniFrameWindowFeature(
         defaultPath ??= Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         filters ??= [];
 
-        string?[]? results;
         string[] nativeFilters = GetNativeFilters(filters, foldersOnly);
 
-        if (foldersOnly) {
-            results = NativeInvoke.InvokeSyncWithValidation<string, string, bool, string?[]>(
+        string?[]? results = foldersOnly
+            ? NativeInvoke.InvokeSyncWithValidation<string, string, bool, string?[]>(
                 logger,
                 window,
                 window.ManagedThreadId,
@@ -86,10 +85,8 @@ public class FilePickerDialogsInfiniFrameWindowFeature(
                 title,
                 defaultPath,
                 multiSelect
-            );
-        }
-        else {
-            results = NativeInvoke.InvokeSyncWithValidation<string, string, bool, string[], int, string?[]>(
+            )
+            : NativeInvoke.InvokeSyncWithValidation<string, string, bool, string[], int, string?[]>(
                 logger,
                 window,
                 window.ManagedThreadId,
@@ -100,7 +97,6 @@ public class FilePickerDialogsInfiniFrameWindowFeature(
                 nativeFilters,
                 nativeFilters.Length
             );
-        }
 
         return results ?? [];
     }

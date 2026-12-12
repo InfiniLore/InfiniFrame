@@ -9,6 +9,7 @@ namespace InfiniFrame;
 ///     Fluent extension methods for the taskbar feature on <see cref="IInfiniFrameWindow" />.
 /// </summary>
 public static class TaskbarInfiniFrameWindowFeatureExtensions {
+    /// <summary>Provides fluent extensions for the Taskbar feature on the window.</summary>
     /// <param name="window">The window instance.</param>
     extension(IInfiniFrameWindow window) {
         /// <summary>

@@ -10,6 +10,7 @@ namespace InfiniFrame;
 ///     .
 /// </summary>
 public static class LifecycleInfiniFrameWindowFeatureExtensions {
+    /// <summary>Provides fluent extensions for the Lifecycle feature on the window.</summary>
     /// <param name="window">The window instance.</param>
     extension(IInfiniFrameWindow window) {
         /// <summary>

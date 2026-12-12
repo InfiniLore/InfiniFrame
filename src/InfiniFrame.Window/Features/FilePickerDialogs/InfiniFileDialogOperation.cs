@@ -130,7 +130,7 @@ internal sealed class InfiniFileDialogOperation {
         catch (ObjectDisposedException) {
             // Window teardown completes the registered native dialog operation.
         }
-        catch (Exception exception) {
+        catch (Exception exception) when (ExceptionsUtility.IsNonFatalException(exception)) {
             _logger.LogWarning(exception, "Native dialog cancellation for operation {OperationId} failed", Id);
         }
     }

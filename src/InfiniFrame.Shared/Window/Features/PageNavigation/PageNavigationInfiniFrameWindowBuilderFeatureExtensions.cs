@@ -9,6 +9,7 @@ namespace InfiniFrame;
 ///     Fluent extension methods for <see cref="IPageNavigationInfiniFrameWindowBuilderFeature"/> on <see cref="IInfiniFrameWindowBuilder"/>.
 /// </summary>
 public static class PageNavigationInfiniFrameWindowBuilderFeatureExtensions {
+    /// <summary>Provides fluent extensions for the PageNavigation feature on the builder.</summary>
     /// <param name="builder">The window builder instance.</param>
     extension(IInfiniFrameWindowBuilder builder) {
         /// <summary>

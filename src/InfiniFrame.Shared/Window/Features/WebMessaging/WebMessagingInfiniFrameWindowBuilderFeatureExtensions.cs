@@ -8,6 +8,7 @@ namespace InfiniFrame;
 
 /// <summary>Fluent configuration methods for web messaging on a window builder.</summary>
 public static class WebMessagingInfiniFrameWindowBuilderFeatureExtensions {
+    /// <summary>Provides fluent extensions for the WebMessaging feature on the builder.</summary>
     extension(IInfiniFrameWindowBuilder builder) {
         /// <summary>
         /// Sets the maximum complete serialized web message accepted for this window.

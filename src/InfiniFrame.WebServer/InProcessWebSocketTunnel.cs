@@ -144,6 +144,9 @@ internal sealed class InProcessWebSocketTunnel : IAsyncDisposable {
         }
 
         string[] protocols = ReadStringArray(header, "protocols");
+        // This is an ownership transfer: the temporary owner disposes a rejected
+        // connection, while the dictionary/runner owns an accepted one.
+        // codeql[cs/missed-using-statement]
         var connection = new TunnelConnection(window, key, origin, _serverStopping);
         bool registered = false;
         try {

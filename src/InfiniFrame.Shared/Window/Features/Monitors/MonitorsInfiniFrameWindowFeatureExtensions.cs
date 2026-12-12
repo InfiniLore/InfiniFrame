@@ -9,6 +9,7 @@ namespace InfiniFrame;
 ///     Fluent extension methods for <see cref="IMonitorsInfiniFrameWindowFeature" /> on <see cref="IInfiniFrameWindow" />.
 /// </summary>
 public static class MonitorsInfiniFrameWindowFeatureExtensions {
+    /// <summary>Provides fluent extensions for the Monitors feature on the window.</summary>
     /// <param name="window">The window instance.</param>
     extension(IInfiniFrameWindow window) {
         /// <summary>

@@ -11,6 +11,7 @@ namespace InfiniFrame;
 ///     Fluent extension methods for <see cref="IPositionInfiniFrameWindowBuilderFeature"/> on <see cref="IInfiniFrameWindowBuilder"/>.
 /// </summary>
 public static class PositionInfiniFrameWindowBuilderFeatureExtensions {
+    /// <summary>Provides fluent extensions for the Position feature on the builder.</summary>
     /// <param name="builder">The window builder instance.</param>
     extension(IInfiniFrameWindowBuilder builder) {
         // -----------------------------------------------------------------------------------------------------------------

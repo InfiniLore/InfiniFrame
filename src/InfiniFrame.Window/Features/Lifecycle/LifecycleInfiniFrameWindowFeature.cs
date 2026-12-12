@@ -130,8 +130,6 @@ public class LifecycleInfiniFrameWindowFeature(
                     );
                 }
             }
-            else {
-            }
 
             RemoteDebuggingUtility.EnsureSupportedPlatform(startupParameters.RemoteDebuggingPort);
             RemoteDebuggingUtility.ValidatePortAvailabilityOrThrow(startupParameters.RemoteDebuggingPort, logger);

@@ -9,6 +9,7 @@ namespace InfiniFrame;
 ///     Fluent extension methods for <see cref="IWebMessagingInfiniFrameWindowFeature"/> on <see cref="IInfiniFrameWindow"/>.
 /// </summary>
 public static class WebMessagingInfiniFrameWindowFeatureExtensions {
+    /// <summary>Provides fluent extensions for the WebMessaging feature on the window.</summary>
     /// <param name="window">The window instance.</param>
     extension(IInfiniFrameWindow window) {
         /// <summary>

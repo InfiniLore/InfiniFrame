@@ -119,7 +119,7 @@ internal sealed class InfiniMessageDialogOperation {
         catch (ObjectDisposedException) {
             // Window teardown requests cancellation for every registered dialog.
         }
-        catch (Exception exception) {
+        catch (Exception exception) when (ExceptionsUtility.IsNonFatalException(exception)) {
             _logger.LogWarning(exception, "Native message dialog cancellation for {OperationId} failed", Id);
         }
     }

@@ -49,7 +49,11 @@ namespace {
     using Clock = std::chrono::steady_clock;
 
     InfiniFrameWindow* g_window = nullptr;
+    // These are consumed by std::unique_lock and condition-variable waits; CodeQL
+    // does not currently recognize those standard-library synchronization calls.
+    // codeql[cpp/unused-static-variable]
     std::mutex g_mutex;
+    // codeql[cpp/unused-static-variable]
     std::condition_variable g_cv;
 
     bool g_pageReady = false;
@@ -200,6 +204,9 @@ namespace {
         return -1;
     }
 
+    // Invoked at the end of the benchmark's main run; CodeQL misses the local
+    // function reference in that entry-point path.
+    // codeql[cpp/unused-static-variable]
     void PrintPercentiles(std::vector<double> values, const char* label) {
         if (values.empty()) {
             std::printf("%s: no samples\n", label);

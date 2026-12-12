@@ -10,6 +10,7 @@ namespace InfiniFrame;
 ///     <see cref="IInfiniFrameWindowBuilder" />.
 /// </summary>
 public static class BrowserInfiniFrameWindowBuilderFeatureExtensions {
+    /// <summary>Provides fluent extensions for the Browser feature on the builder.</summary>
     /// <param name="builder">The builder instance.</param>
     extension(IInfiniFrameWindowBuilder builder) {
         /// <summary>

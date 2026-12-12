@@ -8,11 +8,6 @@ permissions:
 on:
     workflow_dispatch:
         inputs:
-            pr_number:
-                description: 'PR number to test. Leave empty to test the current branch commit.'
-                required: false
-                type: string
-                default: ''
             enable_coverage:
                 description: 'Enable code coverage'
                 type: boolean
@@ -47,58 +42,11 @@ concurrency:
     cancel-in-progress: false
 
 jobs:
-    resolve-target:
-        name: Resolve test target
-        runs-on: ubuntu-26.04
-        permissions:
-            contents: read
-            pull-requests: read
-        outputs:
-            head_sha: ${{ steps.resolve.outputs.head_sha }}
-            base_sha: ${{ steps.resolve.outputs.base_sha }}
-            publish: ${{ steps.resolve.outputs.publish }}
-        steps:
-            -   name: Resolve pull request refs
-                if: ${{ inputs.pr_number != '' }}
-                id: resolve
-                env:
-                    GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-                    PR_NUMBER: ${{ inputs.pr_number }}
-                run: |
-                    set -euo pipefail
-                    pull_request="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}")"
-                    echo "head_sha=$(jq -r '.head.sha' <<< "$pull_request")" >> "$GITHUB_OUTPUT"
-                    echo "base_sha=$(jq -r '.base.sha' <<< "$pull_request")" >> "$GITHUB_OUTPUT"
-                    if [ "$(jq -r '.head.repo.full_name' <<< "$pull_request")" = "$GITHUB_REPOSITORY" ]; then
-                      echo "publish=true" >> "$GITHUB_OUTPUT"
-                    else
-                      echo "publish=false" >> "$GITHUB_OUTPUT"
-                    fi
-
-    prepare-linux-image:
-        name: Prepare Linux CI image
-        needs: resolve-target
-        uses: ./.github/workflows/ci-build-linux-images.yml
-        with:
-            pr_number: ${{ inputs.pr_number }}
-            pr_sha: ${{ needs.resolve-target.outputs.head_sha }}
-            head_sha: ${{ needs.resolve-target.outputs.head_sha != '' && needs.resolve-target.outputs.head_sha || github.sha }}
-            base_sha: ${{ needs.resolve-target.outputs.base_sha }}
-            publish: ${{ inputs.pr_number == '' || needs.resolve-target.outputs.publish == 'true' }}
-        permissions:
-            contents: read
-            packages: write
-
     run:
         name: "CI: tests"
-        needs: prepare-linux-image
         uses: ./.github/workflows/shared-testing.yml
         with:
-            pr_number: ${{ inputs.pr_number }}
-            checkout_ref: ${{ inputs.pr_number != '' && format('refs/pull/{0}/merge', inputs.pr_number) || '' }}
-            linux_image_x64: ${{ needs.prepare-linux-image.outputs.image_x64 }}
-            linux_image_arm64: ${{ needs.prepare-linux-image.outputs.image_arm64 }}
-
+            pr_number: ''
             run_windows: ${{ inputs.run_windows == true }}
             run_windows_playwright: ${{ inputs.run_windows_playwright == true }}
             run_linux: ${{ inputs.run_linux == true }}
@@ -108,15 +56,3 @@ jobs:
 
             enable_test_exports: true
             enable_coverage: ${{ inputs.enable_coverage == true }}
-        secrets: inherit
-
-    coverage:
-        name: "CI: coverage"
-        needs: run
-        if: ${{ inputs.enable_coverage == true }}
-        uses: ./.github/workflows/shared-coverage.yml
-        with:
-            pr_number: ${{ inputs.pr_number }}
-        permissions:
-            contents: write
-        secrets: inherit

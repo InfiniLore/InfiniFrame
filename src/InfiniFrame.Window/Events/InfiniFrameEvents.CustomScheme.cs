@@ -40,18 +40,21 @@ public partial class InfiniFrameEvents {
     ) {
         response = default;
         try {
-            if (request.StructSize < (uint)Marshal.SizeOf<CustomSchemeRequestDescriptor>()
-                || request.AbiVersion != CustomSchemeRequestDescriptor.CurrentAbiVersion
-                || request.UriUtf8 == IntPtr.Zero
-                || request.MethodUtf8 == IntPtr.Zero
-                || request.HeaderCount > CustomSchemeTransportLimits.MaximumHeaderCount
-                || request.HeaderCount > 0 && request.Headers == IntPtr.Zero
-                || request.ReadBody != IntPtr.Zero
-                && (request.BodyContext == IntPtr.Zero || request.Body != IntPtr.Zero)
-                || request.ReadBody == IntPtr.Zero
+            bool invalidHeaderMetadata = request.HeaderCount > CustomSchemeTransportLimits.MaximumHeaderCount
+                || (request.HeaderCount > 0 && request.Headers == IntPtr.Zero);
+            bool invalidStreamingBody = request.ReadBody != IntPtr.Zero
+                && (request.BodyContext == IntPtr.Zero || request.Body != IntPtr.Zero);
+            bool invalidBufferedBody = request.ReadBody == IntPtr.Zero
                 && (request.BodyContext != IntPtr.Zero
                     || request.BodyLength == CustomSchemeRequestDescriptor.UnknownBodyLength
-                    || request.BodyLength > 0 && request.Body == IntPtr.Zero))
+                    || (request.BodyLength > 0 && request.Body == IntPtr.Zero));
+            bool invalidDescriptor = request.StructSize < (uint)Marshal.SizeOf<CustomSchemeRequestDescriptor>()
+                || request.AbiVersion != CustomSchemeRequestDescriptor.CurrentAbiVersion
+                || request.UriUtf8 == IntPtr.Zero
+                || request.MethodUtf8 == IntPtr.Zero;
+            if (invalidDescriptor || invalidHeaderMetadata
+                || invalidStreamingBody
+                || invalidBufferedBody)
                 throw new InvalidDataException("Native custom-scheme request metadata is invalid or exceeds its limits.");
 
             string url = Marshal.PtrToStringUTF8(request.UriUtf8)

@@ -159,6 +159,9 @@ public sealed class InfiniFrameWindow(
 
     void IInfiniFrameWindow.AssignNativeHandle(IntPtr handle) {
         ArgumentOutOfRangeException.ThrowIfZero(handle);
+        // The SafeHandle is transferred to _instanceHandle only after CompareExchange;
+        // this finally disposes it only when transfer fails, which a using would undo.
+        // codeql[cs/missed-using-statement]
         NativeWindowHandle? safeHandle = new(handle);
         try {
             if (Interlocked.CompareExchange(ref _instanceHandle, safeHandle, null) is not null)
