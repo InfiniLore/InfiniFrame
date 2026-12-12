@@ -145,23 +145,23 @@ internal sealed class InProcessWebSocketTunnel : IAsyncDisposable {
 
         string[] protocols = ReadStringArray(header, "protocols");
         var connection = new TunnelConnection(window, key, origin, _serverStopping);
-        bool added;
+        bool registered = false;
         try {
-            added = _connections.TryAdd(key, connection);
+            registered = _connections.TryAdd(key, connection);
+            if (!registered) {
+                SendFrame(window, new TunnelFrameHeader(
+                    "error",
+                    key.ConnectionId,
+                    Reason: "Duplicate WebSocket connection id."
+                ));
+                return;
+            }
         }
-        catch {
-            connection.Dispose();
-            throw;
-        }
-
-        if (!added) {
-            connection.Dispose();
-            SendFrame(window, new TunnelFrameHeader(
-                "error",
-                key.ConnectionId,
-                Reason: "Duplicate WebSocket connection id."
-            ));
-            return;
+        finally {
+            // Until TryAdd succeeds, this method owns the connection. The dictionary
+            // owns it after registration and RunConnectionAsync disposes it on completion.
+            if (!registered)
+                connection.Dispose();
         }
 
         connection.Runner = Task.Run(() => RunConnectionAsync(connection, webSocketUri!, protocols));
