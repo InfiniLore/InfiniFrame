@@ -26,7 +26,6 @@
         "test": "vitest run",
         "bench:envelope-router": "vitest run TypeScript/Interop/EnvelopeProtocol/InteropEnvelopeProtocol.benchmark.test.ts --disableConsoleIntercept",
         "bench:raw-messaging": "vitest run TypeScript/Interop/EnvelopeProtocol/RawMessageChunkTransport.benchmark.test.ts --disableConsoleIntercept",
-        "bench:bytes-messaging": "vitest run TypeScript/Interop/EnvelopeProtocol/BinaryMessageChunkTransport.benchmark.test.ts --disableConsoleIntercept",
         "test:watch": "vitest",
         "test:coverage": "vitest run --coverage"
     },

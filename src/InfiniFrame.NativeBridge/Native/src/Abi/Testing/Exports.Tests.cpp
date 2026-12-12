@@ -79,6 +79,7 @@ EXPORTED InteropStatus InfiniFrameNativeTests_NativeParametersReturnAsIs(
             (*new_params)->MinimizedHandler = params->MinimizedHandler;
             (*new_params)->MovedHandler = params->MovedHandler;
             (*new_params)->WebMessageReceivedHandler = params->WebMessageReceivedHandler;
+            (*new_params)->WebMessageBytesReceivedHandler = params->WebMessageBytesReceivedHandler;
             (*new_params)->DebugEventHandler = params->DebugEventHandler;
 
             // Custom scheme support

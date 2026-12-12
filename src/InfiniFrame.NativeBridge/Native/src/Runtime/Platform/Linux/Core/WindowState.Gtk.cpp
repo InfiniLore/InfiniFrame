@@ -3,6 +3,7 @@
 // ---------------------------------------------------------------------------------------------------------------------
 #include <format>
 #include <string_view>
+#include <vector>
 
 #include <gdk/x11/gdkx.h>
 #include <X11/Xlib.h>
@@ -351,6 +352,13 @@ void InfiniFrameWindow::FlushPendingWebMessages() {
             DispatchWebMessage(WEBKIT_WEB_VIEW(m_impl->_webview), message);
         m_impl->_pendingWebMessages.clear();
     }
+    if (!m_impl->_pendingWebByteMessages.empty() && !m_impl->_webviewClosed && m_impl->_webview != nullptr) {
+        auto pending = std::move(m_impl->_pendingWebByteMessages);
+        m_impl->_pendingWebByteMessages.clear();
+        m_impl->_pendingWebByteMessageBytes = 0;
+        for (const auto& bytes : pending)
+            (void)SendWebMessageBytes(bytes.data(), bytes.size());
+    }
 }
 
 void InfiniFrameWindow::SendWebMessage(const char* message) {
@@ -367,6 +375,53 @@ void InfiniFrameWindow::SendWebMessage(const char* message) {
     }
 
     DispatchWebMessage(WEBKIT_WEB_VIEW(m_impl->_webview), payload);
+}
+
+InteropStatus InfiniFrameWindow::SendWebMessageBytes(const uint8_t* bytes, const std::size_t byteLength) {
+    if (byteLength > 0 && bytes == nullptr)
+        return InteropStatus::InvalidArgument;
+    if (m_impl->_webviewClosed || m_impl->_webview == nullptr)
+        return InteropStatus::OperationFailed;
+
+    if (!m_impl->_webviewReady) {
+        if (m_impl->_pendingWebByteMessages.size() >= 4
+            || m_impl->_pendingWebByteMessageBytes + byteLength > 64u * 1024u * 1024u)
+            return InteropStatus::OperationFailed;
+        std::vector<uint8_t> pending;
+        if (byteLength > 0)
+            pending.assign(bytes, bytes + byteLength);
+        m_impl->_pendingWebByteMessages.push_back(std::move(pending));
+        m_impl->_pendingWebByteMessageBytes += byteLength;
+        return InteropStatus::Success;
+    }
+
+    GVariantBuilder argumentsBuilder;
+    g_variant_builder_init(&argumentsBuilder, G_VARIANT_TYPE_VARDICT);
+    GVariant* byteArray = g_variant_new_fixed_array(
+        G_VARIANT_TYPE_BYTE,
+        bytes,
+        byteLength,
+        sizeof(uint8_t)
+    );
+    g_variant_builder_add(&argumentsBuilder, "{sv}", "bytes", byteArray);
+    GVariant* arguments = g_variant_builder_end(&argumentsBuilder);
+
+    static constexpr char dispatchFunction[] =
+        "const payload = new Uint8Array(bytes);"
+        "const dispatch = window.__infiniframe_dispatch_bytes;"
+        "if (typeof dispatch === 'function') dispatch(payload);";
+    webkit_web_view_call_async_javascript_function(
+        WEBKIT_WEB_VIEW(m_impl->_webview),
+        dispatchFunction,
+        -1,
+        arguments,
+        nullptr,
+        nullptr,
+        nullptr,
+        nullptr,
+        nullptr
+    );
+    return InteropStatus::Success;
 }
 
 void InfiniFrameWindow::SetContextMenuEnabled(const bool enabled) {

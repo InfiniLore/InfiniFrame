@@ -30,6 +30,7 @@ public class NativeLifetimeStressTests {
 
             using var windowUtility = InfiniFrameTestWindow.Create(ct);
             IInfiniFrameWindow window = windowUtility.Window;
+            // ReSharper disable once MethodHasAsyncOverloadWithCancellation
             window.Close();
             await window.WaitForCloseAsync(ct);
         }
@@ -58,6 +59,7 @@ public class NativeLifetimeStressTests {
             }
 
             // Act
+            // ReSharper disable once MethodHasAsyncOverloadWithCancellation
             minimized.Window.Close();
             await minimized.Window.WaitForCloseAsync(ct);
         }
@@ -87,6 +89,7 @@ public class NativeLifetimeStressTests {
             }
 
             // Act
+            // ReSharper disable once MethodHasAsyncOverloadWithCancellation
             fullscreen.Window.Close();
             await fullscreen.Window.WaitForCloseAsync(ct);
         }
@@ -109,7 +112,8 @@ public class NativeLifetimeStressTests {
         // completes to verify teardown defers NSWindow visibility changes until AppKit settles.
         for (int iteration = 0; iteration < 2; iteration++) {
             using var windowUtility = InfiniFrameTestWindow.Create(ct);
-            windowUtility.Window.SetFullScreen(true);
+            windowUtility.Window.SetFullScreen();
+            // ReSharper disable once MethodHasAsyncOverloadWithCancellation
             windowUtility.Window.Close();
             await windowUtility.Window.WaitForCloseAsync(ct);
         }
@@ -131,6 +135,7 @@ public class NativeLifetimeStressTests {
             int i1 = i;
             using var windowUtility = InfiniFrameTestWindow.Create(builder: builder =>
                 builder.Features.Decorations.SetChromeless(i1 % 2 == 0), ct);
+            // ReSharper disable once MethodHasAsyncOverloadWithCancellation
             windowUtility.Window.Close();
             await windowUtility.Window.WaitForCloseAsync(ct);
         }
@@ -150,6 +155,7 @@ public class NativeLifetimeStressTests {
             titled = first.Window.WindowHandle;
 
             // Act
+            // ReSharper disable once MethodHasAsyncOverloadWithCancellation
             first.Window.Close();
             await first.Window.WaitForCloseAsync(ct);
         }
@@ -191,8 +197,10 @@ public class NativeLifetimeStressTests {
 
         // Act
         await Task.Delay(50, ct);
+        // ReSharper disable once MethodHasAsyncOverloadWithCancellation
         window.Close();
         await window.WaitForCloseAsync(ct);
+        // ReSharper disable once MethodHasAsyncOverload
         stop.Cancel();
 
         try {

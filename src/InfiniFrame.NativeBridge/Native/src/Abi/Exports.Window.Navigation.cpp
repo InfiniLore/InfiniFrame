@@ -113,4 +113,16 @@ EXPORTED InteropStatus InfiniFrameNative_GetCurrentUrl(InfiniFrameWindow* instan
             *value = window->GetCurrentUrl();
         });
 }
+/// @brief Sends arbitrary bytes through the active WebView's native byte path.
+EXPORTED InteropStatus InfiniFrameNative_SendWebMessageBytes(
+    InfiniFrameWindow* instance,
+    const uint8_t* bytes,
+    const std::size_t byteLength
+) {
+    if ((byteLength > 0 && bytes == nullptr) || byteLength > 64ull * 1024ull * 1024ull)
+        return InteropStatus::InvalidArgument;
+    return RunWindowReturnExport(instance, InteropStatus::OperationFailed, [&](InfiniFrameWindow* window) {
+        return window->SendWebMessageBytes(bytes, byteLength);
+    });
+}
 }

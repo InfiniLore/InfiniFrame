@@ -15,6 +15,8 @@ enum class InteropStatus : int {
     InvalidArgument = 22,
     /// An output parameter was null when it must not be.
     OutParameterSetToInvalidNull = 2001,
+    /// The current WebView adapter does not provide a native byte-message route.
+    NotSupported = 95,
     /// The requested operation failed.
     OperationFailed = 14
 };

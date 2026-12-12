@@ -85,7 +85,9 @@ void InfiniFrameWindow::Show(const bool isAlreadyShown) {
     gtk_widget_set_vexpand(m_impl->_webview, TRUE);
 
     // Inject the core InfiniFrame bridge script that enables native<->web messaging.
-    const auto& jsCode = Embedded::InfiniFrameJsUtf8();
+    const std::string jsCode =
+        "Object.defineProperty(window,'__infiniframe_native_byte_platform',{value:'webkitgtk'});"
+        + Embedded::InfiniFrameJsUtf8();
 
     WebKitUserScript* script = webkit_user_script_new(
         jsCode.c_str(), WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES, WEBKIT_USER_SCRIPT_INJECT_AT_DOCUMENT_START, nullptr,
@@ -100,7 +102,7 @@ void InfiniFrameWindow::Show(const bool isAlreadyShown) {
     // window.webkit.messageHandlers.infiniFrameInterop.postMessage().
     m_impl->_webMessageSignalHandlerId = g_signal_connect(
         contentManager, "script-message-received::infiniFrameInterop", G_CALLBACK(gtk_webkit::HandleWebMessage),
-        reinterpret_cast<void*>(m_impl->common._webMessageReceivedCallback)
+        &m_impl->common
         );
     webkit_user_content_manager_register_script_message_handler(contentManager, "infiniFrameInterop", nullptr);
 

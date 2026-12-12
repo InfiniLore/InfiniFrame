@@ -28,6 +28,7 @@ internal ref struct InfiniFrameNativeWindowParametersManagedToUnmanagedIn {
     private Delegate? _minimizedHandler;
     private Delegate? _movedHandler;
     private Delegate? _webMessageReceivedHandler;
+    private Delegate? _webMessageBytesReceivedHandler;
     private Delegate? _debugEventHandler;
     private Delegate? _webResourceRequestedHandler;
     private Delegate? _navigationStartingHandler;
@@ -49,6 +50,7 @@ internal ref struct InfiniFrameNativeWindowParametersManagedToUnmanagedIn {
         _minimizedHandler = managed.MinimizedHandler;
         _movedHandler = managed.MovedHandler;
         _webMessageReceivedHandler = managed.WebMessageReceivedHandler;
+        _webMessageBytesReceivedHandler = managed.WebMessageBytesReceivedHandler;
         _debugEventHandler = managed.DebugEventHandler;
         _webResourceRequestedHandler = managed.CustomSchemeHandler;
         _navigationStartingHandler = managed.NavigationStartingHandler;
@@ -158,6 +160,7 @@ internal ref struct InfiniFrameNativeWindowParametersManagedToUnmanagedIn {
 
             // Menu
             MenuBarJson = ToUtf8Ptr(managed.MenuBarJson),
+            WebMessageBytesReceivedHandler = ToFunctionPtr(managed.WebMessageBytesReceivedHandler),
 
             // ABI version
             Size = managed.Size
@@ -223,6 +226,7 @@ internal ref struct InfiniFrameNativeWindowParametersManagedToUnmanagedIn {
             CppResizedCallback resized => Marshal.GetFunctionPointerForDelegate(resized),
             CppRestoredCallback restored => Marshal.GetFunctionPointerForDelegate(restored),
             CppWebMessageReceivedCallback webMessageReceived => Marshal.GetFunctionPointerForDelegate(webMessageReceived),
+            CppWebMessageBytesReceivedCallback webMessageBytesReceived => Marshal.GetFunctionPointerForDelegate(webMessageBytesReceived),
             CppDebugEventCallback debugEvent => Marshal.GetFunctionPointerForDelegate(debugEvent),
             CppWebResourceRequestedCallback webResourceRequested => Marshal.GetFunctionPointerForDelegate(webResourceRequested),
             CppNavigationStartingCallback navigationStarting => Marshal.GetFunctionPointerForDelegate(navigationStarting),

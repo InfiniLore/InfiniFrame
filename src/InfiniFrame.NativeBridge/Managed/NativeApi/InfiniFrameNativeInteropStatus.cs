@@ -24,5 +24,7 @@ internal enum InfiniFrameNativeInteropStatus {
     /// <summary>
     ///     The operation failed with a general error.
     /// </summary>
-    OperationFailed = 14
+    OperationFailed = 14,
+    /// <summary>The selected platform adapter does not support native byte messaging.</summary>
+    NotSupported = 95
 }

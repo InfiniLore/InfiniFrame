@@ -175,15 +175,14 @@ envelope/routing behavior.
 ### Binary messages
 
 Use the separate byte APIs for arbitrary bytes, including embedded NULs and
-invalid UTF-8. The byte API internally frames and base64-encodes data because
-the current native adapters expose string messaging APIs; application code does
-not need to encode or decode payloads:
+invalid UTF-8. They use a length-aware native callback/ABI and platform byte
+objects; payload bytes are not sent through the string-message transport:
 
 ```js
 const unsubscribe = window.infiniframe.host.receiveBytesCallback((bytes) => {
     console.log("Bytes from C#:", bytes); // Uint8Array
 });
-window.infiniframe.host.postBytes(new Uint8Array([0x00, 0xff, 0xc3, 0x28]));
+await window.infiniframe.host.postBytes(new Uint8Array([0x00, 0xff, 0xc3, 0x28]));
 ```
 
 ```csharp
@@ -194,45 +193,33 @@ window.SendWebMessageBytes(new byte[] { 0x00, 0xff, 0xc3, 0x28 });
 await window.SendWebMessageBytesAsync(payload, cancellationToken);
 ```
 
-The transport uses the distinct `__infiniframe:bytes:v1:` frame family,
-48-KiB binary chunks, byte offsets, and the configured per-window payload limit.
-This prefix is reserved for InfiniFrame transport frames and should not be used
-as an application raw-text prefix.
-It bounds frames to 96 KiB, concurrent assemblies to four, aggregate reserved
-memory to twice the configured message limit (capped at 64 MiB), and assembly
-lifetime to 30 seconds. Malformed, duplicate-conflicting, incomplete, or
-over-limit frames are rejected. The async C# API copies caller memory before
-dispatch; the JS API snapshots the input view. C# outbound submissions also
-allow at most four active sends and reserve payload bytes against the same
-aggregate bound; excess submissions fail immediately rather than queueing
-additional caller buffers. Binary frames are delivered only to byte subscribers
-and do not reach the existing raw string callbacks or named envelope handlers.
+The native ABI carries a byte pointer and explicit length. Async C# submission
+copies caller memory before dispatch; JS snapshots the input view. C# outbound
+sends are limited to four concurrent submissions and aggregate reserved payload
+memory. Binary callbacks are separate from raw string callbacks and named
+envelope handlers.
 
-#### Adapter capability and fallback
+#### Adapter capability
 
 | Adapter | Page → host | Host → page | Policy |
 | --- | --- | --- | --- |
-| WebView2 | String `postMessage` frame carrying byte-chunks | String `PostWebMessageAsString` frame carrying byte-chunks | Versioned internal base64 fallback |
-| WKWebView | `WKScriptMessage.body` string frame | Existing script-message dispatch string frame | Versioned internal base64 fallback |
-| WebKitGTK | String `JSCValue` frame | Existing JavaScript evaluation/string dispatch | Versioned internal base64 fallback |
+| WebView2 | `FileSystemFileHandle` additional-object handshake | `FileSystemFileHandle` additional-object message | Native file handles; requires WebView2 runtime support for environment interface 14 and webview interface 23 |
+| WKWebView | Property-list byte array | `callAsyncJavaScript` object arguments on macOS 11+ (1-MiB maximum) | Native object arguments; older macOS reports unsupported |
+| WebKitGTK 6.0 | JavaScriptCore `ArrayBuffer`/typed-array data | JavaScriptCore argument-based dispatch | Native typed-array data |
 
-This implementation intentionally does not advertise native binary/zero-copy
-transfer: WebView2 SharedBuffer/additional-object messaging, Foundation
-property-list handling of typed arrays, and JavaScriptCore typed-array pointer
-lifetimes are not used by the current adapters. The fallback is consistent on
-all supported engines and never interprets the application bytes as UTF-8.
-WebSocket tunnel binary frames remain on their existing `postText`/base64
-fallback; migrating that internal transport is not required for application
-byte API correctness.
-
-Run `npm run bench:bytes-messaging` from `src/InfiniFrame.Js` to compare byte
-frame wire size, create/reassembly latency, throughput, and estimated full-payload
-buffers with raw-text base64 for 64-KiB, 1-MiB, and 8-MiB payloads. The base64
-path incurs an expected ~4/3 payload-size wire expansion; the receiver is
-bounded to four concurrent transfers and, at the default 16-MiB limit, 32 MiB
-of declared in-flight payload reservation. The estimates do not include bounded
-per-frame strings or application-retained callback buffers. Benchmark figures
-are diagnostic and machine-dependent.
+WebKitGTK requires version 2.40 or newer for argument-based JavaScript dispatch.
+WebView2 file-handle transfers require a secure, non-opaque page origin and a
+runtime that exposes the required filesystem-handle and additional-object APIs;
+unsupported runtimes reject the transfer rather than moving its bytes over text.
+WebView2 stages payloads in short-lived files under the current user's private
+profile directory (outside `AppData`, whose filesystem reads are restricted by
+some WebView2 runtimes) and removes them after transfer or window teardown.
+WKWebView only accepts property-list values across its message and script
+argument APIs, so it uses numeric byte arrays rather than a byte-buffer object
+and limits each payload to 1 MiB. On macOS versions before 11, C# host-to-page
+byte sends return an explicit unsupported status instead of sending bytes
+through `SendWebMessageText`. WebSocket tunnel binary frames remain on their
+existing documented `postText`/base64 path.
 
 To compare legacy nested-envelope framing with raw-text framing, run
 `npm run bench:raw-messaging` from `src/InfiniFrame.Js`. It reports frame count,

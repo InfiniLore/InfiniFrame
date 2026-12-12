@@ -5,6 +5,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Runtime.InteropServices;
 using InfiniFrame.Js.Interop;
 using InfiniFrame.NativeBridge;
 using InfiniFrame.NativeBridge.NativeHandles;
@@ -77,7 +78,14 @@ public class WebMessagingInfiniFrameWindowFeature : IWebMessagingInfiniFrameWind
             throw new InvalidOperationException("The binary web-message concurrent-send or aggregate memory limit was reached.");
 
         try {
-            SendFrames(CreateBinaryFrames(message.Span));
+            byte[] copy = message.ToArray();
+            NativeInvoke.InvokeSyncWithValidation(
+                logger,
+                window,
+                window.ManagedThreadId,
+                SendNativeBinaryMessage,
+                copy
+            );
         }
         finally {
             ReleaseBinarySend(message.Length);
@@ -182,8 +190,41 @@ public class WebMessagingInfiniFrameWindowFeature : IWebMessagingInfiniFrameWind
     }
 
     private async ValueTask SendBinaryLocallyAsync(byte[] message, CancellationToken ct) {
-        IReadOnlyList<string> frames = CreateBinaryFrames(message);
-        await SendFramesLocallyAsync(frames, ct).ConfigureAwait(false);
+        if (window.IsClosedOrClosing()) return;
+        InfiniFrameNativeInteropStatus nativeStatus = InfiniFrameNativeInteropStatus.Success;
+        Exception? dispatchException = null;
+        InfiniFrameDispatchResult result = await window.DispatchAsync(
+            callback: () => {
+                try {
+                    using NativeHandleLease lease = window.AcquireNativeHandle();
+                    nativeStatus = SendNativeBinaryMessage(lease.Handle, message);
+                    if (nativeStatus is InfiniFrameNativeInteropStatus.NotSupported)
+                        throw new NotSupportedException("The active native WebView adapter does not support host-to-page byte messaging.");
+                    if (nativeStatus != InfiniFrameNativeInteropStatus.Success)
+                        throw new InfiniFrameNativeInteropException(
+                            InfiniFrameNative.GetLastErrorMessage() ?? $"Could not submit native byte message ({nativeStatus}).");
+                }
+                catch (Exception exception) {
+                    dispatchException = exception;
+                    throw;
+                }
+            },
+            cancellationToken: ct
+        ).ConfigureAwait(false);
+
+        if (nativeStatus is InfiniFrameNativeInteropStatus.NotSupported)
+            throw new NotSupportedException("The active native WebView adapter does not support host-to-page byte messaging.");
+        if (nativeStatus is not InfiniFrameNativeInteropStatus.Success)
+            throw new InfiniFrameNativeInteropException(
+                InfiniFrameNative.GetLastErrorMessage() ?? $"Could not submit native byte message ({nativeStatus}).");
+        if (dispatchException is not null)
+            throw new InvalidOperationException("Native byte-message dispatch failed.", dispatchException);
+        switch (result) {
+            case InfiniFrameDispatchResult.Cancelled:
+                throw new OperationCanceledException(ct);
+            case InfiniFrameDispatchResult.Failed or InfiniFrameDispatchResult.TimedOut:
+                throw new InvalidOperationException($"Binary web-message submission ended with {result}.");
+        }
     }
 
     private async ValueTask SendBinaryLocallyAndReleaseAsync(byte[] message, CancellationToken ct) {
@@ -273,9 +314,19 @@ public class WebMessagingInfiniFrameWindowFeature : IWebMessagingInfiniFrameWind
         }
     }
 
-    private string[] CreateBinaryFrames(ReadOnlySpan<byte> message) {
-        IReadOnlyList<string> binaryFrames = BinaryMessageChunkProtocol.CreateFrames(message, MaximumMessageSizeBytes);
-        return binaryFrames.SelectMany(frame => RawMessageChunkProtocol.CreateFrames(frame, MaximumMessageSizeBytes)).ToArray();
+    private static InfiniFrameNativeInteropStatus SendNativeBinaryMessage(IntPtr handle, byte[] bytes) {
+        GCHandle pin = default;
+        try {
+            IntPtr pointer = IntPtr.Zero;
+            if (bytes.Length > 0) {
+                pin = GCHandle.Alloc(bytes, GCHandleType.Pinned);
+                pointer = pin.AddrOfPinnedObject();
+            }
+            return InfiniFrameNative.SendWebMessageBytes(handle, pointer, (nuint)bytes.Length);
+        }
+        finally {
+            if (pin.IsAllocated) pin.Free();
+        }
     }
 
     private static string CreateAcknowledgementPayload(ulong id, string message) {

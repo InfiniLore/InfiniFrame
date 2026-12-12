@@ -385,6 +385,10 @@ public struct InfiniFrameNativeWindowParameters() {
     [MarshalAs(UnmanagedType.LPUTF8Str)]
     internal string? MenuBarJson;
 
+    /// <summary>Set by the window event bridge to receive arbitrary byte messages.</summary>
+    [MarshalAs(UnmanagedType.FunctionPtr)]
+    internal CppWebMessageBytesReceivedCallback? WebMessageBytesReceivedHandler;
+
     //  ABI version (must remain last) 
 
     /// <summary>

@@ -2,6 +2,7 @@
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
 using System.Text.Json;
+using System.Runtime.InteropServices;
 using InfiniFrame.Js.Interop;
 using InfiniFrame.Utilities;
 using Microsoft.Extensions.Logging;
@@ -13,7 +14,6 @@ namespace InfiniFrame.Window.Events;
 public partial class InfiniFrameEvents {
     private readonly InteropMessageChunkReassembler _webMessageReassembler = new();
     private readonly RawMessageChunkReassembler _rawWebMessageReassembler = new();
-    private readonly BinaryMessageChunkProtocol _binaryWebMessageReassembler = new();
 
     // -----------------------------------------------------------------------------------------------------------------
     // Methods
@@ -54,24 +54,6 @@ public partial class InfiniFrameEvents {
                 }
 
                 if (!rawChunk.IsComplete) return;
-                if (BinaryMessageChunkProtocol.IsFrame(rawChunk.Message!)) {
-                    BinaryMessageChunkResult binaryChunk = _binaryWebMessageReassembler.Add(
-                        rawChunk.Message!,
-                        maximumMessageSizeBytes,
-                        origin
-                    );
-                    if (binaryChunk.IsInvalid) {
-                        Logger.LogWarning("Rejected binary web-message chunk: {Reason}", binaryChunk.Error);
-                        return;
-                    }
-                    if (binaryChunk.IsComplete) {
-                        EventsStore.BinaryWebMessageReceived.Invoke(
-                            sender,
-                            new InfiniFrameBinaryWebMessageReceivedEvent(binaryChunk.Payload!, origin)
-                        );
-                    }
-                    return;
-                }
                 EventsStore.RawWebMessageReceived.Invoke(
                     sender,
                     new InfiniFrameWebMessageReceivedEvent(rawChunk.Message!, origin)
@@ -146,7 +128,31 @@ public partial class InfiniFrameEvents {
         }
     }
 
-    internal void ClearBinaryWebMessageTransfers() => _binaryWebMessageReassembler.Clear();
+    /// <summary>Copies and publishes an arbitrary native byte message during the callback lifetime.</summary>
+    public void OnWebMessageBytesReceived(IntPtr bytes, nuint byteLength, string? origin = null) {
+        IInfiniFrameWindow sender = Sender
+            ?? throw new InvalidOperationException("The events instance is not attached to a window.");
+        InfiniFrameWindowLifecycleState state = sender.LifecycleState;
+        if (state is < InfiniFrameWindowLifecycleState.Creating or >= InfiniFrameWindowLifecycleState.CloseRequested)
+            return;
+        int maximumBytes = GetMaximumMessageSizeBytes(sender);
+        if (byteLength > (nuint)maximumBytes) {
+            Logger.LogWarning("Rejected binary web message exceeding the {MaximumBytes}-byte per-window limit", maximumBytes);
+            return;
+        }
+        if (byteLength > 0 && bytes == IntPtr.Zero) {
+            Logger.LogWarning("Rejected binary web message with a null data pointer");
+            return;
+        }
+
+        byte[] payload = new byte[(int)byteLength];
+        if (payload.Length > 0)
+            Marshal.Copy(bytes, payload, 0, payload.Length);
+        EventsStore.BinaryWebMessageReceived.Invoke(
+            sender,
+            new InfiniFrameBinaryWebMessageReceivedEvent(payload, origin)
+        );
+    }
 
     private static int GetMaximumMessageSizeBytes(IInfiniFrameWindow sender) {
         try {

@@ -5,11 +5,16 @@
 #include <comdef.h>
 
 #include <chrono>
+#include <cwchar>
+#include <filesystem>
 #include <format>
+#include <fstream>
 #include <stdexcept>
+#include <vector>
 
 #include "Embedded/Embedded.h"
 #include "Runtime/Platform/Windows/Window.Win32.Context.h"
+#include "Runtime/Platform/Windows/WebView/WebView2ByteTransport.Win32.h"
 // ---------------------------------------------------------------------------------------------------------------------
 // Code
 // ---------------------------------------------------------------------------------------------------------------------
@@ -22,6 +27,7 @@ namespace {
                 )
             .count();
     }
+
 }
 
 void InfiniFrameWindow::Show(const bool isAlreadyShown) {
@@ -258,13 +264,212 @@ void InfiniFrameWindow::AttachWebView() {
                                         wil::unique_cotaskmem_string message;
                                         wil::unique_cotaskmem_string source;
                                         HRESULT messageStatus = args->TryGetWebMessageAsString(&message);
+                                        args->get_Source(&source);
+                                        if ((source.get() == nullptr || source.get()[0] == L'\0')
+                                            && m_impl->_webviewWindow != nullptr)
+                                            m_impl->_webviewWindow->get_Source(&source);
+
+                                        auto discardTransfer = [&](auto iterator) {
+                                            const std::filesystem::path path = iterator->second.Path;
+                                            m_impl->_outstandingByteBufferBytes -= iterator->second.Size;
+                                            iterator->second.Handle.reset();
+                                            m_impl->_byteFileTransfers.erase(iterator);
+                                            infiniframe::windows::byte_transport::DeleteTemporaryFile(path);
+                                        };
+                                        auto postByteAck = [&](
+                                                               std::wstring_view transferId,
+                                                               bool success,
+                                                               std::wstring_view reason = L""
+                                                           ) {
+                                            std::wstring response(infiniframe::windows::byte_transport::AckPrefix);
+                                            response += transferId;
+                                            response += success ? L":ok" : L":error";
+                                            if (!success && !reason.empty()) {
+                                                response += L":";
+                                                response += reason;
+                                            }
+                                            m_impl->_webviewWindow->PostWebMessageAsString(response.c_str());
+                                        };
+
+                                        const auto now = std::chrono::steady_clock::now();
+                                        for (auto transfer = m_impl->_byteFileTransfers.begin();
+                                             transfer != m_impl->_byteFileTransfers.end();) {
+                                            if (now - transfer->second.LastUpdated
+                                                <= infiniframe::windows::byte_transport::TransferLifetime) {
+                                                ++transfer;
+                                                continue;
+                                            }
+                                            discardTransfer(transfer++);
+                                        }
+
+                                        if (SUCCEEDED(messageStatus) && message) {
+                                            const std::wstring_view controlMessage(message.get());
+                                            std::wstring transferId;
+                                            if (infiniframe::windows::byte_transport::ParseControlId(
+                                                    controlMessage,
+                                                    infiniframe::windows::byte_transport::ReleasePrefix,
+                                                    transferId
+                                                )) {
+                                                auto pending = m_impl->_byteFileTransfers.find(transferId);
+                                                if (pending != m_impl->_byteFileTransfers.end()
+                                                    && pending->second.Direction
+                                                        == InfiniFrameWindow::Impl::ByteTransferDirection::ToPage
+                                                    && source
+                                                    && pending->second.Source == source.get())
+                                                    discardTransfer(pending);
+                                                return S_OK;
+                                            }
+
+                                            if (infiniframe::windows::byte_transport::ParseControlId(
+                                                    controlMessage,
+                                                    infiniframe::windows::byte_transport::FailedPrefix,
+                                                    transferId
+                                                )) {
+                                                auto pending = m_impl->_byteFileTransfers.find(transferId);
+                                                if (pending != m_impl->_byteFileTransfers.end()
+                                                    && pending->second.Direction
+                                                        == InfiniFrameWindow::Impl::ByteTransferDirection::FromPage
+                                                    && source
+                                                    && pending->second.Source == source.get()) {
+                                                    discardTransfer(pending);
+                                                    postByteAck(transferId, false, L"page-file-write-failed");
+                                                }
+                                                return S_OK;
+                                            }
+
+                                            if (infiniframe::windows::byte_transport::ParseControlId(
+                                                    controlMessage,
+                                                    infiniframe::windows::byte_transport::CompletePrefix,
+                                                    transferId
+                                                )) {
+                                                auto pending = m_impl->_byteFileTransfers.find(transferId);
+                                                if (pending == m_impl->_byteFileTransfers.end()
+                                                    || pending->second.Direction
+                                                        != InfiniFrameWindow::Impl::ByteTransferDirection::FromPage
+                                                    || !source
+                                                    || pending->second.Source != source.get())
+                                                    return S_OK;
+
+                                                std::vector<uint8_t> bytes;
+                                                const bool readSuccess =
+                                                    infiniframe::windows::byte_transport::ReadFile(
+                                                        pending->second.Path,
+                                                        static_cast<std::size_t>(pending->second.Size),
+                                                        bytes
+                                                    );
+                                                if (readSuccess
+                                                    && m_impl->common._webMessageBytesReceivedCallback != nullptr) {
+                                                    auto sourceUtf8 = WideToUtf8(source.get());
+                                                    m_impl->common._webMessageBytesReceivedCallback(
+                                                        bytes.data(),
+                                                        bytes.size(),
+                                                        sourceUtf8.c_str()
+                                                    );
+                                                }
+                                                discardTransfer(pending);
+                                                postByteAck(transferId, readSuccess, L"native-file-read-failed");
+                                                return S_OK;
+                                            }
+
+                                            std::wstring transferIdFromPage;
+                                            std::size_t byteLength = 0;
+                                            if (infiniframe::windows::byte_transport::ParsePageByteRequest(
+                                                    controlMessage,
+                                                    transferIdFromPage,
+                                                    byteLength
+                                                )) {
+                                                auto rejectByteRequest = [&](std::wstring_view reason) {
+                                                    postByteAck(transferIdFromPage, false, reason);
+                                                };
+                                                if (!source
+                                                    || m_impl->_byteFileTransfers.contains(transferIdFromPage)
+                                                    || m_impl->_byteFileTransfers.size()
+                                                        >= infiniframe::windows::byte_transport::MaximumConcurrentTransfers
+                                                    || m_impl->_outstandingByteBufferBytes + byteLength
+                                                        > infiniframe::windows::byte_transport::MaximumMessageBytes) {
+                                                    rejectByteRequest(L"request-capacity-or-id");
+                                                    return S_OK;
+                                                }
+
+                                                wil::com_ptr<ICoreWebView2Environment14> environment14;
+                                                wil::com_ptr<ICoreWebView2_23> webview23;
+                                                if (!m_impl->_webviewEnvironment
+                                                    || FAILED(m_impl->_webviewEnvironment->QueryInterface(
+                                                        IID_PPV_ARGS(&environment14)))
+                                                    || FAILED(m_impl->_webviewWindow->QueryInterface(
+                                                        IID_PPV_ARGS(&webview23))))
+                                                {
+                                                    rejectByteRequest(L"filesystem-api-unavailable");
+                                                    return S_OK;
+                                                }
+
+                                                std::filesystem::path filePath;
+                                                try {
+                                                    filePath = infiniframe::windows::byte_transport::CreateTemporaryFilePath();
+                                                } catch (...) {
+                                                    rejectByteRequest(L"temporary-file-create-failed");
+                                                    return S_OK;
+                                                }
+                                                if (!infiniframe::windows::byte_transport::ResizeFile(filePath, byteLength)) {
+                                                    infiniframe::windows::byte_transport::DeleteTemporaryFile(filePath);
+                                                    rejectByteRequest(L"temporary-file-resize-failed");
+                                                    return S_OK;
+                                                }
+
+                                                wil::com_ptr<ICoreWebView2FileSystemHandle> fileHandle;
+                                                wil::com_ptr<ICoreWebView2ObjectCollection> additionalObjects;
+                                                if (!infiniframe::windows::byte_transport::CreateFileHandleCollection(
+                                                        environment14.get(),
+                                                        filePath,
+                                                        COREWEBVIEW2_FILE_SYSTEM_HANDLE_PERMISSION_READ_WRITE,
+                                                        fileHandle,
+                                                        additionalObjects
+                                                    )) {
+                                                    infiniframe::windows::byte_transport::DeleteTemporaryFile(filePath);
+                                                    rejectByteRequest(L"filesystem-handle-create-failed");
+                                                    return S_OK;
+                                                }
+                                                wil::unique_cotaskmem_string currentSource;
+                                                if (FAILED(m_impl->_webviewWindow->get_Source(&currentSource))
+                                                    || !currentSource
+                                                    || std::wstring_view(currentSource.get()) != source.get()) {
+                                                    infiniframe::windows::byte_transport::DeleteTemporaryFile(filePath);
+                                                    rejectByteRequest(L"source-changed");
+                                                    return S_OK;
+                                                }
+                                                const std::wstring response =
+                                                    L"{\"__infiniframeNativeBytes\":true,\"direction\":\"fromPage\",\"transferId\":\""
+                                                    + transferIdFromPage + L"\",\"length\":" + std::to_wstring(byteLength) + L"}";
+                                                m_impl->_byteFileTransfers.emplace(
+                                                    transferIdFromPage,
+                                                    InfiniFrameWindow::Impl::ByteFileTransfer {
+                                                        fileHandle,
+                                                        filePath,
+                                                        byteLength,
+                                                        source.get(),
+                                                        InfiniFrameWindow::Impl::ByteTransferDirection::FromPage,
+                                                        std::chrono::steady_clock::now()
+                                                    }
+                                                );
+                                                m_impl->_outstandingByteBufferBytes += byteLength;
+                                                if (FAILED(webview23->PostWebMessageAsJsonWithAdditionalObjects(
+                                                        response.c_str(),
+                                                        additionalObjects.get()
+                                                    ))) {
+                                                    auto pending = m_impl->_byteFileTransfers.find(transferIdFromPage);
+                                                    if (pending != m_impl->_byteFileTransfers.end())
+                                                        discardTransfer(pending);
+                                                    rejectByteRequest(L"object-post-failed");
+                                                }
+                                                return S_OK;
+                                            }
+                                        }
                                         if (FAILED(messageStatus)) {
                                             OutputDebugStringW(
                                                 L"[InfiniFrame/Windows] WebView2 rejected or could not read a web message "
                                                 L"as a string. Use window.infiniframe.host.postData() with a serialized envelope.\n");
                                             return S_OK;
                                         }
-                                        args->get_Source(&source);
                                         if ((source.get() == nullptr || source.get()[0] == L'\0') &&
                                             m_impl->_webviewWindow != nullptr) {
                                             m_impl->_webviewWindow->get_Source(&source);

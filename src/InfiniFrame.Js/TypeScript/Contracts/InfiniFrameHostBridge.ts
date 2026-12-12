@@ -38,7 +38,7 @@ export interface InfiniFrameHostBridge {
 	 * Posts arbitrary bytes to the host. Bytes are copied and internally framed; the
 	 * string-only native WebView adapters currently use a versioned base64 fallback.
 	 */
-	postBytes(message: ArrayBuffer | ArrayBufferView): void;
+	postBytes(message: ArrayBuffer | ArrayBufferView): Promise<void>;
 
 	/**
 	 * Registers a callback that receives messages from the native host.

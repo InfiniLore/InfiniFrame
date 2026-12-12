@@ -2,6 +2,7 @@
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
 using System.Text.Json;
+using System.Runtime.InteropServices;
 using InfiniFrame;
 using InfiniFrame.Js.Interop;
 using InfiniFrame.NativeBridge.Parameters.Window;
@@ -104,7 +105,7 @@ public class WebMessageContextTests {
     }
 
     [Test]
-    public async Task OnWebMessageReceived_RoutesBinaryFramesOnlyToByteSubscribers(CancellationToken ct = default) {
+    public async Task OnWebMessageBytesReceived_CopiesNativeBytesAndKeepsThemSeparateFromText(CancellationToken ct = default) {
         var eventsStore = new InfiniFrameEventsStore();
         var events = new InfiniFrameEvents(eventsStore, NullLogger<InfiniFrameEvents>.Instance);
         var window = new RecordingInfiniFrameWindowSubstitute();
@@ -121,14 +122,14 @@ public class WebMessageContextTests {
         });
         eventsStore.RawWebMessageReceived.Add((_, _) => rawInvocations++);
 
-        byte[] expected = Enumerable.Range(0, 120_000).Select(static value => (byte)value).ToArray();
-        IReadOnlyList<string> carriers = BinaryMessageChunkProtocol
-            .CreateFrames(expected, WebMessageSizeLimits.DefaultSizeBytes)
-            .SelectMany(frame => RawMessageChunkProtocol.CreateFrames(frame, WebMessageSizeLimits.DefaultSizeBytes))
-            .ToArray();
-
-        foreach (string carrier in carriers.Reverse())
-            events.OnWebMessageReceived(carrier, "app://localhost/");
+        byte[] expected = [0x00, 0xff, 0xc3, 0x28];
+        GCHandle pin = GCHandle.Alloc(expected, GCHandleType.Pinned);
+        try {
+            events.OnWebMessageBytesReceived(pin.AddrOfPinnedObject(), (nuint)expected.Length, "app://localhost/");
+        }
+        finally {
+            pin.Free();
+        }
 
         await Assert.That(observedBytes).IsEquivalentTo(expected);
         await Assert.That(observedOrigin).IsEqualTo("app://localhost/");
