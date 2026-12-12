@@ -54,6 +54,8 @@ public interface IInfiniFrameEventsStore {
     OrderedEvent<InfiniFrameWebMessageReceivedEvent> WebMessageReceived { get; }
     /// <summary>Gets the event that fires for complete messages sent through the raw-text API.</summary>
     OrderedEvent<InfiniFrameWebMessageReceivedEvent> RawWebMessageReceived { get; }
+    /// <summary>Gets the event that fires for complete messages sent through the byte API.</summary>
+    OrderedEvent<InfiniFrameBinaryWebMessageReceivedEvent> BinaryWebMessageReceived { get; }
 
     /// <summary>
     ///     Gets the event that fires with debugging information.

@@ -2,9 +2,14 @@
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
 #include <windows.h>
+#include <algorithm>
+#include <cstring>
+#include <string>
+#include <utility>
 
 #include "Runtime/Platform/Windows/Window.Win32.Internal.h"
 #include "Runtime/Internal/Utilities/StringCopy.h"
+#include "Runtime/Platform/Windows/WebView/WebView2ByteTransport.Win32.h"
 // ---------------------------------------------------------------------------------------------------------------------
 // Code
 // ---------------------------------------------------------------------------------------------------------------------
@@ -142,6 +147,97 @@ void InfiniFrameWindow::SendWebMessage(const char* message) {
     HRESULT postStatus = m_impl->_webviewWindow->PostWebMessageAsString(wideMessage.c_str());
     if (FAILED(postStatus))
         OutputDebugStringW(L"[InfiniFrame/Windows] WebView2 rejected an outbound web message.\n");
+}
+
+InteropStatus InfiniFrameWindow::SendWebMessageBytes(const uint8_t* bytes, const std::size_t byteLength) {
+    if (byteLength > 0 && bytes == nullptr)
+        return InteropStatus::InvalidArgument;
+    if (!m_impl->_hWnd || !IsWindow(m_impl->_hWnd) || m_impl->_isClosingOrClosed.load(std::memory_order_acquire))
+        return InteropStatus::OperationFailed;
+    if (!m_impl->_webviewWindow || !m_impl->_webviewController)
+        return InteropStatus::OperationFailed;
+    const auto now = std::chrono::steady_clock::now();
+    for (auto transfer = m_impl->_byteFileTransfers.begin(); transfer != m_impl->_byteFileTransfers.end();) {
+        if (now - transfer->second.LastUpdated <= infiniframe::windows::byte_transport::TransferLifetime) {
+            ++transfer;
+            continue;
+        }
+        const std::filesystem::path expiredPath = transfer->second.Path;
+        m_impl->_outstandingByteBufferBytes -= transfer->second.Size;
+        transfer->second.Handle.reset();
+        transfer = m_impl->_byteFileTransfers.erase(transfer);
+        infiniframe::windows::byte_transport::DeleteTemporaryFile(expiredPath);
+    }
+    constexpr std::uint64_t MaximumOutstandingByteBytes = 64ull * 1024ull * 1024ull;
+    if (m_impl->_byteFileTransfers.size() >= infiniframe::windows::byte_transport::MaximumConcurrentTransfers
+        || m_impl->_outstandingByteBufferBytes + byteLength > MaximumOutstandingByteBytes)
+        return InteropStatus::OperationFailed;
+
+    wil::com_ptr<ICoreWebView2Environment14> environment14;
+    wil::com_ptr<ICoreWebView2_23> webview23;
+    if (!m_impl->_webviewEnvironment
+        || FAILED(m_impl->_webviewEnvironment->QueryInterface(IID_PPV_ARGS(&environment14)))
+        || FAILED(m_impl->_webviewWindow->QueryInterface(IID_PPV_ARGS(&webview23))))
+        return InteropStatus::NotSupported;
+
+    std::filesystem::path filePath;
+    try {
+        filePath = infiniframe::windows::byte_transport::CreateTemporaryFilePath();
+    } catch (...) {
+        return InteropStatus::OperationFailed;
+    }
+    if (!infiniframe::windows::byte_transport::WriteFile(filePath, bytes, byteLength)) {
+        infiniframe::windows::byte_transport::DeleteTemporaryFile(filePath);
+        return InteropStatus::OperationFailed;
+    }
+
+    wil::unique_cotaskmem_string source;
+    m_impl->_webviewWindow->get_Source(&source);
+    wil::unique_cotaskmem_string currentSource;
+    if (FAILED(m_impl->_webviewWindow->get_Source(&currentSource))
+        || !source
+        || !currentSource
+        || std::wstring_view(source.get()) != currentSource.get()) {
+        infiniframe::windows::byte_transport::DeleteTemporaryFile(filePath);
+        return InteropStatus::OperationFailed;
+    }
+    std::wstring transferId;
+    do {
+        transferId = std::to_wstring(++m_impl->_nextByteBufferId);
+    } while (m_impl->_byteFileTransfers.contains(transferId));
+    wil::com_ptr<ICoreWebView2FileSystemHandle> fileHandle;
+    wil::com_ptr<ICoreWebView2ObjectCollection> additionalObjects;
+    if (!infiniframe::windows::byte_transport::CreateFileHandleCollection(
+            environment14.get(),
+            filePath,
+            COREWEBVIEW2_FILE_SYSTEM_HANDLE_PERMISSION_READ_ONLY,
+            fileHandle,
+            additionalObjects
+        )) {
+        infiniframe::windows::byte_transport::DeleteTemporaryFile(filePath);
+        return InteropStatus::OperationFailed;
+    }
+    const std::wstring metadata =
+        L"{\"__infiniframeNativeBytes\":true,\"direction\":\"toPage\",\"transferId\":\""
+        + transferId + L"\",\"length\":" + std::to_wstring(byteLength) + L"}";
+    HRESULT hr = webview23->PostWebMessageAsJsonWithAdditionalObjects(metadata.c_str(), additionalObjects.get());
+    if (FAILED(hr)) {
+        infiniframe::windows::byte_transport::DeleteTemporaryFile(filePath);
+        return InteropStatus::OperationFailed;
+    }
+    m_impl->_byteFileTransfers.emplace(
+        transferId,
+        InfiniFrameWindow::Impl::ByteFileTransfer {
+            fileHandle,
+            filePath,
+            byteLength,
+            source ? source.get() : L"",
+            InfiniFrameWindow::Impl::ByteTransferDirection::ToPage,
+            std::chrono::steady_clock::now()
+        }
+    );
+    m_impl->_outstandingByteBufferBytes += byteLength;
+    return InteropStatus::Success;
 }
 
 void InfiniFrameWindow::SetFullScreen(const bool fullScreen) {

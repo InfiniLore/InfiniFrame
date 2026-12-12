@@ -39,6 +39,16 @@ public interface IWebMessagingInfiniFrameWindowFeature {
     ValueTask SendWebMessageTextAsync(string message, CancellationToken ct = default);
 
     /// <summary>
+    /// Sends arbitrary bytes through the versioned byte transport. String-only WebView adapters use an
+    /// internal base64 fallback; callers pass the original bytes and must not encode them themselves.
+    /// The payload is copied before asynchronous submission and is limited by <see cref="MaximumMessageSizeBytes"/>.
+    /// </summary>
+    void SendWebMessageBytes(ReadOnlyMemory<byte> message);
+
+    /// <summary>Asynchronously submits a copied byte payload through the versioned byte transport.</summary>
+    ValueTask SendWebMessageBytesAsync(ReadOnlyMemory<byte> message, CancellationToken ct = default);
+
+    /// <summary>
     ///     Sends an InfiniFrame envelope and waits until the JavaScript message router acknowledges receipt.
     /// </summary>
     /// <param name="message">The message to send as a string.</param>

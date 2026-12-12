@@ -375,6 +375,7 @@ InfiniFrameWindow::InfiniFrameWindow(InfiniFrameWindowInitParams* initParams) : 
             this->m_impl->common._defaultNotificationIcon = params->DefaultNotificationIcon;
 
         this->m_impl->common._webMessageReceivedCallback = params->WebMessageReceivedHandler;
+        this->m_impl->common._webMessageBytesReceivedCallback = params->WebMessageBytesReceivedHandler;
         this->m_impl->common._resizedCallback = params->ResizedHandler;
         this->m_impl->common._movedCallback = params->MovedHandler;
         this->m_impl->common._closingCallback = params->ClosingHandler;

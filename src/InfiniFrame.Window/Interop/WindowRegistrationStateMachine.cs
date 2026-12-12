@@ -6,7 +6,7 @@ namespace InfiniFrame.Window.Interop;
 // Code
 // ---------------------------------------------------------------------------------------------------------------------
 internal sealed class WindowRegistrationStateMachine {
-    private readonly object _lock = new();
+    private readonly Lock _lock = new();
     private WindowRegistrationHandshakeState _handshakeState = WindowRegistrationHandshakeState.ReadyPending;
     private bool _registrationSendInProgress;
 

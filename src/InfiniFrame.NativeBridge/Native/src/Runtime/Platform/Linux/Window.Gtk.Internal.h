@@ -92,6 +92,8 @@ struct InfiniFrameWindow::Impl {
     // Messages queued while WebKit is still loading (e.g. sent from WindowCreated handler). 
     // Flushed on the first WEBKIT_LOAD_FINISHED event.
     std::vector<std::string> _pendingWebMessages;
+    std::vector<std::vector<uint8_t>> _pendingWebByteMessages;
+    std::size_t _pendingWebByteMessageBytes = 0;
 
     void set_webkit_settings();
     void configure_webkit_remote_debugging() const;

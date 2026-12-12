@@ -3,6 +3,7 @@
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
 #include <cstdint>
+#include <cstddef>
 #include <memory>
 #include <string>
 #include <vector>
@@ -12,6 +13,7 @@
 #include "Runtime/Internal/Interop/Types/DialogIcon.h"
 #include "Runtime/Internal/Interop/Types/DialogResult.h"
 #include "Runtime/Internal/Interop/Types/Callbacks.h"
+#include "Runtime/Internal/Interop/Types/InteropStatus.h"
 // ---------------------------------------------------------------------------------------------------------------------
 // Code
 // ---------------------------------------------------------------------------------------------------------------------
@@ -460,6 +462,7 @@ class InfiniFrameWindow {
          * @param message UTF-8 message payload
          */
     void SendWebMessage(const char* message);
+    InteropStatus SendWebMessageBytes(const uint8_t* bytes, std::size_t byteLength);
 
     // -----------------------------------------------------------------------------------------------------------------
     // Set Properties

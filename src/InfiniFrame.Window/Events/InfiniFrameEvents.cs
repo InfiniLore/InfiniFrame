@@ -43,6 +43,8 @@ public partial class InfiniFrameEvents : IInfiniFrameEvents {
         ResizedHandler = (width, height) => InvokeNativeCallback("window resized", callback: () => OnSizeChanged(width, height));
         RestoredHandler = () => InvokeNativeCallback("window restored", OnRestored);
         WebMessageReceivedHandler = (message, origin) => InvokeNativeCallback("web message received", callback: () => OnWebMessageReceived(message, origin));
+        WebMessageBytesReceivedHandler = (bytes, length, origin) =>
+            InvokeNativeCallback("binary web message received", callback: () => OnWebMessageBytesReceived(bytes, length, origin));
         CustomSchemeHandler = OnCustomSchemeNative;
         NavigationStartingHandler = (url, isUserInitiated, isRedirect, isMainFrame) =>
             InvokeNativeCallback("navigation starting", callback: () => OnNavigationStarting(url, isUserInitiated, isRedirect, isMainFrame), fallback: static () => (byte)0);
@@ -65,6 +67,7 @@ public partial class InfiniFrameEvents : IInfiniFrameEvents {
     private CppResizedCallback ResizedHandler { get; }
     private CppRestoredCallback RestoredHandler { get; }
     private CppWebMessageReceivedCallback WebMessageReceivedHandler { get; }
+    private CppWebMessageBytesReceivedCallback WebMessageBytesReceivedHandler { get; }
     private CppWebResourceRequestedCallback CustomSchemeHandler { get; }
     private CppNavigationStartingCallback NavigationStartingHandler { get; }
     private CppFileDroppedCallback FileDroppedHandler { get; }
@@ -116,6 +119,7 @@ public partial class InfiniFrameEvents : IInfiniFrameEvents {
         nativeParameters.ResizedHandler = ResizedHandler;
         nativeParameters.RestoredHandler = RestoredHandler;
         nativeParameters.WebMessageReceivedHandler = WebMessageReceivedHandler;
+        nativeParameters.WebMessageBytesReceivedHandler = WebMessageBytesReceivedHandler;
         nativeParameters.NavigationStartingHandler = NavigationStartingHandler;
         nativeParameters.FileDroppedHandler = FileDroppedHandler;
 

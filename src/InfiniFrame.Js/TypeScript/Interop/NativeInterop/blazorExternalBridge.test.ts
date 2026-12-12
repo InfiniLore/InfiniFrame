@@ -64,7 +64,9 @@ describe("blazorExternalBridge", () => {
 			host: {
 				postData: vi.fn(),
 				postText: vi.fn(),
+				postBytes: vi.fn(),
 				receiveCallback: vi.fn(),
+				receiveBytesCallback: vi.fn(),
 			},
 			messaging: unavailable(),
 			window: unavailable(),
@@ -85,9 +87,11 @@ describe("blazorExternalBridge", () => {
 			host: {
 				postData: vi.fn(),
 				postText: vi.fn(),
+				postBytes: vi.fn(),
 				receiveCallback: vi.fn((callback) => {
 					hostCallback = callback;
 				}),
+				receiveBytesCallback: vi.fn(() => () => {}),
 			},
 			messaging: unavailable(),
 			window: unavailable(),
@@ -110,7 +114,9 @@ describe("blazorExternalBridge", () => {
 			host: {
 				postData: vi.fn(),
 				postText: vi.fn(),
+				postBytes: vi.fn(),
 				receiveCallback,
+				receiveBytesCallback: vi.fn(() => () => {}),
 			},
 			messaging: unavailable(),
 			window: unavailable(),
@@ -169,9 +175,11 @@ describe("blazorExternalBridge", () => {
 			host: {
 				postData: vi.fn(),
 				postText: vi.fn(),
+				postBytes: vi.fn(),
 				receiveCallback: vi.fn((callback) => {
 					hostCallback = callback;
 				}),
+				receiveBytesCallback: vi.fn(() => () => {}),
 			},
 			messaging: unavailable(),
 			window: unavailable(),
@@ -207,7 +215,9 @@ describe("blazorExternalBridge", () => {
 			host: {
 				postData: vi.fn(),
 				postText: vi.fn(),
+				postBytes: vi.fn(),
 				receiveCallback: vi.fn(),
+				receiveBytesCallback: vi.fn(() => () => {}),
 			},
 			messaging: unavailable(),
 			window: unavailable(),
@@ -226,7 +236,9 @@ describe("blazorExternalBridge", () => {
 			host: {
 				postData: vi.fn(),
 				postText: vi.fn(),
+				postBytes: vi.fn(),
 				receiveCallback,
+				receiveBytesCallback: vi.fn(() => () => {}),
 			},
 			messaging: unavailable(),
 			window: unavailable(),

@@ -10,10 +10,6 @@ import {
 } from "../../_testHelpers";
 import type { InfiniFrameSetup } from "../../Contracts";
 import {
-	installNativeInteropBridge,
-	resetNativeInteropBridgeState,
-} from "./NativeInteropBridge";
-import {
 	InteropMessageMaxSizeBytes,
 	InteropMessageMinSizeBytes,
 	setInteropMessageMaxSizeBytes,
@@ -26,6 +22,10 @@ import {
 	createRawMessageChunks,
 	RawMessageChunkReassembler,
 } from "../EnvelopeProtocol/RawMessageChunkTransport";
+import {
+	installNativeInteropBridge,
+	resetNativeInteropBridgeState,
+} from "./NativeInteropBridge";
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Code
@@ -46,6 +46,7 @@ describe("NativeInteropBridge", () => {
 		deleteTestProperty(testWindow, "infiniframe");
 		deleteTestProperty(testWindow, "chrome");
 		deleteTestProperty(testWindow, "webkit");
+		deleteTestProperty(testWindow, "__infiniframe_native_byte_platform");
 		resetNativeInteropBridgeState();
 		vi.restoreAllMocks();
 	});
@@ -189,6 +190,126 @@ describe("NativeInteropBridge", () => {
 				kind: "complete",
 				message,
 			});
+		});
+	});
+
+	describe("postBytes / receiveBytesCallback", () => {
+		it("posts page bytes through a native writable file-handle transfer", async () => {
+			const postMessage = vi.fn();
+			let receiveNativeMessage: ((event: unknown) => void) | undefined;
+			window.chrome = {
+				webview: {
+					postMessage,
+					addEventListener: (_type: string, listener: (event: unknown) => void) => {
+						receiveNativeMessage = listener;
+					},
+				},
+			} as unknown as Window["chrome"];
+			installNativeInteropBridge(setup);
+
+			const input = new Uint8Array([9, 0, 255, 7]);
+			const send = requireValue(window.infiniframe.host).postBytes(
+				new DataView(input.buffer, 1, 2),
+			);
+			const request = postMessage.mock.calls[0][0] as string;
+			expect(request).toMatch(/^__infiniframe:native-bytes:request:v1:/);
+			const requestParts = request.split(":");
+			const transferId = requestParts[requestParts.length - 2];
+			expect(transferId).toBeDefined();
+
+			const written: Uint8Array[] = [];
+			const writable = {
+				write: vi.fn(async (value: ArrayBuffer) => written.push(new Uint8Array(value).slice())),
+				close: vi.fn(async () => {}),
+			};
+			requireValue(receiveNativeMessage)({
+				data: {
+					__infiniframeNativeBytes: true,
+					direction: "fromPage",
+					transferId,
+				},
+				additionalObjects: [{
+					queryPermission: vi.fn(async () => "granted" as PermissionState),
+					createWritable: vi.fn(async () => writable),
+				}],
+			});
+			await vi.waitFor(() =>
+				expect(postMessage).toHaveBeenCalledWith(
+					`__infiniframe:native-bytes:complete:v1:${transferId}`,
+				),
+			);
+			requireValue(receiveNativeMessage)({
+				data: `__infiniframe:native-bytes:ack:v1:${transferId}:ok`,
+			});
+			await send;
+			expect(written).toEqual([new Uint8Array([0, 255])]);
+			expect(writable.close).toHaveBeenCalledOnce();
+		});
+
+		it("passes typed arrays directly to WebKitGTK", () => {
+			const postMessage = vi.fn();
+			window.webkit = {
+				messageHandlers: { infiniFrameInterop: { postMessage } },
+			} as unknown as Window["webkit"];
+			installNativeInteropBridge(setup);
+
+			requireValue(window.infiniframe.host).postBytes(new Uint8Array([0, 255]));
+
+			expect(postMessage).toHaveBeenCalledWith(new Uint8Array([0, 255]));
+		});
+
+		it("uses WKWebView's native property-list message body", () => {
+			const postMessage = vi.fn();
+			(window as Window & { __infiniframe_native_byte_platform?: string })
+				.__infiniframe_native_byte_platform = "wkwebview";
+			window.webkit = {
+				messageHandlers: { infiniFrameInterop: { postMessage } },
+			} as unknown as Window["webkit"];
+			installNativeInteropBridge(setup);
+
+			requireValue(window.infiniframe.host).postBytes(new Uint8Array([0, 255]));
+
+			expect(postMessage).toHaveBeenCalledWith({
+				__infiniframeBinaryV1: true,
+				bytes: [0, 255],
+			});
+		});
+
+		it("receives host byte file objects without delivering them to text callbacks", async () => {
+			const postMessage = vi.fn();
+			const nativeMessageListeners: Array<(event: unknown) => void> = [];
+			window.chrome = {
+				webview: {
+					postMessage,
+					addEventListener: (_type: string, listener: (event: unknown) => void) =>
+						nativeMessageListeners.push(listener),
+				},
+			} as unknown as Window["chrome"];
+			installNativeInteropBridge(setup);
+
+			const textCallback = vi.fn();
+			const bytesCallback = vi.fn();
+			const host = requireValue(window.infiniframe.host);
+			host.receiveBytesCallback(bytesCallback);
+			host.receiveCallback(textCallback);
+			const file = new File([new Uint8Array([0, 255])], "native-bytes.bin");
+			requireValue(nativeMessageListeners[0])({
+				data: {
+					__infiniframeNativeBytes: true,
+					direction: "toPage",
+					transferId: "123",
+					length: 2,
+				},
+				additionalObjects: [{
+					getFile: vi.fn(async () => file),
+				}],
+			});
+			await vi.waitFor(() =>
+				expect(bytesCallback).toHaveBeenCalledWith(new Uint8Array([0, 255])),
+			);
+
+			expect(postMessage).toHaveBeenCalledWith("__infiniframe:native-bytes:release:v1:123");
+			expect(textCallback).not.toHaveBeenCalled();
 		});
 	});
 

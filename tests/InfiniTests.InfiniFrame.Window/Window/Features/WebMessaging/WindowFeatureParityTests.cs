@@ -160,6 +160,8 @@ public class WindowFeatureParityTests {
                 "SendWebMessageAsync",
                 "SendWebMessageText",
                 "SendWebMessageTextAsync",
+                "SendWebMessageBytes",
+                "SendWebMessageBytesAsync",
                 "SendWebMessageWithAcknowledgementAsync"
             )
         };

@@ -14,7 +14,9 @@
 // ---------------------------------------------------------------------------------------------------------------------
 void InfiniFrameWindow::AttachWebView()
 {
-    auto js = Embedded::InfiniFrameJsUtf8();
+    std::string js =
+        "Object.defineProperty(window,'__infiniframe_native_byte_platform',{value:'wkwebview'});"
+        + Embedded::InfiniFrameJsUtf8();
 
     WKUserScript *script =
         [[WKUserScript alloc]
@@ -71,6 +73,7 @@ void InfiniFrameWindow::AttachWebView()
     m_impl->_uiDelegate->infiniFrame = this;
     m_impl->_uiDelegate->window = m_impl->_window;
     m_impl->_uiDelegate->webMessageReceivedCallback = m_impl->common._webMessageReceivedCallback;
+    m_impl->_uiDelegate->webMessageBytesReceivedCallback = m_impl->common._webMessageBytesReceivedCallback;
 
     if (m_impl->_navigationDelegate == nil)
         m_impl->_navigationDelegate = [[NavigationDelegate alloc] init];

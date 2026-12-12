@@ -11,6 +11,7 @@ import type {
 	InteropEnvelopeV1,
 } from "../../Contracts";
 import {
+	getInteropMessageMaxSizeBytes,
 	InteropEnvelopeVersion,
 	InteropGetCommand,
 	InteropPostCommand,
@@ -31,9 +32,37 @@ import {
 const GetMessageResponseId = "__infiniframe:get:response";
 const GetMessageTimeoutMs = 10_000;
 
+interface NativeByteWebView {
+	postMessage?(message: string): void;
+	addEventListener(type: string, listener: (event: unknown) => void): void;
+	releaseBuffer?(buffer: ArrayBuffer): void;
+}
+
+interface PendingNativeBytePost {
+	bytes: Uint8Array;
+	resolve: () => void;
+	reject: (error: Error) => void;
+	timeout: number;
+}
+interface NativeWebViewMessageEvent {
+	data: unknown;
+	additionalObjects?: ArrayLike<unknown>;
+}
+
+const NativeByteRequestPrefix = "__infiniframe:native-bytes:request:v1:";
+const NativeByteCompletePrefix = "__infiniframe:native-bytes:complete:v1:";
+const NativeByteFailedPrefix = "__infiniframe:native-bytes:failed:v1:";
+const NativeByteReleasePrefix = "__infiniframe:native-bytes:release:v1:";
+const NativeByteAckPrefix = "__infiniframe:native-bytes:ack:v1:";
+const NativeByteTransferLifetimeMs = 30_000;
+
 const receiveCallbacks = new Set<(message: string) => void>();
+const receiveBytesCallbacks = new Set<(message: Uint8Array) => void>();
+const pendingNativeBytePosts = new Map<string, PendingNativeBytePost>();
+let pendingNativeByteBytes = 0;
 const internalReceiveCallbacks = new Set<(message: string) => boolean>();
 let receiveBridgeAttached = false;
+let byteReceiveBridgeAttached = false;
 let internalReceiveBridgeAttached = false;
 const internalReceiveBridgeAnchor = (_message: string) => {};
 const messageChunkReassembler = new MessageChunkReassembler();
@@ -46,8 +75,16 @@ const rawMessageChunkReassembler = new RawMessageChunkReassembler();
  */
 export function resetNativeInteropBridgeState(): void {
 	receiveCallbacks.clear();
+	receiveBytesCallbacks.clear();
+	for (const pending of pendingNativeBytePosts.values()) {
+		window.clearTimeout(pending.timeout);
+		pending.reject(new Error("Native byte-message bridge reset."));
+	}
+	pendingNativeBytePosts.clear();
+	pendingNativeByteBytes = 0;
 	internalReceiveCallbacks.clear();
 	receiveBridgeAttached = false;
+	byteReceiveBridgeAttached = false;
 	internalReceiveBridgeAttached = false;
 	rawMessageChunkReassembler.clear();
 }
@@ -66,7 +103,8 @@ export function registerInternalWebMessageHandler(
 
 /**
  * Installs the native interop bridge on `window.infiniframe.host`, wiring up {@link InfiniFrameHostBridge.postData},
- * {@link InfiniFrameHostBridge.receiveCallback}, and {@link InfiniFrameHostBridge.getDataAsync}.
+ * {@link InfiniFrameHostBridge.postBytes}, {@link InfiniFrameHostBridge.receiveCallback},
+ * {@link InfiniFrameHostBridge.receiveBytesCallback}, and {@link InfiniFrameHostBridge.getDataAsync}.
  *
  * @param setup - The setup guard that tracks which initializations have already been performed.
  * @returns {void}
@@ -88,8 +126,48 @@ export function installNativeInteropBridge(setup: InfiniFrameSetup): void {
 	host.postText = (message: string) => {
 		dispatchRawTextToHost(message, existingPostText);
 	};
+	host.postBytes = (message: ArrayBuffer | ArrayBufferView) => {
+		const bytes = copyBytePayload(message);
+		const maximumBytes = getInteropMessageMaxSizeBytes();
+		if (bytes.byteLength > maximumBytes)
+			return Promise.reject(new RangeError(
+				`Binary web message exceeds the configured ${maximumBytes}-byte per-window limit.`,
+			));
+		const webview = window.chrome?.webview as unknown as NativeByteWebView | undefined;
+		if (webview?.postMessage) {
+			attachByteReceiveBridge();
+			if (pendingNativeBytePosts.size >= 4
+				|| pendingNativeByteBytes + bytes.byteLength > Math.min(64 * 1024 * 1024, maximumBytes * 2))
+				return Promise.reject(new Error("Native byte-message transfer capacity is exhausted."));
+			return postWebView2BytePayload(webview, bytes);
+		}
+
+		const webkitHandler = window.webkit?.messageHandlers?.infiniFrameInterop as unknown as
+			| { postMessage(message: unknown): void }
+			| undefined;
+		if (webkitHandler?.postMessage) {
+			const platform = (window as Window & { __infiniframe_native_byte_platform?: string })
+				.__infiniframe_native_byte_platform;
+			const isWkWebView = platform === "wkwebview";
+			if (isWkWebView && bytes.byteLength > 1024 * 1024)
+				return Promise.reject(new RangeError("WKWebView's native property-list byte route is limited to 1 MiB."));
+			webkitHandler.postMessage(
+				isWkWebView
+					? { __infiniframeBinaryV1: true, bytes: Array.from(bytes) }
+					: bytes,
+			);
+			return Promise.resolve();
+		}
+
+		return Promise.reject(new Error("This WebView adapter does not expose a native byte-message route."));
+	};
 	host.receiveCallback = (callback: (message: string) => void) => {
 		registerWebMessageReceiver(callback, existingReceiveCallback);
+	};
+	host.receiveBytesCallback = (callback: (message: Uint8Array) => void) => {
+		receiveBytesCallbacks.add(callback);
+		attachByteReceiveBridge();
+		return () => receiveBytesCallbacks.delete(callback);
 	};
 	host.getDataAsync = (message: InteropEnvelopeV1 | string) => {
 		return requestMessageFromHost(
@@ -459,6 +537,15 @@ function attachReceiveBridgeOnce(
 	}
 
 	const dispatch = (message: string) => {
+		if (typeof message !== "string") return;
+		if (
+			message.startsWith(NativeByteAckPrefix)
+			|| message.startsWith(NativeByteReleasePrefix)
+			|| message.startsWith(NativeByteCompletePrefix)
+			|| message.startsWith(NativeByteFailedPrefix)
+			|| message.startsWith(NativeByteRequestPrefix)
+		) return;
+
 		const rawChunkResult = rawMessageChunkReassembler.accept(message);
 		if (rawChunkResult.kind === "pending") return;
 		if (rawChunkResult.kind === "rejected") {
@@ -554,6 +641,140 @@ function postToPlatform(message: string): void {
 		);
 		throw error;
 	}
+}
+
+function attachByteReceiveBridge(): void {
+	const target = window as Window & {
+		__infiniframe_dispatch_bytes?: (bytes: ArrayBuffer | ArrayBufferView) => void;
+	};
+	if (!target.__infiniframe_dispatch_bytes) {
+		Object.defineProperty(target, "__infiniframe_dispatch_bytes", {
+			value: (payload: ArrayBuffer | ArrayBufferView) => {
+				const bytes = copyBytePayload(payload);
+				for (const callback of receiveBytesCallbacks) callback(bytes);
+			},
+			writable: false,
+			configurable: true,
+			enumerable: false,
+		});
+	}
+
+	if (byteReceiveBridgeAttached) return;
+	byteReceiveBridgeAttached = true;
+	const webview = window.chrome?.webview as unknown as NativeByteWebView | undefined;
+	if (webview?.addEventListener)
+		webview.addEventListener("message", (event) => {
+			void handleNativeByteWebViewMessage(event as NativeWebViewMessageEvent, webview);
+		});
+}
+
+function postWebView2BytePayload(
+	webview: NativeByteWebView,
+	bytes: Uint8Array,
+): Promise<void> {
+	const transferId = createNativeByteTransferId();
+	return new Promise<void>((resolve, reject) => {
+		const timeout = window.setTimeout(() => {
+			finishNativeBytePost(transferId, new Error("Timed out waiting for native byte-message receipt."));
+		}, NativeByteTransferLifetimeMs);
+		pendingNativeBytePosts.set(transferId, { bytes, resolve, reject, timeout });
+		pendingNativeByteBytes += bytes.byteLength;
+		try {
+			webview.postMessage?.(`${NativeByteRequestPrefix}${transferId}:${bytes.byteLength}`);
+		} catch (error) {
+			finishNativeBytePost(transferId, error instanceof Error ? error : new Error(String(error)));
+		}
+	});
+}
+
+async function handleNativeByteWebViewMessage(
+	event: NativeWebViewMessageEvent,
+	webview: NativeByteWebView,
+): Promise<void> {
+	if (typeof event.data === "string") {
+		if (!event.data.startsWith(NativeByteAckPrefix)) return;
+		const ack = event.data.slice(NativeByteAckPrefix.length).split(":");
+		if (ack.length >= 2)
+			finishNativeBytePost(
+				ack[0],
+				ack[1] === "ok"
+					? undefined
+					: new Error(`Native adapter rejected the byte transfer${ack[2] ? `: ${ack[2]}` : "."}`),
+			);
+		return;
+	}
+
+	if (!isObject(event.data) || event.data.__infiniframeNativeBytes !== true)
+		return;
+	const transferId = typeof event.data.transferId === "string" ? event.data.transferId : "";
+	const direction = event.data.direction;
+	const handle = event.additionalObjects?.[0] as FileSystemFileHandle | undefined;
+	if (!transferId || !handle) return;
+
+	if (direction === "toPage") {
+		try {
+			const file = await handle.getFile();
+			const bytes = new Uint8Array(await file.arrayBuffer());
+			const declaredLength = Number(event.data.length);
+			if (!Number.isSafeInteger(declaredLength) || declaredLength < 0 || declaredLength !== bytes.length)
+				throw new RangeError("Native byte-file payload length is invalid.");
+			const payload = bytes.slice();
+			for (const callback of receiveBytesCallbacks) callback(payload);
+			webview.postMessage?.(`${NativeByteReleasePrefix}${transferId}`);
+		} catch (error) {
+			webview.postMessage?.(`${NativeByteReleasePrefix}${transferId}`);
+			console.error("Could not receive native byte-file payload.", error);
+		}
+		return;
+	}
+
+	if (direction !== "fromPage") return;
+	const pending = pendingNativeBytePosts.get(transferId);
+	if (!pending) {
+		webview.postMessage?.(`${NativeByteFailedPrefix}${transferId}`);
+		return;
+	}
+	try {
+		const fileHandle = handle as FileSystemFileHandle & {
+			queryPermission(options: { mode: "readwrite" }): Promise<PermissionState>;
+		};
+		const permission = await fileHandle.queryPermission({ mode: "readwrite" });
+		if (permission !== "granted")
+			throw new Error(`Native byte-file write permission is ${permission}.`);
+		const writable = await fileHandle.createWritable();
+		await writable.write(pending.bytes.slice().buffer as ArrayBuffer);
+		await writable.close();
+		webview.postMessage?.(`${NativeByteCompletePrefix}${transferId}`);
+	} catch (error) {
+		webview.postMessage?.(`${NativeByteFailedPrefix}${transferId}`);
+		finishNativeBytePost(
+			transferId,
+			error instanceof Error ? error : new Error(String(error)),
+		);
+	}
+}
+
+function finishNativeBytePost(transferId: string, error?: Error): void {
+	const pending = pendingNativeBytePosts.get(transferId);
+	if (!pending) return;
+	pendingNativeBytePosts.delete(transferId);
+	pendingNativeByteBytes -= pending.bytes.byteLength;
+	window.clearTimeout(pending.timeout);
+	if (error) pending.reject(error);
+	else pending.resolve();
+}
+
+function createNativeByteTransferId(): string {
+	const bytes = new Uint8Array(16);
+	globalThis.crypto.getRandomValues(bytes);
+	return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function copyBytePayload(payload: ArrayBuffer | ArrayBufferView): Uint8Array {
+	if (payload instanceof ArrayBuffer) return new Uint8Array(payload.slice(0));
+	if (ArrayBuffer.isView(payload))
+		return new Uint8Array(payload.buffer, payload.byteOffset, payload.byteLength).slice();
+	throw new TypeError("Binary web message must be an ArrayBuffer or ArrayBufferView.");
 }
 
 function getUtf8ByteCount(message: string): number {

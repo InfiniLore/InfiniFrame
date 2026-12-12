@@ -30,6 +30,7 @@ interface UiDelegate :
          InfiniFrameWindow * infiniFrame
 ;                       /// The InfiniFrameWindow instance this delegate belongs to
     WebMessageReceivedCallback webMessageReceivedCallback; /// Callback invoked with each incoming web message
+    WebMessageBytesReceivedCallback webMessageBytesReceivedCallback;
 
     }
 @

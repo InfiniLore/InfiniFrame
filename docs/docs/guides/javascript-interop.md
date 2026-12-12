@@ -172,10 +172,54 @@ frames are reassembled before delivery, and the configured per-window message
 size limit still applies. `postData` and `SendWebMessage` retain their existing
 envelope/routing behavior.
 
-The raw-text APIs accept UTF-8 text strings, not binary buffers. To send binary
-data, encode it explicitly in the application (for example, as base64) and
-decode it in the receiving handler; InfiniFrame does not perform binary
-conversion.
+### Binary messages
+
+Use the separate byte APIs for arbitrary bytes, including embedded NULs and
+invalid UTF-8. They use a length-aware native callback/ABI and platform byte
+objects; payload bytes are not sent through the string-message transport:
+
+```js
+const unsubscribe = window.infiniframe.host.receiveBytesCallback((bytes) => {
+    console.log("Bytes from C#:", bytes); // Uint8Array
+});
+await window.infiniframe.host.postBytes(new Uint8Array([0x00, 0xff, 0xc3, 0x28]));
+```
+
+```csharp
+window.RegisterBinaryWebMessageReceivedHandler((window, bytes, origin) => {
+    // bytes is an owned byte[] and may be retained by the application.
+});
+window.SendWebMessageBytes(new byte[] { 0x00, 0xff, 0xc3, 0x28 });
+await window.SendWebMessageBytesAsync(payload, cancellationToken);
+```
+
+The native ABI carries a byte pointer and explicit length. Async C# submission
+copies caller memory before dispatch; JS snapshots the input view. C# outbound
+sends are limited to four concurrent submissions and aggregate reserved payload
+memory. Binary callbacks are separate from raw string callbacks and named
+envelope handlers.
+
+#### Adapter capability
+
+| Adapter | Page → host | Host → page | Policy |
+| --- | --- | --- | --- |
+| WebView2 | `FileSystemFileHandle` additional-object handshake | `FileSystemFileHandle` additional-object message | Native file handles; requires WebView2 runtime support for environment interface 14 and webview interface 23 |
+| WKWebView | Property-list byte array | `callAsyncJavaScript` object arguments on macOS 11+ (1-MiB maximum) | Native object arguments; older macOS reports unsupported |
+| WebKitGTK 6.0 | JavaScriptCore `ArrayBuffer`/typed-array data | JavaScriptCore argument-based dispatch | Native typed-array data |
+
+WebKitGTK requires version 2.40 or newer for argument-based JavaScript dispatch.
+WebView2 file-handle transfers require a secure, non-opaque page origin and a
+runtime that exposes the required filesystem-handle and additional-object APIs;
+unsupported runtimes reject the transfer rather than moving its bytes over text.
+WebView2 stages payloads in short-lived files under the current user's private
+profile directory (outside `AppData`, whose filesystem reads are restricted by
+some WebView2 runtimes) and removes them after transfer or window teardown.
+WKWebView only accepts property-list values across its message and script
+argument APIs, so it uses numeric byte arrays rather than a byte-buffer object
+and limits each payload to 1 MiB. On macOS versions before 11, C# host-to-page
+byte sends return an explicit unsupported status instead of sending bytes
+through `SendWebMessageText`. WebSocket tunnel binary frames remain on their
+existing documented `postText`/base64 path.
 
 To compare legacy nested-envelope framing with raw-text framing, run
 `npm run bench:raw-messaging` from `src/InfiniFrame.Js`. It reports frame count,
