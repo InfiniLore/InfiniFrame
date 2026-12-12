@@ -107,4 +107,20 @@ public class SendWebMessageTests {
         await Assert.That(sendOversizedMessage).Throws<ArgumentOutOfRangeException>();
         await Assert.That(windowUtility.GetSentMessagesSnapshot()).IsEmpty();
     }
+
+    [Test]
+    public async Task SendWebMessageBytesAsync_ObservesPreCancelledToken() {
+        var windowUtility = new RecordingInfiniFrameWindowSubstitute();
+        var feature = new WebMessagingInfiniFrameWindowFeature(
+            windowUtility.Window,
+            NullLogger<WebMessagingInfiniFrameWindowFeature>.Instance
+        );
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+        CancellationToken token = cancellation.Token;
+
+        await Assert.That(async () => await feature.SendWebMessageBytesAsync(new byte[] { 0, 255 }, token))
+            .Throws<OperationCanceledException>();
+        await Assert.That(windowUtility.GetSentMessagesSnapshot()).IsEmpty();
+    }
 }

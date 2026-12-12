@@ -11,6 +11,10 @@ import type {
 	InteropEnvelopeV1,
 } from "../../Contracts";
 import {
+	BinaryMessageChunkReassembler,
+	createBinaryMessageChunks,
+} from "../EnvelopeProtocol/BinaryMessageChunkTransport";
+import {
 	InteropEnvelopeVersion,
 	InteropGetCommand,
 	InteropPostCommand,
@@ -32,12 +36,14 @@ const GetMessageResponseId = "__infiniframe:get:response";
 const GetMessageTimeoutMs = 10_000;
 
 const receiveCallbacks = new Set<(message: string) => void>();
+const receiveBytesCallbacks = new Set<(message: Uint8Array) => void>();
 const internalReceiveCallbacks = new Set<(message: string) => boolean>();
 let receiveBridgeAttached = false;
 let internalReceiveBridgeAttached = false;
 const internalReceiveBridgeAnchor = (_message: string) => {};
 const messageChunkReassembler = new MessageChunkReassembler();
 const rawMessageChunkReassembler = new RawMessageChunkReassembler();
+const binaryMessageChunkReassembler = new BinaryMessageChunkReassembler();
 
 /**
  * Resets the internal bridge state, clearing all registered receive callbacks and the bridge-attached flag.
@@ -46,10 +52,12 @@ const rawMessageChunkReassembler = new RawMessageChunkReassembler();
  */
 export function resetNativeInteropBridgeState(): void {
 	receiveCallbacks.clear();
+	receiveBytesCallbacks.clear();
 	internalReceiveCallbacks.clear();
 	receiveBridgeAttached = false;
 	internalReceiveBridgeAttached = false;
 	rawMessageChunkReassembler.clear();
+	binaryMessageChunkReassembler.clear();
 }
 
 /** Registers an internal protocol consumer that may prevent a host message from reaching public raw callbacks. */
@@ -66,7 +74,8 @@ export function registerInternalWebMessageHandler(
 
 /**
  * Installs the native interop bridge on `window.infiniframe.host`, wiring up {@link InfiniFrameHostBridge.postData},
- * {@link InfiniFrameHostBridge.receiveCallback}, and {@link InfiniFrameHostBridge.getDataAsync}.
+ * {@link InfiniFrameHostBridge.postBytes}, {@link InfiniFrameHostBridge.receiveCallback},
+ * {@link InfiniFrameHostBridge.receiveBytesCallback}, and {@link InfiniFrameHostBridge.getDataAsync}.
  *
  * @param setup - The setup guard that tracks which initializations have already been performed.
  * @returns {void}
@@ -88,8 +97,17 @@ export function installNativeInteropBridge(setup: InfiniFrameSetup): void {
 	host.postText = (message: string) => {
 		dispatchRawTextToHost(message, existingPostText);
 	};
+	host.postBytes = (message: ArrayBuffer | ArrayBufferView) => {
+		for (const frame of createBinaryMessageChunks(message))
+			dispatchRawTextToHost(frame, existingPostText);
+	};
 	host.receiveCallback = (callback: (message: string) => void) => {
 		registerWebMessageReceiver(callback, existingReceiveCallback);
+	};
+	host.receiveBytesCallback = (callback: (message: Uint8Array) => void) => {
+		receiveBytesCallbacks.add(callback);
+		attachReceiveBridgeOnce(existingReceiveCallback);
+		return () => receiveBytesCallbacks.delete(callback);
 	};
 	host.getDataAsync = (message: InteropEnvelopeV1 | string) => {
 		return requestMessageFromHost(
@@ -476,6 +494,17 @@ function attachReceiveBridgeOnce(
 			}
 
 			if (chunkResult.kind === "complete") message = chunkResult.message;
+		}
+
+		const binaryChunkResult = binaryMessageChunkReassembler.accept(message);
+		if (binaryChunkResult.kind === "pending") return;
+		if (binaryChunkResult.kind === "rejected") {
+			console.warn("Rejected native binary web-message chunk.", binaryChunkResult.reason);
+			return;
+		}
+		if (binaryChunkResult.kind === "complete") {
+			for (const callback of receiveBytesCallbacks) callback(binaryChunkResult.bytes);
+			return;
 		}
 
 		for (const internalCallback of internalReceiveCallbacks) {

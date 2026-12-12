@@ -13,6 +13,7 @@ namespace InfiniFrame.Window.Events;
 public partial class InfiniFrameEvents {
     private readonly InteropMessageChunkReassembler _webMessageReassembler = new();
     private readonly RawMessageChunkReassembler _rawWebMessageReassembler = new();
+    private readonly BinaryMessageChunkProtocol _binaryWebMessageReassembler = new();
 
     // -----------------------------------------------------------------------------------------------------------------
     // Methods
@@ -53,6 +54,24 @@ public partial class InfiniFrameEvents {
                 }
 
                 if (!rawChunk.IsComplete) return;
+                if (BinaryMessageChunkProtocol.IsFrame(rawChunk.Message!)) {
+                    BinaryMessageChunkResult binaryChunk = _binaryWebMessageReassembler.Add(
+                        rawChunk.Message!,
+                        maximumMessageSizeBytes,
+                        origin
+                    );
+                    if (binaryChunk.IsInvalid) {
+                        Logger.LogWarning("Rejected binary web-message chunk: {Reason}", binaryChunk.Error);
+                        return;
+                    }
+                    if (binaryChunk.IsComplete) {
+                        EventsStore.BinaryWebMessageReceived.Invoke(
+                            sender,
+                            new InfiniFrameBinaryWebMessageReceivedEvent(binaryChunk.Payload!, origin)
+                        );
+                    }
+                    return;
+                }
                 EventsStore.RawWebMessageReceived.Invoke(
                     sender,
                     new InfiniFrameWebMessageReceivedEvent(rawChunk.Message!, origin)
@@ -126,6 +145,8 @@ public partial class InfiniFrameEvents {
             }
         }
     }
+
+    internal void ClearBinaryWebMessageTransfers() => _binaryWebMessageReassembler.Clear();
 
     private static int GetMaximumMessageSizeBytes(IInfiniFrameWindow sender) {
         try {

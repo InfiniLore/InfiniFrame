@@ -13,6 +13,7 @@ namespace InfiniFrame.WebServer;
 // ---------------------------------------------------------------------------------------------------------------------
 // Code
 // ---------------------------------------------------------------------------------------------------------------------
+
 /// <summary>Relays opt-in browser WebSockets to a TestServer WebSocket endpoint over bounded web-message fragments.</summary>
 internal sealed class InProcessWebSocketTunnel : IAsyncDisposable {
     internal const string EnableMessage = "__infiniframe:websocket-tunnel:enable:v1";
@@ -26,21 +27,6 @@ internal sealed class InProcessWebSocketTunnel : IAsyncDisposable {
     private readonly CancellationToken _serverStopping;
     private readonly ILogger _logger;
     private readonly ConcurrentDictionary<TunnelConnectionKey, TunnelConnection> _connections = new();
-
-    private sealed class PendingConnection(TunnelConnection connection) : IDisposable {
-        private TunnelConnection? _ownedConnection = connection;
-
-        internal TunnelConnection Connection
-            => _ownedConnection ?? throw new InvalidOperationException("Connection ownership has already transferred.");
-
-        internal void Transfer() {
-            _ = Interlocked.Exchange(ref _ownedConnection, null)
-                ?? throw new InvalidOperationException("Connection ownership has already transferred.");
-        }
-
-        public void Dispose()
-            => Interlocked.Exchange(ref _ownedConnection, null)?.Dispose();
-    }
 
     internal InProcessWebSocketTunnel(
         TestServer testServer,
@@ -159,7 +145,7 @@ internal sealed class InProcessWebSocketTunnel : IAsyncDisposable {
         }
 
         string[] protocols = ReadStringArray(header, "protocols");
-        using var pending = new PendingConnection(new TunnelConnection(window, key, origin, _serverStopping));
+        using var pending = new PendingInProcessWebSocketConnection(new TunnelConnection(window, key, origin, _serverStopping));
         TunnelConnection connection = pending.Connection;
         if (!_connections.TryAdd(key, connection)) {
             SendFrame(window, new TunnelFrameHeader(

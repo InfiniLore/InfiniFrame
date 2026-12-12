@@ -35,10 +35,23 @@ export interface InfiniFrameHostBridge {
 	postText(message: string): void;
 
 	/**
+	 * Posts arbitrary bytes to the host. Bytes are copied and internally framed; the
+	 * string-only native WebView adapters currently use a versioned base64 fallback.
+	 */
+	postBytes(message: ArrayBuffer | ArrayBufferView): void;
+
+	/**
 	 * Registers a callback that receives messages from the native host.
 	 * @param callback - Function invoked with each incoming message string.
 	 */
 	receiveCallback(callback: (message: string) => void): void;
+
+	/**
+	 * Registers for byte messages from the host without changing the string callback contract.
+	 * The completed Uint8Array is shared among callbacks for that delivery; copy it before
+	 * mutating when independent mutable ownership is needed.
+	 */
+	receiveBytesCallback(callback: (message: Uint8Array) => void): () => void;
 
 	/**
 	 * Sends a Get request to the host and returns a promise resolving to the response.

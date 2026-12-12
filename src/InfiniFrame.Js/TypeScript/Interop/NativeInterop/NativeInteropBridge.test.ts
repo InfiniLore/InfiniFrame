@@ -10,9 +10,9 @@ import {
 } from "../../_testHelpers";
 import type { InfiniFrameSetup } from "../../Contracts";
 import {
-	installNativeInteropBridge,
-	resetNativeInteropBridgeState,
-} from "./NativeInteropBridge";
+	BinaryMessageChunkReassembler,
+	createBinaryMessageChunks,
+} from "../EnvelopeProtocol/BinaryMessageChunkTransport";
 import {
 	InteropMessageMaxSizeBytes,
 	InteropMessageMinSizeBytes,
@@ -26,6 +26,10 @@ import {
 	createRawMessageChunks,
 	RawMessageChunkReassembler,
 } from "../EnvelopeProtocol/RawMessageChunkTransport";
+import {
+	installNativeInteropBridge,
+	resetNativeInteropBridgeState,
+} from "./NativeInteropBridge";
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Code
@@ -189,6 +193,49 @@ describe("NativeInteropBridge", () => {
 				kind: "complete",
 				message,
 			});
+		});
+	});
+
+	describe("postBytes / receiveBytesCallback", () => {
+		it("posts copied byte views through the versioned raw-text fallback", () => {
+			const postText = vi.fn();
+			getTestWindow().infiniframe = {
+				host: { postText, receiveCallback: vi.fn() },
+			} as unknown as TestInfiniFrame;
+			installNativeInteropBridge(setup);
+
+			const input = new Uint8Array([9, 0, 255, 7]);
+			requireValue(window.infiniframe.host).postBytes(new DataView(input.buffer, 1, 2));
+			expect(postText).toHaveBeenCalledTimes(1);
+			const outer = new RawMessageChunkReassembler().accept(postText.mock.calls[0][0]);
+			expect(outer.kind).toBe("complete");
+			if (outer.kind !== "complete") return;
+			const binary = new BinaryMessageChunkReassembler().accept(outer.message);
+			expect(binary.kind).toBe("complete");
+			if (binary.kind === "complete") expect(binary.bytes).toEqual(new Uint8Array([0, 255]));
+		});
+
+		it("routes host byte frames only to byte subscribers", () => {
+			let dispatch: ((message: string) => void) | undefined;
+			const existingReceive = vi.fn((callback: (message: string) => void) => {
+				dispatch = callback;
+			});
+			getTestWindow().infiniframe = {
+				host: { receiveCallback: existingReceive },
+			} as unknown as TestInfiniFrame;
+			installNativeInteropBridge(setup);
+
+			const textCallback = vi.fn();
+			const bytesCallback = vi.fn();
+			const host = requireValue(window.infiniframe.host);
+			host.receiveCallback(textCallback);
+			host.receiveBytesCallback(bytesCallback);
+			const frame = createBinaryMessageChunks(new Uint8Array([0, 255]))[0];
+			for (const carrier of createRawMessageChunks(frame))
+				requireValue(dispatch)(carrier);
+
+			expect(bytesCallback).toHaveBeenCalledWith(new Uint8Array([0, 255]));
+			expect(textCallback).not.toHaveBeenCalled();
 		});
 	});
 

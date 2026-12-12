@@ -104,6 +104,38 @@ public class WebMessageContextTests {
     }
 
     [Test]
+    public async Task OnWebMessageReceived_RoutesBinaryFramesOnlyToByteSubscribers(CancellationToken ct = default) {
+        var eventsStore = new InfiniFrameEventsStore();
+        var events = new InfiniFrameEvents(eventsStore, NullLogger<InfiniFrameEvents>.Instance);
+        var window = new RecordingInfiniFrameWindowSubstitute();
+        var nativeParameters = default(InfiniFrameNativeWindowParameters);
+        events.AssignToNativeParameters(ref nativeParameters);
+        events.AssignToWindow(window.Window);
+
+        byte[]? observedBytes = null;
+        string? observedOrigin = null;
+        int rawInvocations = 0;
+        eventsStore.BinaryWebMessageReceived.Add((_, payload) => {
+            observedBytes = payload.Message;
+            observedOrigin = payload.Origin;
+        });
+        eventsStore.RawWebMessageReceived.Add((_, _) => rawInvocations++);
+
+        byte[] expected = Enumerable.Range(0, 120_000).Select(static value => (byte)value).ToArray();
+        IReadOnlyList<string> carriers = BinaryMessageChunkProtocol
+            .CreateFrames(expected, WebMessageSizeLimits.DefaultSizeBytes)
+            .SelectMany(frame => RawMessageChunkProtocol.CreateFrames(frame, WebMessageSizeLimits.DefaultSizeBytes))
+            .ToArray();
+
+        foreach (string carrier in carriers.Reverse())
+            events.OnWebMessageReceived(carrier, "app://localhost/");
+
+        await Assert.That(observedBytes).IsEquivalentTo(expected);
+        await Assert.That(observedOrigin).IsEqualTo("app://localhost/");
+        await Assert.That(rawInvocations).IsEqualTo(0);
+    }
+
+    [Test]
     public async Task OnWebMessageReceived_RejectsRawMalformedUnsupportedAndOversizedMessages(CancellationToken ct = default) {
         // Arrange
         var eventsStore = new InfiniFrameEventsStore();

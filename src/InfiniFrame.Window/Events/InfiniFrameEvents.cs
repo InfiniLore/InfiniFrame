@@ -173,6 +173,7 @@ public partial class InfiniFrameEvents : IInfiniFrameEvents {
         ArgumentNullException.ThrowIfNull(Sender);
 
         Sender.Features.Lifecycle.MarkAsClosed();
+        ClearBinaryWebMessageTransfers();
         try {
             EventsStore.WindowClosed.Invoke(Sender);
         }

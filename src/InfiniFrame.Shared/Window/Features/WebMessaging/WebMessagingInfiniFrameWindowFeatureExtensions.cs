@@ -34,6 +34,14 @@ public static class WebMessagingInfiniFrameWindowFeatureExtensions {
         /// <param name="ct">A cancellation token to cancel local submission.</param>
         public ValueTask SendWebMessageTextAsync(string message, CancellationToken ct = default)
             => window.Features.WebMessaging.SendWebMessageTextAsync(message, ct);
+        /// <summary>Sends arbitrary bytes to the page using the versioned byte transport.</summary>
+        /// <param name="message">The bytes to send. The transport takes its own copy.</param>
+        public void SendWebMessageBytes(ReadOnlyMemory<byte> message) => window.Features.WebMessaging.SendWebMessageBytes(message);
+        /// <summary>Asynchronously submits arbitrary bytes to the page.</summary>
+        /// <param name="message">The bytes to send. The transport takes its own copy before returning.</param>
+        /// <param name="ct">A cancellation token to cancel local submission.</param>
+        public ValueTask SendWebMessageBytesAsync(ReadOnlyMemory<byte> message, CancellationToken ct = default)
+            => window.Features.WebMessaging.SendWebMessageBytesAsync(message, ct);
         /// <summary>
         ///     Sends a web message and waits for the JavaScript router to acknowledge receipt.
         /// </summary>

@@ -32,7 +32,7 @@
     <PackageVersion Include="TUnit.Assertions" Version="1.92.0" />
     <PackageVersion Include="TUnit.Core" Version="1.92.0" />
     <PackageVersion Include="TUnit.Mocks" Version="1.92.0" />
-    <PackageVersion Include="TUnit.Playwright" Version="1.91.0" />
+    <PackageVersion Include="TUnit.Playwright" Version="1.92.0" />
     <PackageVersion Include="bUnit" Version="2.15.2" />
   </ItemGroup>
 </Project>

@@ -140,6 +140,23 @@ public static class HasInfiniFrameEventsStoreExtensions {
         return obj;
     }
 
+    /// <summary>Registers a handler for arbitrary bytes sent with <c>host.postBytes</c>.</summary>
+    /// <param name="obj">The object with an events store.</param>
+    /// <param name="handler">The handler receives the owned payload and its origin, if available.</param>
+    /// <typeparam name="T">The type of the object with an events store.</typeparam>
+    /// <returns>The same instance for chaining.</returns>
+    public static T RegisterBinaryWebMessageReceivedHandler<T>(
+        this T obj,
+        Action<IInfiniFrameWindow, byte[], string?> handler
+    ) where T : IHasInfiniFrameEventsStore {
+        ArgumentNullException.ThrowIfNull(obj);
+        ArgumentNullException.ThrowIfNull(handler);
+        obj.EventsStore.BinaryWebMessageReceived.Add(
+            (window, payload) => handler(window, payload.Message, payload.Origin)
+        );
+        return obj;
+    }
+
     /// <summary>
     ///     Registers a handler for web messages that resolves a service before invocation.
     /// </summary>

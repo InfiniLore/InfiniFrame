@@ -19,10 +19,14 @@ namespace InfiniFrame.Window.Features.WebMessaging;
 ///     and typed request/response support.
 /// </summary>
 public class WebMessagingInfiniFrameWindowFeature : IWebMessagingInfiniFrameWindowFeature {
+    private const int MaximumConcurrentBinarySends = 4;
     private readonly ConcurrentDictionary<ulong, TaskCompletionSource> _acknowledgements = new();
+    private readonly Lock _binarySendMemoryGate = new();
     private readonly ILogger<WebMessagingInfiniFrameWindowFeature> logger;
     private readonly IInfiniFrameWindow window;
     private long _nextAcknowledgementId;
+    private int _binarySendReservedBytes;
+    private int _binarySendActiveCount;
 
     /// <summary>
     ///     Initializes a new instance of the <see cref="WebMessagingInfiniFrameWindowFeature" /> class.
@@ -65,6 +69,21 @@ public class WebMessagingInfiniFrameWindowFeature : IWebMessagingInfiniFrameWind
         SendFrames(frames);
     }
 
+    /// <inheritdoc />
+    public void SendWebMessageBytes(ReadOnlyMemory<byte> message) {
+        ValidateBinaryMessageSize(message);
+        if (window.IsClosedOrClosing()) return;
+        if (!TryReserveBinarySend(message.Length))
+            throw new InvalidOperationException("The binary web-message concurrent-send or aggregate memory limit was reached.");
+
+        try {
+            SendFrames(CreateBinaryFrames(message.Span));
+        }
+        finally {
+            ReleaseBinarySend(message.Length);
+        }
+    }
+
     // ReSharper disable once ConvertIfStatementToReturnStatement
     /// <inheritdoc cref="IWebMessagingInfiniFrameWindowFeature.SendWebMessageAsync" />
     public ValueTask SendWebMessageAsync(string message, CancellationToken ct = default) {
@@ -82,6 +101,26 @@ public class WebMessagingInfiniFrameWindowFeature : IWebMessagingInfiniFrameWind
             return ValueTask.FromCanceled(ct);
 
         return SendRawTextLocallyAsync(message, ct);
+    }
+
+    /// <inheritdoc />
+    public ValueTask SendWebMessageBytesAsync(ReadOnlyMemory<byte> message, CancellationToken ct = default) {
+        if (ct.IsCancellationRequested)
+            return ValueTask.FromCanceled(ct);
+        ValidateBinaryMessageSize(message);
+        if (!TryReserveBinarySend(message.Length))
+            return ValueTask.FromException(new InvalidOperationException(
+                "The binary web-message concurrent-send or aggregate memory limit was reached."));
+
+        // The asynchronous UI dispatch may happen after the caller releases or mutates its memory.
+        try {
+            byte[] ownedCopy = message.ToArray();
+            return SendBinaryLocallyAndReleaseAsync(ownedCopy, ct);
+        }
+        catch {
+            ReleaseBinarySend(message.Length);
+            throw;
+        }
     }
 
     public async Task SendWebMessageWithAcknowledgementAsync(string message, CancellationToken ct = default) {
@@ -142,6 +181,20 @@ public class WebMessagingInfiniFrameWindowFeature : IWebMessagingInfiniFrameWind
         await SendFramesLocallyAsync(frames, ct).ConfigureAwait(false);
     }
 
+    private async ValueTask SendBinaryLocallyAsync(byte[] message, CancellationToken ct) {
+        IReadOnlyList<string> frames = CreateBinaryFrames(message);
+        await SendFramesLocallyAsync(frames, ct).ConfigureAwait(false);
+    }
+
+    private async ValueTask SendBinaryLocallyAndReleaseAsync(byte[] message, CancellationToken ct) {
+        try {
+            await SendBinaryLocallyAsync(message, ct).ConfigureAwait(false);
+        }
+        finally {
+            ReleaseBinarySend(message.Length);
+        }
+    }
+
     private async ValueTask SendFramesLocallyAsync(IReadOnlyList<string> frames, CancellationToken ct) {
         if (window.IsClosedOrClosing()) return;
 
@@ -191,6 +244,38 @@ public class WebMessagingInfiniFrameWindowFeature : IWebMessagingInfiniFrameWind
     private IReadOnlyList<string> CreateRawFrames(string message) {
         ArgumentNullException.ThrowIfNull(message);
         return RawMessageChunkProtocol.CreateFrames(message, MaximumMessageSizeBytes);
+    }
+
+    private void ValidateBinaryMessageSize(ReadOnlyMemory<byte> message) {
+        if (message.Length > MaximumMessageSizeBytes)
+            throw new ArgumentOutOfRangeException(
+                nameof(message),
+                message.Length,
+                $"Binary web message exceeds the configured {MaximumMessageSizeBytes}-byte per-window limit.");
+    }
+
+    private bool TryReserveBinarySend(int messageSizeBytes) {
+        lock (_binarySendMemoryGate) {
+            int aggregateLimit = Math.Min(WebMessageSizeLimits.MaximumSizeBytes, MaximumMessageSizeBytes * 2);
+            if (_binarySendActiveCount >= MaximumConcurrentBinarySends
+                || _binarySendReservedBytes + messageSizeBytes > aggregateLimit)
+                return false;
+            _binarySendActiveCount++;
+            _binarySendReservedBytes += messageSizeBytes;
+            return true;
+        }
+    }
+
+    private void ReleaseBinarySend(int messageSizeBytes) {
+        lock (_binarySendMemoryGate) {
+            _binarySendActiveCount--;
+            _binarySendReservedBytes -= messageSizeBytes;
+        }
+    }
+
+    private string[] CreateBinaryFrames(ReadOnlySpan<byte> message) {
+        IReadOnlyList<string> binaryFrames = BinaryMessageChunkProtocol.CreateFrames(message, MaximumMessageSizeBytes);
+        return binaryFrames.SelectMany(frame => RawMessageChunkProtocol.CreateFrames(frame, MaximumMessageSizeBytes)).ToArray();
     }
 
     private static string CreateAcknowledgementPayload(ulong id, string message) {
