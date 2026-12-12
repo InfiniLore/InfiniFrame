@@ -1,11 +1,9 @@
 // ---------------------------------------------------------------------------------------------------------------------
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
-using System.Collections;
 using InfiniFrame;
 using InfiniFrame.StaticAssets;
-using Microsoft.Extensions.FileProviders;
-using Microsoft.Extensions.Primitives;
+using InfiniTests.InfiniFrame.Window.StaticAssets.TestHelpers;
 
 namespace InfiniTests.InfiniFrame.Window.StaticAssets;
 // ---------------------------------------------------------------------------------------------------------------------
@@ -19,7 +17,7 @@ public class InfiniFrameStaticAssetsTests {
     [Test]
     public async Task DeepCopy_ShouldReturnNewInstanceWithSameValues(CancellationToken ct = default) {
         // Arrange
-        var provider = new TestFileProvider();
+        var provider = new InfiniFrameStaticAssetsTestFileProvider();
         var assets = new InfiniFrameStaticAssets {
             FileProvider = provider,
             BaseUri = "app://localhost/",
@@ -39,7 +37,7 @@ public class InfiniFrameStaticAssetsTests {
     [Test]
     public async Task Properties_ShouldBeSettable(CancellationToken ct = default) {
         // Arrange
-        var provider = new TestFileProvider();
+        var provider = new InfiniFrameStaticAssetsTestFileProvider();
 
         // Act
         var assets = new InfiniFrameStaticAssets {
@@ -52,17 +50,5 @@ public class InfiniFrameStaticAssetsTests {
         await Assert.That(assets.FileProvider).IsSameReferenceAs(provider);
         await Assert.That(assets.BaseUri).IsEqualTo("custom://host/");
         await Assert.That(assets.DefaultDocument).IsEqualTo("home.html");
-    }
-
-    private sealed class TestFileProvider : IFileProvider {
-        public IDirectoryContents GetDirectoryContents(string subpath) => new TestDirectoryContents();
-        public IFileInfo GetFileInfo(string subpath) => new NotFoundFileInfo(subpath);
-        public IChangeToken Watch(string filter) => NullChangeToken.Singleton;
-    }
-
-    private sealed class TestDirectoryContents : IDirectoryContents {
-        public bool Exists => false;
-        public IEnumerator<IFileInfo> GetEnumerator() => Enumerable.Empty<IFileInfo>().GetEnumerator();
-        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 }

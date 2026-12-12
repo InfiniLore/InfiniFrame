@@ -158,6 +158,8 @@ public class WindowFeatureParityTests {
                 "MaximumMessageSizeBytes",
                 "SendWebMessage",
                 "SendWebMessageAsync",
+                "SendWebMessageText",
+                "SendWebMessageTextAsync",
                 "SendWebMessageWithAcknowledgementAsync"
             )
         };

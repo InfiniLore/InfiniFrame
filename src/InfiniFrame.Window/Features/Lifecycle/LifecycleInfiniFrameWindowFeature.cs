@@ -23,9 +23,9 @@ public class LifecycleInfiniFrameWindowFeature(
     ILogger<LifecycleInfiniFrameWindowFeature> logger,
     IValidator<InfiniFrameNativeWindowParameters> validator
 ) : ILifecycleInfiniFrameWindowFeature, IDisposable {
-    private static readonly InfiniFrameNative.ContextAction ReadyCallback = OnNativeReady;
-    private static readonly InfiniFrameNative.ContextAction ReadyFailureCallback = OnNativeReadyFailure;
-    private static readonly InfiniFrameNative.ContextAction TeardownCallback = OnNativeTeardown;
+    private static readonly ContextAction ReadyCallback = OnNativeReady;
+    private static readonly ContextAction ReadyFailureCallback = OnNativeReadyFailure;
+    private static readonly ContextAction TeardownCallback = OnNativeTeardown;
     private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _closedCallbacksDelivered = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _messageLoopCompleted = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -55,6 +55,19 @@ public class LifecycleInfiniFrameWindowFeature(
     ///     WaitForReadyAsync still receive the exception as before.
     /// </remarks>
     private static TaskCompletionSource CreateReadySource() {
+        TaskCompletionSource source = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        _ = source.Task.ContinueWith(
+            static task => _ = task.Exception,
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+        return source;
+    }
+
+    /// <summary>
+    ///     Creates a close-attempt source whose fault is observed even when a synchronous close has no async waiter.
+    /// </summary>
+    private static TaskCompletionSource CreateCloseAttemptSource() {
         TaskCompletionSource source = new(TaskCreationOptions.RunContinuationsAsynchronously);
         _ = source.Task.ContinueWith(
             static task => _ = task.Exception,
@@ -116,8 +129,6 @@ public class LifecycleInfiniFrameWindowFeature(
                         "Linux remote debugging keeps WebKit developer extras enabled while active"
                     );
                 }
-            }
-            else {
             }
 
             RemoteDebuggingUtility.EnsureSupportedPlatform(startupParameters.RemoteDebuggingPort);
@@ -284,7 +295,7 @@ public class LifecycleInfiniFrameWindowFeature(
         lock (_closeAttemptLock) {
             requested = window.RequestClose();
             if (requested)
-                _closeAttempt = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                _closeAttempt = CreateCloseAttemptSource();
         }
 
         if (!requested) {

@@ -1,13 +1,12 @@
 // ---------------------------------------------------------------------------------------------------------------------
-// Code
+// Imports
 // ---------------------------------------------------------------------------------------------------------------------
 using InfiniFrame.NativeBridge.Parameters.Application;
 
 namespace InfiniTests.InfiniFrame.NativeBridge.Managed.Parameters;
 // ---------------------------------------------------------------------------------------------------------------------
-// Imports
+// Code
 // ---------------------------------------------------------------------------------------------------------------------
-
 public sealed class InfiniFrameNativeApplicationParametersValidatorTests {
     private static readonly InfiniFrameNativeApplicationParametersValidator Validator = new();
 

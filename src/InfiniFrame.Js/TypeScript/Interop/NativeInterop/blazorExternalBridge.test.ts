@@ -35,6 +35,7 @@ describe("blazorExternalBridge", () => {
 		getTestWindow().infiniframe = {
 			host: {
 				postData,
+				postText: vi.fn(),
 				receiveCallback: vi.fn(),
 			},
 			messaging: unavailable(),
@@ -62,6 +63,7 @@ describe("blazorExternalBridge", () => {
 		window.infiniframe = {
 			host: {
 				postData: vi.fn(),
+				postText: vi.fn(),
 				receiveCallback: vi.fn(),
 			},
 			messaging: unavailable(),
@@ -82,6 +84,7 @@ describe("blazorExternalBridge", () => {
 		window.infiniframe = {
 			host: {
 				postData: vi.fn(),
+				postText: vi.fn(),
 				receiveCallback: vi.fn((callback) => {
 					hostCallback = callback;
 				}),
@@ -106,6 +109,7 @@ describe("blazorExternalBridge", () => {
 		window.infiniframe = {
 			host: {
 				postData: vi.fn(),
+				postText: vi.fn(),
 				receiveCallback,
 			},
 			messaging: unavailable(),
@@ -124,6 +128,7 @@ describe("blazorExternalBridge", () => {
 		getTestWindow().infiniframe = {
 			host: {
 				postData: undefined,
+				postText: vi.fn(),
 				receiveCallback: vi.fn(),
 			},
 			messaging: unavailable(),
@@ -163,6 +168,7 @@ describe("blazorExternalBridge", () => {
 		window.infiniframe = {
 			host: {
 				postData: vi.fn(),
+				postText: vi.fn(),
 				receiveCallback: vi.fn((callback) => {
 					hostCallback = callback;
 				}),
@@ -200,6 +206,7 @@ describe("blazorExternalBridge", () => {
 		window.infiniframe = {
 			host: {
 				postData: vi.fn(),
+				postText: vi.fn(),
 				receiveCallback: vi.fn(),
 			},
 			messaging: unavailable(),
@@ -218,6 +225,7 @@ describe("blazorExternalBridge", () => {
 		window.infiniframe = {
 			host: {
 				postData: vi.fn(),
+				postText: vi.fn(),
 				receiveCallback,
 			},
 			messaging: unavailable(),

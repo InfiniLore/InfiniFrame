@@ -38,7 +38,7 @@ public class InfiniFrameNativeWindowParametersMarshallerTests {
             CustomSchemeNames = new IntPtr[16]
         };
 
-        var marshaller = new InfiniFrameNativeWindowParametersMarshaller.ManagedToUnmanagedIn();
+        var marshaller = new InfiniFrameNativeWindowParametersManagedToUnmanagedIn();
         marshaller.FromManaged(parameters);
         var unmanaged = marshaller.ToUnmanaged();
 
@@ -60,7 +60,7 @@ public class InfiniFrameNativeWindowParametersMarshallerTests {
             CustomSchemeNames = customSchemeNames
         };
 
-        var marshaller = new InfiniFrameNativeWindowParametersMarshaller.ManagedToUnmanagedIn();
+        var marshaller = new InfiniFrameNativeWindowParametersManagedToUnmanagedIn();
         marshaller.FromManaged(parameters);
         var unmanaged = marshaller.ToUnmanaged();
 
@@ -94,7 +94,7 @@ public class InfiniFrameNativeWindowParametersMarshallerTests {
             CustomSchemeNames = new IntPtr[16]
         };
 
-        var marshaller = new InfiniFrameNativeWindowParametersMarshaller.ManagedToUnmanagedIn();
+        var marshaller = new InfiniFrameNativeWindowParametersManagedToUnmanagedIn();
         marshaller.FromManaged(parameters);
         var unmanaged = marshaller.ToUnmanaged();
 
@@ -110,7 +110,7 @@ public class InfiniFrameNativeWindowParametersMarshallerTests {
             CustomSchemeNames = new IntPtr[16]
         };
 
-        var marshaller = new InfiniFrameNativeWindowParametersMarshaller.ManagedToUnmanagedIn();
+        var marshaller = new InfiniFrameNativeWindowParametersManagedToUnmanagedIn();
         marshaller.FromManaged(parameters);
         var unmanaged = marshaller.ToUnmanaged();
 
@@ -126,7 +126,7 @@ public class InfiniFrameNativeWindowParametersMarshallerTests {
             CustomSchemeNames = new IntPtr[16]
         };
 
-        var marshaller = new InfiniFrameNativeWindowParametersMarshaller.ManagedToUnmanagedIn();
+        var marshaller = new InfiniFrameNativeWindowParametersManagedToUnmanagedIn();
         marshaller.FromManaged(parameters);
         var unmanaged = marshaller.ToUnmanaged();
 
@@ -146,7 +146,7 @@ public class InfiniFrameNativeWindowParametersMarshallerTests {
         int expected = Marshal.SizeOf<InfiniFrameNativeWindowParameters>();
 
         // Act
-        int actual = Marshal.SizeOf<InfiniFrameNativeWindowParametersMarshaller.Unmanaged>();
+        int actual = Marshal.SizeOf<InfiniFrameNativeWindowParametersUnmanaged>();
 
         // Assert, verify the marshaled size matches the managed parameter struct size
         await Assert.That(actual).IsEqualTo(expected);

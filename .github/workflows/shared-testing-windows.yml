@@ -3,13 +3,6 @@ name: "Shared: win"
 on:
     workflow_call:
         inputs:
-            pr_number:
-                type: string
-                required: true
-            checkout_ref:
-                type: string
-                required: false
-                default: ''
             target_sha:
                 type: string
                 required: true
@@ -51,7 +44,7 @@ jobs:
             -   name: Checkout
                 uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
                 with:
-                    ref: ${{ inputs.checkout_ref != '' && inputs.checkout_ref || (inputs.pr_number != '' && inputs.pr_number != null && format('refs/pull/{0}/merge', inputs.pr_number) || github.ref) }}
+                    ref: ${{ github.sha }}
                     fetch-depth: 1
 
             -   name: Setup dependencies
@@ -168,6 +161,7 @@ jobs:
                     $coverageFramework = $frameworks[-1]
 
                     foreach ($framework in $frameworks) {
+                      $testRunnerOptions = @()
                       $testArgs = @(
                         "test",
                         "--solution", "InfiniFrame.GitHubActions.Testing.slnf",
@@ -175,6 +169,7 @@ jobs:
                         "--no-build",
                         "--no-restore",
                         "--framework", $framework,
+                        "--max-parallel-test-modules", "1",
                         "/p:NativeArch=${{ matrix.arch }}",
                         "/p:InfiniFrameSkipNativeBuild=true",
                         "/p:InfiniFrameEnableTestExports=${{ inputs.enable_test_exports }}"
@@ -192,12 +187,13 @@ jobs:
                         $frameworkDiagRoot = Join-Path $env:GITHUB_WORKSPACE "artifacts\testdiag\$framework"
                         New-Item -ItemType Directory -Force -Path $frameworkDiagRoot | Out-Null
                         $testArgs += @(
-                          "--diagnostic-output-directory", $frameworkDiagRoot,
-                          "--",
-                          "--diagnostic",
-                          "--diagnostic-synchronous-write"
+                          "--diagnostic-output-directory", $frameworkDiagRoot
                         )
+                        $testRunnerOptions += @("--diagnostic", "--diagnostic-synchronous-write")
                       }
+
+                      $testArgs += @("--", "--fail-on-unobserved-task-exceptions")
+                      $testArgs += $testRunnerOptions
 
                       & dotnet @testArgs
                       if ($LASTEXITCODE -ne 0) { $exitCode = $LASTEXITCODE }

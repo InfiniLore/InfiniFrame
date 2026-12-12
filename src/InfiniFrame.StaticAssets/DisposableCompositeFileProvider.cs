@@ -13,11 +13,10 @@ internal sealed class DisposableCompositeFileProvider(IList<IFileProvider> provi
 
     public void Dispose() {
         physicalProvider.Dispose();
-        foreach (IFileProvider provider in providers) {
-            if (!ReferenceEquals(provider, physicalProvider) && provider is IDisposable disposable) {
-                disposable.Dispose();
-            }
-        }
+        foreach (IDisposable disposable in providers
+                     .Where(provider => !ReferenceEquals(provider, physicalProvider))
+                     .OfType<IDisposable>())
+            disposable.Dispose();
     }
 
     public IDirectoryContents GetDirectoryContents(string subpath)

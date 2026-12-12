@@ -7,13 +7,56 @@
 #include "../MacDiagnostics.h"
 #include "Runtime/Internal/WebView/CustomSchemeResponse.h"
 
+#include <algorithm>
 #include <array>
+#include <cstring>
+#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
 // ---------------------------------------------------------------------------------------------------------------------
 // Code
 // ---------------------------------------------------------------------------------------------------------------------
+struct CocoaRequestBodyContext {
+    NSData* Data;
+    NSUInteger DataOffset;
+    NSInputStream* Stream;
+};
+
+static int ReadCocoaCustomSchemeRequestBody(
+    void* bodyContext,
+    uint8_t* destination,
+    uint64_t capacity,
+    uint64_t* bytesRead
+) {
+    if (bodyContext == nullptr || destination == nullptr || bytesRead == nullptr
+        || capacity > static_cast<uint64_t>(std::numeric_limits<NSUInteger>::max()))
+        return 0;
+
+    auto* context = static_cast<CocoaRequestBodyContext*>(bodyContext);
+    if (context->Data != nil) {
+        NSUInteger remaining = [context->Data length] - context->DataOffset;
+        NSUInteger count = std::min(static_cast<NSUInteger>(capacity), remaining);
+        if (count > 0) {
+            const auto* bodyBytes = static_cast<const uint8_t*>([context->Data bytes]);
+            std::memcpy(destination, bodyBytes + context->DataOffset, count);
+            context->DataOffset += count;
+        }
+        *bytesRead = static_cast<uint64_t>(count);
+        return 1;
+    }
+
+    if (context->Stream == nil) {
+        *bytesRead = 0;
+        return 1;
+    }
+    NSInteger count = [context->Stream read:destination maxLength:static_cast<NSUInteger>(capacity)];
+    if (count < 0)
+        return 0;
+    *bytesRead = static_cast<uint64_t>(count);
+    return 1;
+}
+
 @implementation UrlSchemeHandler : NSObject
 
 - (id)init
@@ -103,49 +146,14 @@
     for (std::size_t index = 0; index < requestHeaderNames.size(); ++index)
         requestHeaders.push_back({requestHeaderNames[index].c_str(), requestHeaderValues[index].c_str()});
 
-    std::vector<uint8_t> requestBody;
     NSData* bodyData = [nativeRequest HTTPBody];
-    if (bodyData != nil) {
-        if ([bodyData length] > infiniframe::MaxCustomSchemeRequestBodyBytes) {
-            finishWithStatus(413);
-            return;
-        }
-        if ([bodyData length] > 0) {
-            const auto* bodyBytes = static_cast<const uint8_t*>([bodyData bytes]);
-            requestBody.assign(bodyBytes, bodyBytes + [bodyData length]);
-        }
-    }
-    else if ([nativeRequest HTTPBodyStream] != nil) {
-        NSInputStream* bodyStream = [nativeRequest HTTPBodyStream];
-        [bodyStream open];
-        std::array<uint8_t, 8192> bodyBuffer{};
-        bool bodyTooLarge = false;
-        bool bodyReadFailed = false;
-        while (true) {
-            NSInteger bytesRead = [bodyStream read:bodyBuffer.data() maxLength:bodyBuffer.size()];
-            if (bytesRead < 0) {
-                bodyReadFailed = true;
-                break;
-            }
-            if (bytesRead == 0)
-                break;
-            if (requestBody.size() + static_cast<std::size_t>(bytesRead)
-                > infiniframe::MaxCustomSchemeRequestBodyBytes) {
-                bodyTooLarge = true;
-                break;
-            }
-            requestBody.insert(requestBody.end(), bodyBuffer.begin(), bodyBuffer.begin() + bytesRead);
-        }
-        [bodyStream close];
-        if (bodyReadFailed) {
-            finishWithStatus(400);
-            return;
-        }
-        if (bodyTooLarge) {
-            finishWithStatus(413);
-            return;
-        }
-    }
+    NSInputStream* requestBodyStream = bodyData == nil ? [nativeRequest HTTPBodyStream] : nil;
+    if (requestBodyStream != nil)
+        [requestBodyStream open];
+    CocoaRequestBodyContext requestBodyContext{bodyData, 0, requestBodyStream};
+    uint64_t requestBodyLength = bodyData != nil
+        ? static_cast<uint64_t>([bodyData length])
+        : requestBodyStream != nil ? CustomSchemeRequest::UnknownBodyLength : 0;
 
     CustomSchemeResponse managedResponse{};
     int handled = 0;
@@ -164,13 +172,19 @@
             methodUtf8.c_str(),
             requestHeaders.empty() ? nullptr : requestHeaders.data(),
             static_cast<uint32_t>(requestHeaders.size()),
-            requestBody.empty() ? nullptr : requestBody.data(),
-            static_cast<uint64_t>(requestBody.size())
+            nullptr,
+            requestBodyLength,
+            (bodyData != nil || requestBodyStream != nil)
+                ? ReadCocoaCustomSchemeRequestBody
+                : nullptr,
+            (bodyData != nil || requestBodyStream != nil) ? &requestBodyContext : nullptr
         };
         handled = handler(&request, &managedResponse);
     }
+    if (requestBodyStream != nil)
+        [requestBodyStream close];
     infiniframe::CustomSchemeResponseLease responseLease(managedResponse);
-    bool valid = handled != 0 && infiniframe::IsValidBufferedCustomSchemeResponse(managedResponse);
+    bool valid = handled != 0 && infiniframe::IsValidCustomSchemeResponse(managedResponse);
 
     NSInteger statusCode = valid ? static_cast<NSInteger>(managedResponse.StatusCode) : 404;
     NSString* nsContentType = valid
@@ -214,12 +228,72 @@
         [urlSchemeTask didReceiveResponse:response];
     }
     [response release];
-    if (valid && managedResponse.ContentLength > 0) {
+    if (valid && managedResponse.BodyKind == static_cast<uint32_t>(CustomSchemeBodyKind::Stream)) {
+        std::array<uint8_t, 64 * 1024> bodyBuffer{};
+        uint64_t totalBytes = 0;
+        while (true) {
+            @synchronized (self) {
+                if (![activeTasks containsObject:urlSchemeTask])
+                    return;
+            }
+
+            uint64_t bytesRead = 0;
+            const int readSucceeded = managedResponse.ReadBody(
+                managedResponse.OwnerContext,
+                bodyBuffer.data(),
+                bodyBuffer.size(),
+                &bytesRead
+            );
+            if (readSucceeded == 0 || bytesRead > bodyBuffer.size()) {
+                NSError* readError = [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorNetworkConnectionLost userInfo:nil];
+                @synchronized (self) {
+                    if ([activeTasks containsObject:urlSchemeTask])
+                        [urlSchemeTask didFailWithError:readError];
+                    [activeTasks removeObject:urlSchemeTask];
+                }
+                return;
+            }
+            if (bytesRead == 0)
+                break;
+
+            totalBytes += bytesRead;
+            if (managedResponse.ContentLength != CustomSchemeResponse::UnknownContentLength
+                && totalBytes > managedResponse.ContentLength) {
+                NSError* lengthError = [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorDataLengthExceedsMaximum userInfo:nil];
+                @synchronized (self) {
+                    if ([activeTasks containsObject:urlSchemeTask])
+                        [urlSchemeTask didFailWithError:lengthError];
+                    [activeTasks removeObject:urlSchemeTask];
+                }
+                return;
+            }
+
+            // NSData copies this one bounded chunk; the response stream remains owned until completion.
+            NSData* chunk = [NSData dataWithBytes:bodyBuffer.data() length:static_cast<NSUInteger>(bytesRead)];
+            @synchronized (self) {
+                if (![activeTasks containsObject:urlSchemeTask])
+                    return;
+                [urlSchemeTask didReceiveData:chunk];
+            }
+        }
+
+        if (managedResponse.ContentLength != CustomSchemeResponse::UnknownContentLength
+            && totalBytes != managedResponse.ContentLength) {
+            NSError* lengthError = [NSError errorWithDomain:NSURLErrorDomain code:NSURLErrorDataLengthExceedsMaximum userInfo:nil];
+            @synchronized (self) {
+                if ([activeTasks containsObject:urlSchemeTask])
+                    [urlSchemeTask didFailWithError:lengthError];
+                [activeTasks removeObject:urlSchemeTask];
+            }
+            return;
+        }
+    }
+    else if (valid && managedResponse.ContentLength > 0) {
         // dataWithBytes copies producer-owned memory before the release callback runs.
         @synchronized (self) {
             if ([activeTasks containsObject:urlSchemeTask])
-            [urlSchemeTask didReceiveData:[NSData dataWithBytes:managedResponse.Body
-                                                        length:static_cast<NSUInteger>(managedResponse.ContentLength)]];
+                [urlSchemeTask didReceiveData:[NSData dataWithBytes:managedResponse.Body
+                                                            length:static_cast<NSUInteger>(managedResponse.ContentLength)]];
         }
     }
     @synchronized (self) {

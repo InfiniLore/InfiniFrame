@@ -1,4 +1,4 @@
-﻿// ---------------------------------------------------------------------------------------------------------------------
+// ---------------------------------------------------------------------------------------------------------------------
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
 using System.Reflection;
@@ -7,6 +7,7 @@ using InfiniFrame;
 using InfiniFrame.NativeBridge.Delegates;
 using InfiniFrame.Window.Events;
 using Microsoft.Extensions.Logging.Abstractions;
+using InfiniTests.InfiniFrame.Window.Events.TestHelpers;
 
 namespace InfiniTests.InfiniFrame.Window.Events;
 // ---------------------------------------------------------------------------------------------------------------------
@@ -58,6 +59,104 @@ public class CustomSchemeResponsePipelineTests {
             await Assert.That(Marshal.PtrToStringUTF8(response.ContentTypeUtf8)).IsEqualTo("application/octet-stream");
         }
         finally {
+            Release(ref response);
+        }
+    }
+
+    [Test]
+    public async Task Callback_PullStreamsLargeResponseInBoundedChunks(CancellationToken ct = default) {
+        // Arrange
+        const int expectedLength = 2 * 1024 * 1024 + 17;
+        long allocationsBefore = GetActiveAllocationCount();
+        var store = new InfiniFrameEventsStore();
+        store.CustomSchemeRegistrationOptions.Add(
+            "app",
+            new CustomSchemeOptions { EnableStreamingResponses = true }
+        );
+        store.CustomSchemeRequestHandlers.Add(
+            "app",
+            (_, _) => new CustomSchemeResponse {
+                Body = new GeneratedBodyStream(expectedLength),
+                Headers = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase) {
+                    ["Content-Type"] = ["application/octet-stream"]
+                }
+            }
+        );
+        var events = new InfiniFrameEvents(store, NullLogger<InfiniFrameEvents>.Instance);
+        Mock<IInfiniFrameWindow> window = MockFactory.CreateWindowMock();
+        window.Id.Returns(Guid.NewGuid());
+        events.AssignToWindow(window.Object);
+        var response = new CustomSchemeResponseDescriptor();
+
+        // Act
+        int handled = events.OnCustomScheme("app://stream/large", ref response);
+        int totalBytes = 0;
+        var read = Marshal.GetDelegateForFunctionPointer<CppReadCustomSchemeResponseCallback>(response.ReadBody);
+        IntPtr buffer = Marshal.AllocHGlobal(16 * 1024);
+        try {
+            while (true) {
+                int succeeded = read(response.OwnerContext, buffer, 16 * 1024, out ulong bytesRead);
+                if (succeeded == 0)
+                    throw new InvalidOperationException("The native response stream reader failed.");
+                if (bytesRead == 0)
+                    break;
+                totalBytes = checked(totalBytes + (int)bytesRead);
+            }
+        }
+        finally {
+            Marshal.FreeHGlobal(buffer);
+            Release(ref response);
+        }
+
+        // Assert
+        await Assert.That(handled).IsEqualTo(1);
+        await Assert.That(response).IsEqualTo(default);
+        await Assert.That(totalBytes).IsEqualTo(expectedLength);
+        await Assert.That(GetActiveAllocationCount()).IsEqualTo(allocationsBefore);
+    }
+
+    [Test]
+    public async Task Callback_StreamResponseCanExceedBufferedBodyLimit() {
+        // Arrange
+        long responseLength = checked((long)CustomSchemeResponseDescriptor.MaxBufferedBodyBytes + 1);
+        var store = new InfiniFrameEventsStore();
+        store.CustomSchemeRegistrationOptions.Add(
+            "app",
+            new CustomSchemeOptions { EnableStreamingResponses = true }
+        );
+        store.CustomSchemeRequestHandlers.Add(
+            "app",
+            (_, _) => new CustomSchemeResponse {
+                Body = new GeneratedSeekableBodyStream(responseLength)
+            }
+        );
+        var events = new InfiniFrameEvents(store, NullLogger<InfiniFrameEvents>.Instance);
+        Mock<IInfiniFrameWindow> window = MockFactory.CreateWindowMock();
+        window.Id.Returns(Guid.NewGuid());
+        events.AssignToWindow(window.Object);
+        var response = new CustomSchemeResponseDescriptor();
+
+        // Act
+        int handled = events.OnCustomScheme("app://stream/unbounded", ref response);
+        byte[] firstChunk = new byte[32 * 1024];
+        IntPtr unmanagedBuffer = Marshal.AllocHGlobal(firstChunk.Length);
+        try {
+            var read = Marshal.GetDelegateForFunctionPointer<CppReadCustomSchemeResponseCallback>(
+                response.ReadBody
+            );
+            int succeeded = read(response.OwnerContext, unmanagedBuffer, (ulong)firstChunk.Length, out ulong bytesRead);
+            Marshal.Copy(unmanagedBuffer, firstChunk, 0, checked((int)bytesRead));
+
+            // Assert
+            await Assert.That(handled).IsEqualTo(1);
+            await Assert.That(response.BodyKind).IsEqualTo(CustomSchemeResponseDescriptor.StreamBodyKind);
+            await Assert.That(response.ContentLength).IsEqualTo(checked((ulong)responseLength));
+            await Assert.That(succeeded).IsEqualTo(1);
+            await Assert.That(bytesRead).IsEqualTo((ulong)firstChunk.Length);
+            await Assert.That(firstChunk.All(static value => value == (byte)'s')).IsTrue();
+        }
+        finally {
+            Marshal.FreeHGlobal(unmanagedBuffer);
             Release(ref response);
         }
     }
@@ -154,16 +253,4 @@ public class CustomSchemeResponsePipelineTests {
         .GetField("_activeCustomSchemeResponseAllocations", BindingFlags.Static | BindingFlags.NonPublic)!
         .GetValue(null)!;
 
-    private sealed class DeclaredLengthStream(long length) : Stream {
-        public override bool CanRead => true;
-        public override bool CanSeek => true;
-        public override bool CanWrite => false;
-        public override long Length => length;
-        public override long Position { get; set; }
-        public override void Flush() {}
-        public override int Read(byte[] buffer, int offset, int count) => 0;
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-        public override void SetLength(long value) => throw new NotSupportedException();
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
-    }
 }

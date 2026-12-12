@@ -3,8 +3,8 @@
 // ---------------------------------------------------------------------------------------------------------------------
 using InfiniFrame;
 using InfiniFrame.StaticAssets;
-using Microsoft.Extensions.FileProviders;
-using Microsoft.Extensions.Primitives;
+using DirectoryTestFileProvider = InfiniTests.InfiniFrame.Window.StaticAssets.TestHelpers.AdditionalDirectoryFileProvider;
+using TestFileProvider = InfiniTests.InfiniFrame.Window.StaticAssets.TestHelpers.AdditionalStaticAssetFileProvider;
 
 namespace InfiniTests.InfiniFrame.Window.StaticAssets;
 // ---------------------------------------------------------------------------------------------------------------------
@@ -454,48 +454,4 @@ public class StaticAssetSchemeHandlerAdditionalTests {
         await Assert.That(uri.Fragment).IsEqualTo("#section");
     }
 
-    // -----------------------------------------------------------------------------------------------------------------
-    // Helpers
-    // -----------------------------------------------------------------------------------------------------------------
-    private sealed class TestFileProvider(string expectedPath, byte[] content) : IFileProvider {
-        public IFileInfo GetFileInfo(string subpath) =>
-            string.Equals(subpath, expectedPath, StringComparison.Ordinal)
-                ? new MemoryFileInfo(expectedPath, content)
-                : new NotFoundFileInfo(subpath);
-
-        public IDirectoryContents GetDirectoryContents(string subpath) => NotFoundDirectoryContents.Singleton;
-        public IChangeToken Watch(string filter) => NullChangeToken.Singleton;
-    }
-
-    private sealed class DirectoryTestFileProvider : IFileProvider {
-        public IFileInfo GetFileInfo(string subpath) {
-            if (subpath is "subdir/" or "subdir")
-                return new TestDirFileInfo("subdir");
-
-            return new NotFoundFileInfo(subpath);
-        }
-
-        public IDirectoryContents GetDirectoryContents(string subpath) => NotFoundDirectoryContents.Singleton;
-        public IChangeToken Watch(string filter) => NullChangeToken.Singleton;
-    }
-
-    private sealed class TestDirFileInfo(string name) : IFileInfo {
-        public bool Exists => true;
-        public long Length => 0;
-        public string? PhysicalPath => null;
-        public string Name => name;
-        public DateTimeOffset LastModified => DateTimeOffset.UnixEpoch;
-        public bool IsDirectory => true;
-        public Stream CreateReadStream() => new MemoryStream();
-    }
-
-    private sealed class MemoryFileInfo(string name, byte[] content) : IFileInfo {
-        public bool Exists => true;
-        public long Length => content.Length;
-        public string? PhysicalPath => null;
-        public string Name => name;
-        public DateTimeOffset LastModified => DateTimeOffset.UnixEpoch;
-        public bool IsDirectory => false;
-        public Stream CreateReadStream() => new MemoryStream(content, false);
-    }
 }

@@ -12,15 +12,9 @@ namespace InfiniFrame.Window.Features.FilePickerDialogs;
 // ---------------------------------------------------------------------------------------------------------------------
 // Code
 // ---------------------------------------------------------------------------------------------------------------------
-internal enum InfiniFileDialogKind {
-    OpenFile,
-    OpenFolder,
-    SaveFile
-}
-
 internal sealed class InfiniFileDialogOperation {
     private static long _nextId;
-    private static readonly InfiniFrameNative.FileDialogCompletedCallback CompletionCallback = Complete;
+    private static readonly FileDialogCompletedCallback CompletionCallback = Complete;
     private readonly CancellationToken _cancellationToken;
     private readonly TaskCompletionSource<string?[]> _completion =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -136,7 +130,7 @@ internal sealed class InfiniFileDialogOperation {
         catch (ObjectDisposedException) {
             // Window teardown completes the registered native dialog operation.
         }
-        catch (Exception exception) {
+        catch (Exception exception) when (ExceptionsUtility.IsNonFatalException(exception)) {
             _logger.LogWarning(exception, "Native dialog cancellation for operation {OperationId} failed", Id);
         }
     }

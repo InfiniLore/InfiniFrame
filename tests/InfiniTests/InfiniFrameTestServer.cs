@@ -68,25 +68,76 @@ public sealed class InfiniFrameTestServer : IAsyncDisposable {
     public static InfiniFrameTestServer Create(
         Action<IWebHostBuilder>? appBuilder = null,
         Action<IInfiniFrameWindowBuilder>? windowBuilder = null,
-        CancellationToken cancellationToken = default
+        CancellationToken cancellationToken = default,
+        string? inProcessScheme = null,
+        Action<WebApplication>? configureApplication = null,
+        bool mapStaticAssets = true
+    ) {
+        (Thread thread, Task<(IInfiniFrameWindow Window, WebApplication WebApplication)> ready) =
+            Start(appBuilder, windowBuilder, inProcessScheme, configureApplication, mapStaticAssets);
+        (IInfiniFrameWindow window, WebApplication webApplication) =
+            ready.WaitAsync(cancellationToken).GetAwaiter().GetResult();
+        return new InfiniFrameTestServer(thread) {
+            Window = window,
+            WebApplication = webApplication
+        };
+    }
+
+    /// <summary>
+    ///     Creates the test server without blocking the caller while the native window is created.
+    ///     This is required when the caller must keep pumping the macOS main queue.
+    /// </summary>
+    [MustDisposeResource]
+    public static async Task<InfiniFrameTestServer> CreateAsync(
+        Action<IWebHostBuilder>? appBuilder = null,
+        Action<IInfiniFrameWindowBuilder>? windowBuilder = null,
+        CancellationToken cancellationToken = default,
+        string? inProcessScheme = null,
+        Action<WebApplication>? configureApplication = null,
+        bool mapStaticAssets = true
+    ) {
+        (Thread thread, Task<(IInfiniFrameWindow Window, WebApplication WebApplication)> ready) =
+            Start(appBuilder, windowBuilder, inProcessScheme, configureApplication, mapStaticAssets);
+        (IInfiniFrameWindow window, WebApplication webApplication) = await ready.WaitAsync(cancellationToken);
+        return new InfiniFrameTestServer(thread) {
+            Window = window,
+            WebApplication = webApplication
+        };
+    }
+
+    private static (
+        Thread Thread,
+        Task<(IInfiniFrameWindow Window, WebApplication WebApplication)> Ready
+    ) Start(
+        Action<IWebHostBuilder>? appBuilder,
+        Action<IInfiniFrameWindowBuilder>? windowBuilder,
+        string? inProcessScheme,
+        Action<WebApplication>? configureApplication,
+        bool mapStaticAssets
     ) {
         var ready = new TaskCompletionSource<(IInfiniFrameWindow Window, WebApplication WebApplication)>(
-            TaskCreationOptions.RunContinuationsAsynchronously);
+            TaskCreationOptions.RunContinuationsAsynchronously
+        );
         var thread = new Thread(() => {
             try {
                 InfiniFrameApplicationBuilder builder = InfiniFrameApplication.CreateBuilder();
-                builder.WithWindow(windowBuilder ??= static _ => { });
+                builder.WithWindow(windowBuilder ?? (static _ => { }));
                 var webApplicationReady = new TaskCompletionSource<WebApplication>(
-                    TaskCreationOptions.RunContinuationsAsynchronously);
+                    TaskCreationOptions.RunContinuationsAsynchronously
+                );
 
                 builder.UseWebServer(web => {
+                    if (inProcessScheme is not null)
+                        web.UseInProcessServer(inProcessScheme);
                     appBuilder?.Invoke(web.WebHost);
                     web.ConfigureWebApplication(webApp => {
                         webApp.UseDefaultFiles();
                         webApp.UseStaticFiles();
                         #if !NET8_0
-                        webApp.MapStaticAssets();
+                        if (mapStaticAssets)
+                            webApp.MapStaticAssets();
                         #endif
+                        configureApplication?.Invoke(webApp);
                         webApplicationReady.TrySetResult(webApp);
                     });
                 });
@@ -110,12 +161,6 @@ public sealed class InfiniFrameTestServer : IAsyncDisposable {
             thread.SetApartmentState(ApartmentState.STA);
 
         thread.Start();
-
-        (IInfiniFrameWindow window, WebApplication webApplication) =
-            ready.Task.WaitAsync(cancellationToken).GetAwaiter().GetResult();
-        return new InfiniFrameTestServer(thread) {
-            Window = window,
-            WebApplication = webApplication
-        };
+        return (thread, ready.Task);
     }
 }

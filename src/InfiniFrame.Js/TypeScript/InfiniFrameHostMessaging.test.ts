@@ -117,6 +117,18 @@ describe("InfiniFrameHostMessaging", () => {
 		expect(warnSpy).not.toHaveBeenCalled();
 	});
 
+	it("ignores non-envelope host messages without warning", async () => {
+		const { messaging, getReceiveCallback } = await setupHostMessaging();
+		const handler = vi.fn();
+		const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+		messaging.assignMessageReceivedHandler("http", handler);
+
+		getReceiveCallback()("ck:http\n{\"id\":1,\"method\":\"GET\"}\n");
+
+		expect(handler).not.toHaveBeenCalled();
+		expect(warnSpy).not.toHaveBeenCalled();
+	});
+
 	it("registers open-external click handler only once", async () => {
 		const { getReceiveCallback, blankTargetHandler } =
 			await setupHostMessaging();

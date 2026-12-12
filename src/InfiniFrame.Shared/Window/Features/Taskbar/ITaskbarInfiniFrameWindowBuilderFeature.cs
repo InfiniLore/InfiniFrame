@@ -10,5 +10,4 @@ namespace InfiniFrame;
 ///     Taskbar state is purely runtime; this interface exists for consistency with the feature pattern
 ///     but has no startup-only properties.
 /// </summary>
-public interface ITaskbarInfiniFrameWindowBuilderFeature : IInfiniFrameWindowBuilderFeature {
-}
+public interface ITaskbarInfiniFrameWindowBuilderFeature : IInfiniFrameWindowBuilderFeature;

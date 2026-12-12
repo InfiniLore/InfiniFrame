@@ -14,9 +14,13 @@ namespace InfiniFrame.NativeBridge.Delegates;
 [StructLayout(LayoutKind.Sequential)]
 public struct CustomSchemeResponseDescriptor {
     /// <summary>The current ABI version for this descriptor.</summary>
-    public const uint CurrentAbiVersion = 2;
+    public const uint CurrentAbiVersion = 3;
     /// <summary>Body kind value indicating a buffered (in-memory) response body.</summary>
     public const uint BufferedBodyKind = 1;
+    /// <summary>Body kind value indicating a pull-based response stream.</summary>
+    public const uint StreamBodyKind = 2;
+    /// <summary>Content-length value indicating that a streamed response has no known length.</summary>
+    public const ulong UnknownContentLength = ulong.MaxValue;
     /// <summary>Maximum allowed body size in bytes for a buffered response (256 MB).</summary>
     public const ulong MaxBufferedBodyBytes = 256UL * 1024 * 1024;
     /// <summary>Maximum allowed content-type string length in bytes.</summary>
@@ -49,4 +53,6 @@ public struct CustomSchemeResponseDescriptor {
     public IntPtr ReasonPhraseUtf8;
     /// <summary>Pointer to CRLF-delimited UTF-8 response headers, owned with the response body.</summary>
     public IntPtr HeadersUtf8;
+    /// <summary>Callback that fills a native buffer from the streamed body.</summary>
+    public IntPtr ReadBody;
 }

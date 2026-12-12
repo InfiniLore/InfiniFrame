@@ -6,6 +6,7 @@ using InfiniFrame;
 using InfiniFrame.Application;
 using InfiniTests.Native;
 using Microsoft.Extensions.DependencyInjection;
+using InfiniTests.InfiniFrame.Application.TestHelpers;
 
 namespace InfiniTests.InfiniFrame.Application;
 // ---------------------------------------------------------------------------------------------------------------------
@@ -387,10 +388,6 @@ public sealed partial class InfiniFrameApplicationTests {
 
         // Assert
         await Assert.That(disposed).IsTrue();
-    }
-
-    private sealed class DisposalProbe(Action onDispose) : IDisposable {
-        public void Dispose() => onDispose();
     }
 
     [Test]

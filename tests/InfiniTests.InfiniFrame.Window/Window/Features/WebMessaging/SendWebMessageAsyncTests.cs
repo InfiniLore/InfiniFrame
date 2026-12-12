@@ -1,6 +1,7 @@
 ﻿// ---------------------------------------------------------------------------------------------------------------------
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
+using System.Collections.Concurrent;
 using InfiniFrame;
 using InfiniTests.Substitutes;
 
@@ -78,19 +79,74 @@ public class SendWebMessageAsyncTests {
 
     [Test]
     [NotInParallelInfiniTests]
+    [DefaultTimeout(30_000)]
     public async Task AtWindowStage_ConcurrentSends_CompleteBeforeNativeClose(CancellationToken ct) {
         // Arrange
-        using var windowUtility = InfiniFrameTestWindow.Create(ct);
+        const int messageCount = 64;
+        var pageReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var receivedMessages = new ConcurrentDictionary<string, TaskCompletionSource>(
+            StringComparer.Ordinal
+        );
+        string[] messages = [.. Enumerable.Range(0, messageCount).Select(index => $"message-{index}")];
+        foreach (string message in messages) {
+            if (!receivedMessages.TryAdd(
+                    message,
+                    new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)
+                ))
+                throw new InvalidOperationException("The concurrent send test messages must be unique.");
+        }
+
+        using var windowUtility = InfiniFrameTestWindow.Create(builder => {
+            builder
+                .SetStartPageContent(
+                    """
+                    <!doctype html>
+                    <meta charset="utf-8">
+                    <script>
+                    window.infiniframe.host.receiveCallback(message => {
+                        // Ack on the next task turn, after the native argument-based
+                        // evaluation has returned from __infiniframe_dispatch.
+                        window.setTimeout(() => {
+                            window.infiniframe.host.postData({
+                                id: "send-ack",
+                                command: "Post",
+                                version: 2,
+                                data: message
+                            });
+                        });
+                    });
+                    window.infiniframe.host.postData({
+                        id: "send-ready",
+                        command: "Post",
+                        version: 2,
+                        data: true
+                    });
+                    </script>
+                    """
+                )
+                .RegisterWebMessagePostHandler("send-ready", (_, _) => pageReady.TrySetResult());
+            builder.RegisterWebMessagePostHandler("send-ack", (_, payload) => {
+                if (payload is not null && receivedMessages.TryRemove(
+                        payload,
+                        out TaskCompletionSource? completion
+                    ))
+                    completion.TrySetResult();
+            });
+        }, ct);
         IInfiniFrameWindow window = windowUtility.Window;
+        await window.WaitForReadyAsync(ct);
+        await pageReady.Task.WaitAsync(ct);
+        Task[] acknowledgements = receivedMessages.Values
+            .Select(static completion => completion.Task)
+            .ToArray();
 
         // Act
-        ValueTask[] sends = [
-            .. Enumerable.Range(0, 64)
-                .Select(index => window.Features.WebMessaging.SendWebMessageAsync($"message-{index}", ct))
-        ];
+        await Task.WhenAll(messages
+            .Select(message => window.Features.WebMessaging.SendWebMessageAsync(message, ct).AsTask()));
+        await Task.WhenAll(acknowledgements)
+            .WaitAsync(TimeSpan.FromSeconds(5), ct);
 
         // Assert
-        await Task.WhenAll(sends.Select(static send => send.AsTask()));
         await Assert.That(window.IsClosedOrClosing()).IsFalse();
     }
 }

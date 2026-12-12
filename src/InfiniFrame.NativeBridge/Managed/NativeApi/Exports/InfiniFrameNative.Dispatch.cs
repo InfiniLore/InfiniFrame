@@ -34,15 +34,4 @@ public partial class InfiniFrameNative {
     [UnmanagedCallConv(CallConvs = [typeof(CallConvCdecl)])]
     internal static partial InfiniFrameNativeInteropStatus CancelOperation(IntPtr instance, ulong operationId, int result);
 
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    internal delegate void ContextAction(IntPtr context);
-
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    internal delegate void OperationCompletedCallback(
-        IntPtr context,
-        ulong operationId,
-        int result,
-        int nativeCode,
-        IntPtr failureUtf8
-    );
 }

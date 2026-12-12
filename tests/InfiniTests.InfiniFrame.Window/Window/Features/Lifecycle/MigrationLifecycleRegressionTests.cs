@@ -44,7 +44,7 @@ public class MigrationLifecycleRegressionTests {
             ct.ThrowIfCancellationRequested();
             using var windowUtility = InfiniFrameTestWindow.Create(ct);
             windowUtility.Window.Close();
-            windowUtility.Window.WaitForClose();
+            await windowUtility.Window.WaitForCloseAsync(ct);
         }
 
         // Assert: a window created after the churn is fully functional (its size
@@ -109,7 +109,7 @@ public class MigrationLifecycleRegressionTests {
                 utility.Window.Close();
             }
             foreach (InfiniFrameTestWindow utility in utilities) {
-                utility.Window.WaitForClose();
+                await utility.Window.WaitForCloseAsync(ct);
             }
 
             // Assert: exactly one closed notification per window — a late duplicate

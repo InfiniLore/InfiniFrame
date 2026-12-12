@@ -89,7 +89,7 @@ public class MenuLifecycleRegressionTests {
             // hang or crash in native menu teardown).
             await Assert.That(window.IsClosedOrClosing()).IsFalse();
             window.Close();
-            window.WaitForClose();
+            await window.WaitForCloseAsync(ct);
         }
     }
 }

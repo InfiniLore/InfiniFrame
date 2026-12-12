@@ -27,7 +27,6 @@ namespace infiniframe {
     static constexpr std::size_t MaxCustomSchemeReasonPhraseBytes = 1024;
     static constexpr std::size_t MaxCustomSchemeResponseHeadersBytes = 32768;
     static constexpr std::size_t MaxCustomSchemeRequestHeaders = 128;
-    static constexpr uint64_t MaxCustomSchemeRequestBodyBytes = 16ULL * 1024ULL * 1024ULL;
 
     inline bool IsValidCustomSchemeHeaderName(std::string_view name) {
         if (name.empty())
@@ -111,14 +110,19 @@ namespace infiniframe {
         CustomSchemeResponseLease& operator=(const CustomSchemeResponseLease&) = delete;
 
         ~CustomSchemeResponseLease() {
-            if (_response.OwnerContext != nullptr && _response.Release != nullptr) {
+            if (_ownsResponse && _response.OwnerContext != nullptr && _response.Release != nullptr) {
                 _response.Release(_response.OwnerContext);
                 _response.OwnerContext = nullptr;
             }
         }
 
+        void TransferOwnership() noexcept {
+            _ownsResponse = false;
+        }
+
         private:
         CustomSchemeResponse& _response;
+        bool _ownsResponse = true;
     };
 
     /** Validate the complete v2 buffered response before dereferencing producer-owned pointers. */
@@ -140,6 +144,35 @@ namespace infiniframe {
         return IsValidCustomSchemeField(response.ContentTypeUtf8, MaxCustomSchemeContentTypeBytes)
             && IsValidCustomSchemeField(response.ReasonPhraseUtf8, MaxCustomSchemeReasonPhraseBytes)
             && std::memchr(response.HeadersUtf8, '\0', MaxCustomSchemeResponseHeadersBytes + 1) != nullptr;
+    }
+
+    inline bool IsValidStreamingCustomSchemeResponse(const CustomSchemeResponse& response) noexcept {
+        constexpr std::size_t requiredSize = sizeof(CustomSchemeResponse);
+        if (response.StructSize < requiredSize
+            || response.AbiVersion != CustomSchemeResponse::CurrentAbiVersion
+            || response.BodyKind != static_cast<uint32_t>(CustomSchemeBodyKind::Stream)
+            || response.Body != nullptr
+            || response.StatusCode < 100
+            || response.StatusCode > 599
+            || response.ContentTypeUtf8 == nullptr
+            || response.ReasonPhraseUtf8 == nullptr
+            || response.HeadersUtf8 == nullptr
+            || response.OwnerContext == nullptr
+            || response.Release == nullptr
+            || response.ReadBody == nullptr)
+            return false;
+
+        return IsValidCustomSchemeField(response.ContentTypeUtf8, MaxCustomSchemeContentTypeBytes)
+            && IsValidCustomSchemeField(response.ReasonPhraseUtf8, MaxCustomSchemeReasonPhraseBytes)
+            && std::memchr(response.HeadersUtf8, '\0', MaxCustomSchemeResponseHeadersBytes + 1) != nullptr;
+    }
+
+    inline bool IsValidCustomSchemeResponse(const CustomSchemeResponse& response) noexcept {
+        if (response.BodyKind == static_cast<uint32_t>(CustomSchemeBodyKind::Buffered))
+            return IsValidBufferedCustomSchemeResponse(response);
+        if (response.BodyKind == static_cast<uint32_t>(CustomSchemeBodyKind::Stream))
+            return IsValidStreamingCustomSchemeResponse(response);
+        return false;
     }
 
     template <typename CharT>

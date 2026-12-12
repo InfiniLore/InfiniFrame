@@ -38,11 +38,12 @@ public static class CustomSchemeResponseValidator {
     }
 
     /// <summary>
-    ///     Validates that a response body length is within the allowed limit.
+    ///     Validates that a buffered response body length is within the allowed limit.
     /// </summary>
     /// <exception cref="InvalidDataException">Thrown if the body is too large.</exception>
     public static void ValidateBodyLength(long? bodyLength) {
-        if (bodyLength is < 0 || (ulong)(bodyLength ?? 0) > 2 * 1024 * 1024)
-            throw new InvalidDataException("Custom scheme response exceeds the 2MB limit.");
+        if (bodyLength is < 0
+            || (ulong)(bodyLength ?? 0) > CustomSchemeTransportLimits.MaximumBufferedResponseBodyBytes)
+            throw new InvalidDataException("Custom scheme buffered response exceeds the 256 MiB limit.");
     }
 }

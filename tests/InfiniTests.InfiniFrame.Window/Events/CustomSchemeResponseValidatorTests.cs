@@ -88,7 +88,7 @@ public class CustomSchemeResponseValidatorTests {
     [Test]
     public async Task ValidateBodyLength_ExceedsLimit_ThrowsInvalidDataException(CancellationToken ct = default) {
         // Arrange & Act & Assert
-        await Assert.That(() => CustomSchemeResponseValidator.ValidateBodyLength(3 * 1024 * 1024))
+        await Assert.That(() => CustomSchemeResponseValidator.ValidateBodyLength(256L * 1024 * 1024 + 1))
             .Throws<InvalidDataException>();
     }
 }

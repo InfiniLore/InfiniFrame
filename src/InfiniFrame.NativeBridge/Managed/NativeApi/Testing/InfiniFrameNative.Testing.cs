@@ -70,14 +70,16 @@ public static partial class InfiniFrameNativeTesting {
     /// <param name="newParametersPtr">The native pointer to the cloned parameters.</param>
     /// <returns>A status code indicating success or failure.</returns>
     internal static InfiniFrameNativeInteropStatus NativeParametersReturnAsIsPtr(ref InfiniFrameNativeWindowParameters parameters, out IntPtr newParametersPtr) {
-        var marshaller = new InfiniFrameNativeWindowParametersMarshaller.ManagedToUnmanagedIn();
+        var marshaller = new InfiniFrameNativeWindowParametersManagedToUnmanagedIn();
         marshaller.FromManaged(parameters);
         var unmanaged = marshaller.ToUnmanaged();
         InfiniFrameNativeInteropStatus status;
         IntPtr unmanagedPtr = IntPtr.Zero;
 
         try {
-            unmanagedPtr = Marshal.AllocHGlobal(Marshal.SizeOf<InfiniFrameNativeWindowParametersMarshaller.Unmanaged>());
+            unmanagedPtr = Marshal.AllocHGlobal(
+                Marshal.SizeOf<InfiniFrameNativeWindowParametersUnmanaged>()
+            );
             Marshal.StructureToPtr(unmanaged, unmanagedPtr, false);
             status = NativeParametersReturnAsIsNative(unmanagedPtr, out newParametersPtr);
         }
@@ -100,14 +102,16 @@ public static partial class InfiniFrameNativeTesting {
         ref InfiniFrameNativeApplicationParameters parameters,
         out IntPtr newParametersPtr
     ) {
-        var marshaller = new InfiniFrameNativeApplicationParametersMarshaller.ManagedToUnmanagedIn();
+        var marshaller = new InfiniFrameNativeApplicationParametersManagedToUnmanagedIn();
         marshaller.FromManaged(parameters);
         var unmanaged = marshaller.ToUnmanaged();
         InfiniFrameNativeInteropStatus status;
         IntPtr unmanagedPtr = IntPtr.Zero;
 
         try {
-            unmanagedPtr = Marshal.AllocHGlobal(Marshal.SizeOf<InfiniFrameNativeApplicationParametersMarshaller.Unmanaged>());
+            unmanagedPtr = Marshal.AllocHGlobal(
+                Marshal.SizeOf<InfiniFrameNativeApplicationParametersUnmanaged>()
+            );
             Marshal.StructureToPtr(unmanaged, unmanagedPtr, false);
             status = NativeApplicationParametersReturnAsIsNative(unmanagedPtr, out newParametersPtr);
         }

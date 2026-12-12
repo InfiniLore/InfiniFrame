@@ -72,17 +72,23 @@ public sealed class InfiniFrameApplication : IInfiniFrameApplication {
         if (status != InfiniFrameNativeInteropStatus.Success)
             throw new InfiniFrameNativeInteropException(InfiniFrameNative.GetLastErrorMessage() ?? "Could not create native application.");
 
-        _nativeHandle = new NativeApplicationHandle(handle);
-        InfiniFrameNativeInteropStatus configureStatus = InfiniFrameNative.ApplicationConfigure(
-            _nativeHandle.DangerousGetHandle(),
-            in parameters
-        );
+        NativeApplicationHandle nativeHandle = new(handle);
+        try {
+            InfiniFrameNativeInteropStatus configureStatus = InfiniFrameNative.ApplicationConfigure(
+                nativeHandle.DangerousGetHandle(),
+                in parameters
+            );
 
-        if (configureStatus == InfiniFrameNativeInteropStatus.Success) return;
+            if (configureStatus != InfiniFrameNativeInteropStatus.Success)
+                throw new InfiniFrameNativeInteropException(
+                    InfiniFrameNative.GetLastErrorMessage() ?? "Could not configure native application.");
 
-        _nativeHandle.Dispose();
-        throw new InfiniFrameNativeInteropException(
-            InfiniFrameNative.GetLastErrorMessage() ?? "Could not configure native application.");
+            _nativeHandle = nativeHandle;
+        }
+        catch {
+            nativeHandle.Dispose();
+            throw;
+        }
     }
 
     /// <summary>

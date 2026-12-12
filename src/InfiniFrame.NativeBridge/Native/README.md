@@ -94,12 +94,14 @@ cmake --build build --config Release
 ### Linux (WebKitGTK)
 
 - Uses WebKitGTK 6.0 (`webkitgtk-6.0`) for web rendering
+- Requires WebKitGTK 2.40 or newer for argument-based host-message dispatch
 - GTK4 (`gtk4`) for window management
 - X11/Wayland display server support
 
 ### macOS (WKWebView)
 
 - Uses WKWebView for web rendering
+- Uses argument-based JavaScript dispatch on macOS 11 and newer; macOS 10.15 uses the escaped-source fallback
 - AppKit for window management
 - NSMenu for native menus
 

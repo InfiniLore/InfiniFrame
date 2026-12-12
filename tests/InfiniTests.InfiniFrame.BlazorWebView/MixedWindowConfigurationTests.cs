@@ -1,9 +1,14 @@
+// ---------------------------------------------------------------------------------------------------------------------
+// Imports
+// ---------------------------------------------------------------------------------------------------------------------
 using InfiniFrame;
 using InfiniFrame.Application;
 using InfiniFrame.BlazorWebView;
 
 namespace InfiniTests.InfiniFrame.BlazorWebView;
-
+// ---------------------------------------------------------------------------------------------------------------------
+// Code
+// ---------------------------------------------------------------------------------------------------------------------
 [NotInParallelInfiniTests]
 public sealed class MixedWindowConfigurationTests {
     [Test]
@@ -11,7 +16,7 @@ public sealed class MixedWindowConfigurationTests {
     [Timeout(60_000)]
     public async Task BlazorWebView_CanTargetOneWindowAlongsidePlainHtml(CancellationToken ct = default) {
         // Arrange & Act
-        if ((!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS()) || Environment.Version.Major < 10) return;
+        if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS() || Environment.Version.Major < 10) return;
 
         await using InfiniFrameApplication application = InfiniFrameApplication.CreateBuilder()
             .WithWindow("blazor", builder => builder.SetTitle("Blazor"))

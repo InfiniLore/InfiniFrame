@@ -2,8 +2,7 @@
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
 using System.Text.Json;
-using InfiniFrame;
-using InfiniFrame.Window.Features.WebMessaging.Handlers;
+using InfiniTests.InfiniFrame.Window.Features.WebMessaging.Handlers.TestHelpers;
 
 namespace InfiniTests.InfiniFrame.Window.Features.WebMessaging.Handlers;
 // ---------------------------------------------------------------------------------------------------------------------
@@ -193,12 +192,4 @@ public class WindowFeatureWebMessageDispatcherBaseTests {
         return document.RootElement.Clone();
     }
 
-    private sealed class TestDispatcher : WindowFeatureWebMessageDispatcherBase<object> {
-        public override string FeatureName => "test";
-
-        protected override object SelectFeature(IInfiniFrameWindowFeatures features) => new object();
-
-        public static T TestRequired<T>(JsonElement? args, string name) => Required<T>(args, name);
-        public static T TestArg<T>(JsonElement? args, string name, T fallback) => Arg(args, name, fallback);
-    }
 }

@@ -4,11 +4,6 @@ name: "Shared: linux/dotnet-pack"
 on:
     workflow_call:
         inputs:
-            checkout_ref:
-                description: 'Git ref to checkout (optional)'
-                type: string
-                required: false
-                default: ''
             target_sha:
                 description: 'Commit SHA used for status/check updates'
                 type: string
@@ -43,7 +38,7 @@ jobs:
             -   name: Checkout
                 uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
                 with:
-                    ref: ${{ inputs.checkout_ref != '' && inputs.checkout_ref || env.TARGET_SHA }}
+                    ref: ${{ github.sha }}
                     fetch-depth: 1
 
             -   name: Download Testing Native Build Artifacts
@@ -175,10 +170,11 @@ jobs:
                     echo "Inspecting package: $PACKAGE"
 
                     DLL_PATH="runtimes/win-x64/native/InfiniFrame.Native.dll"
+                    CONTENTS="$(unzip -Z1 "$PACKAGE")"
 
-                    if ! unzip -l "$PACKAGE" | grep -q "$DLL_PATH"; then
-                        echo "❌ Missing $DLL_PATH in package"
-                        exit 1
+                    if ! grep -Fqx -- "$DLL_PATH" <<< "$CONTENTS"; then
+                      echo "❌ Missing $DLL_PATH in package"
+                      exit 1
                     fi
 
                     mkdir -p ./tmp/native-check

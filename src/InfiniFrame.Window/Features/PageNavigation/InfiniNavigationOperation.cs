@@ -5,6 +5,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using InfiniFrame.NativeBridge;
 using InfiniFrame.NativeBridge.NativeHandles;
+using InfiniFrame.Utilities;
 using Microsoft.Extensions.Logging;
 
 namespace InfiniFrame.Window.Features.PageNavigation;
@@ -14,7 +15,7 @@ namespace InfiniFrame.Window.Features.PageNavigation;
 internal sealed class InfiniNavigationOperation {
     private const int NativeOperationResultSuperseded = 5;
     private static long _nextId;
-    private static readonly InfiniFrameNative.OperationCompletedCallback CompletionCallback = Complete;
+    private static readonly OperationCompletedCallback CompletionCallback = Complete;
     private readonly CancellationToken _cancellationToken;
     private readonly TaskCompletionSource<NavigationResult> _completion =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -111,7 +112,7 @@ internal sealed class InfiniNavigationOperation {
         catch (ObjectDisposedException) {
             Finish(new NavigationResult(Id, NavigationStatus.WindowClosed, _uri));
         }
-        catch (Exception exception) {
+        catch (Exception exception) when (ExceptionsUtility.IsNonFatalException(exception)) {
             _logger.LogError(exception, "Navigation {OperationId} failed to start", Id);
             Finish(new NavigationResult(Id, NavigationStatus.Failed, _uri, FailureReason: exception.Message));
         }

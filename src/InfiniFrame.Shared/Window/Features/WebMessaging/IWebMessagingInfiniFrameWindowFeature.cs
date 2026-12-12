@@ -27,6 +27,18 @@ public interface IWebMessagingInfiniFrameWindowFeature {
     ValueTask SendWebMessageAsync(string message, CancellationToken ct = default);
 
     /// <summary>
+    ///     Sends raw UTF-8 text through the raw chunk transport without creating a JSON envelope or
+    ///     base64-encoding the text.
+    /// </summary>
+    /// <param name="message">The complete application-framed text message.</param>
+    void SendWebMessageText(string message);
+
+    /// <summary>Asynchronously submits raw UTF-8 text through the raw chunk transport.</summary>
+    /// <param name="message">The complete application-framed text message.</param>
+    /// <param name="ct">A cancellation token to cancel local submission.</param>
+    ValueTask SendWebMessageTextAsync(string message, CancellationToken ct = default);
+
+    /// <summary>
     ///     Sends an InfiniFrame envelope and waits until the JavaScript message router acknowledges receipt.
     /// </summary>
     /// <param name="message">The message to send as a string.</param>

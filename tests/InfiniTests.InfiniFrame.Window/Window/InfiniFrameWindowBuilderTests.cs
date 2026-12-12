@@ -1,10 +1,15 @@
+// ---------------------------------------------------------------------------------------------------------------------
+// Imports
+// ---------------------------------------------------------------------------------------------------------------------
 using FluentValidation;
 using InfiniFrame.Window;
 using InfiniFrame.Window.Builder;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace InfiniTests.InfiniFrame.Window;
-
+// ---------------------------------------------------------------------------------------------------------------------
+// Code
+// ---------------------------------------------------------------------------------------------------------------------
 public sealed class InfiniFrameWindowBuilderTests {
     [Test]
     public async Task Build_InvalidParametersAreRejectedBeforeWindowResolution(CancellationToken ct = default) {

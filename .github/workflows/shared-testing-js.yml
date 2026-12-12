@@ -4,11 +4,6 @@ name: "Shared: js"
 on:
     workflow_call:
         inputs:
-            checkout_ref:
-                description: 'Git ref to checkout (optional)'
-                type: string
-                required: false
-                default: ''
             target_sha:
                 description: 'Commit SHA used for status/check updates'
                 type: string
@@ -33,7 +28,7 @@ jobs:
             -   name: Checkout
                 uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
                 with:
-                    ref: ${{ inputs.checkout_ref != '' && inputs.checkout_ref || env.TARGET_SHA }}
+                    ref: ${{ github.sha }}
 
             -   name: Setup Node
                 id: versions

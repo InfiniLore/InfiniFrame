@@ -30,12 +30,14 @@ public partial class InfiniFrameNative {
         IntPtr instance,
         in InfiniFrameNativeApplicationParameters parameters
     ) {
-        var marshaller = new InfiniFrameNativeApplicationParametersMarshaller.ManagedToUnmanagedIn();
+        var marshaller = new InfiniFrameNativeApplicationParametersManagedToUnmanagedIn();
         marshaller.FromManaged(parameters);
         IntPtr unmanagedPtr = IntPtr.Zero;
 
         try {
-            unmanagedPtr = Marshal.AllocHGlobal(Marshal.SizeOf<InfiniFrameNativeApplicationParametersMarshaller.Unmanaged>());
+            unmanagedPtr = Marshal.AllocHGlobal(
+                Marshal.SizeOf<InfiniFrameNativeApplicationParametersUnmanaged>()
+            );
             Marshal.StructureToPtr(marshaller.ToUnmanaged(), unmanagedPtr, false);
             return ApplicationConfigureNative(instance, unmanagedPtr);
         }
@@ -81,13 +83,15 @@ public partial class InfiniFrameNative {
         in InfiniFrameNativeWindowParameters parameters,
         out IntPtr value
     ) {
-        var marshaller = new InfiniFrameNativeWindowParametersMarshaller.ManagedToUnmanagedIn();
+        var marshaller = new InfiniFrameNativeWindowParametersManagedToUnmanagedIn();
         marshaller.FromManaged(parameters);
         var unmanaged = marshaller.ToUnmanaged();
         IntPtr unmanagedPtr = IntPtr.Zero;
 
         try {
-            unmanagedPtr = Marshal.AllocHGlobal(Marshal.SizeOf<InfiniFrameNativeWindowParametersMarshaller.Unmanaged>());
+            unmanagedPtr = Marshal.AllocHGlobal(
+                Marshal.SizeOf<InfiniFrameNativeWindowParametersUnmanaged>()
+            );
             Marshal.StructureToPtr(unmanaged, unmanagedPtr, false);
             return ConstructorNative(unmanagedPtr, out value);
         }

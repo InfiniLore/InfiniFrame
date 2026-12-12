@@ -1,7 +1,9 @@
 ﻿// ---------------------------------------------------------------------------------------------------------------------
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
+using System.Text;
 using InfiniFrame;
+using InfiniFrame.Js.Interop;
 using InfiniFrame.Window.Features.WebMessaging;
 using InfiniTests.Substitutes;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -61,6 +63,48 @@ public class SendWebMessageTests {
         // Assert
         await Assert.That(sendOversizedMessage)
             .Throws<ArgumentOutOfRangeException>();
+        await Assert.That(windowUtility.GetSentMessagesSnapshot()).IsEmpty();
+    }
+
+    [Test]
+    public async Task RawMessageChunkProtocol_CreatesBoundedUtf8Frames() {
+        // Arrange
+        string message = $"ck:http\n{{\"method\":\"POST\"}}\n{string.Concat(Enumerable.Repeat("🙂é", 40_000))}";
+
+        // Act
+        IReadOnlyList<string> frames = RawMessageChunkProtocol.CreateFrames(
+            message,
+            WebMessageSizeLimits.DefaultSizeBytes
+        );
+
+        // Assert
+        await Assert.That(frames.Count).IsGreaterThan(1);
+        foreach (string frame in frames) {
+            await Assert.That(frame.StartsWith(RawMessageChunkProtocol.Prefix, StringComparison.Ordinal)).IsTrue();
+            await Assert.That(Encoding.UTF8.GetByteCount(frame)).IsLessThanOrEqualTo(
+                RawMessageChunkProtocol.MaximumFrameSizeBytes
+            );
+            await Assert.That(frame.Contains("\"data\"", StringComparison.Ordinal)).IsFalse();
+        }
+    }
+
+    [Test]
+    public async Task SendWebMessageText_RejectsMessagesBeyondPerWindowLimit() {
+        // Arrange
+        var windowUtility = new RecordingInfiniFrameWindowSubstitute();
+        int maximumBytes = WebMessageSizeLimits.MinimumSizeBytes;
+        var feature = new WebMessagingInfiniFrameWindowFeature(
+            windowUtility.Window,
+            NullLogger<WebMessagingInfiniFrameWindowFeature>.Instance,
+            maximumBytes
+        );
+        string oversizedMessage = new('x', maximumBytes + 1);
+
+        // Act
+        Action sendOversizedMessage = () => feature.SendWebMessageText(oversizedMessage);
+
+        // Assert
+        await Assert.That(sendOversizedMessage).Throws<ArgumentOutOfRangeException>();
         await Assert.That(windowUtility.GetSentMessagesSnapshot()).IsEmpty();
     }
 }

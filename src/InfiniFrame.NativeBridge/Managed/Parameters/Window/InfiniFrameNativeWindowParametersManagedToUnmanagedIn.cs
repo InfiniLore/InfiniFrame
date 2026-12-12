@@ -1,0 +1,235 @@
+// ---------------------------------------------------------------------------------------------------------------------
+// Imports
+// ---------------------------------------------------------------------------------------------------------------------
+using System.Diagnostics.CodeAnalysis;
+using System.Runtime.InteropServices;
+using InfiniFrame.NativeBridge.Delegates;
+
+namespace InfiniFrame.NativeBridge.Parameters.Window;
+// ---------------------------------------------------------------------------------------------------------------------
+// Code
+// ---------------------------------------------------------------------------------------------------------------------
+/// <summary>
+///     Marshals managed <see cref="InfiniFrameNativeWindowParameters" /> to the native
+///     <see cref="InfiniFrameNativeWindowParametersUnmanaged" /> layout.
+/// </summary>
+[SuppressMessage("ReSharper", "NotAccessedField.Local")]
+internal ref struct InfiniFrameNativeWindowParametersManagedToUnmanagedIn {
+    private InfiniFrameNativeWindowParametersUnmanaged _unmanaged;
+
+    // Retained delegate references to prevent GC during native constructor call.
+    private Delegate? _closingHandler;
+    private Delegate? _closedHandler;
+    private Delegate? _focusInHandler;
+    private Delegate? _focusOutHandler;
+    private Delegate? _resizedHandler;
+    private Delegate? _maximizedHandler;
+    private Delegate? _restoredHandler;
+    private Delegate? _minimizedHandler;
+    private Delegate? _movedHandler;
+    private Delegate? _webMessageReceivedHandler;
+    private Delegate? _debugEventHandler;
+    private Delegate? _webResourceRequestedHandler;
+    private Delegate? _navigationStartingHandler;
+    private Delegate? _fileDroppedHandler;
+
+    /// <summary>
+    ///     Copies all values from the managed source into the unmanaged representation.
+    /// </summary>
+    /// <param name="managed">The managed parameters source.</param>
+    public void FromManaged(InfiniFrameNativeWindowParameters managed) {
+        // Retain delegate references to prevent GC during native constructor call.
+        _closingHandler = managed.ClosingHandler;
+        _closedHandler = managed.ClosedHandler;
+        _focusInHandler = managed.FocusInHandler;
+        _focusOutHandler = managed.FocusOutHandler;
+        _resizedHandler = managed.ResizedHandler;
+        _maximizedHandler = managed.MaximizedHandler;
+        _restoredHandler = managed.RestoredHandler;
+        _minimizedHandler = managed.MinimizedHandler;
+        _movedHandler = managed.MovedHandler;
+        _webMessageReceivedHandler = managed.WebMessageReceivedHandler;
+        _debugEventHandler = managed.DebugEventHandler;
+        _webResourceRequestedHandler = managed.CustomSchemeHandler;
+        _navigationStartingHandler = managed.NavigationStartingHandler;
+        _fileDroppedHandler = managed.FileDroppedHandler;
+
+        _unmanaged = new InfiniFrameNativeWindowParametersUnmanaged {
+            // Content strings
+            StartString = ToUtf8Ptr(managed.StartString),
+            StartUrl = ToUtf8Ptr(managed.StartUrl),
+
+            // Window identity strings
+            Title = ToUtf8Ptr(managed.Title),
+            WindowIconFile = ToUtf8Ptr(managed.WindowIconFile),
+            TemporaryFilesPath = ToUtf8Ptr(managed.TemporaryFilesPath),
+            UserAgent = ToUtf8Ptr(managed.UserAgent),
+            BrowserControlInitParameters = ToUtf8Ptr(managed.BrowserControlInitParameters),
+            DefaultNotificationIcon = ToUtf8Ptr(managed.DefaultNotificationIcon),
+
+            // Runtime configuration
+            RemoteDebuggingPort = managed.RemoteDebuggingPort,
+
+            // Parent window
+            NativeParent = managed.NativeParent,
+            ApplicationInstance = managed.ApplicationInstance,
+
+            // Event callbacks
+            ClosingHandler = ToFunctionPtr(managed.ClosingHandler),
+            ClosedHandler = ToFunctionPtr(managed.ClosedHandler),
+            FocusInHandler = ToFunctionPtr(managed.FocusInHandler),
+            FocusOutHandler = ToFunctionPtr(managed.FocusOutHandler),
+            ResizedHandler = ToFunctionPtr(managed.ResizedHandler),
+            MaximizedHandler = ToFunctionPtr(managed.MaximizedHandler),
+            RestoredHandler = ToFunctionPtr(managed.RestoredHandler),
+            MinimizedHandler = ToFunctionPtr(managed.MinimizedHandler),
+            MovedHandler = ToFunctionPtr(managed.MovedHandler),
+            WebMessageReceivedHandler = ToFunctionPtr(managed.WebMessageReceivedHandler),
+            DebugEventHandler = ToFunctionPtr(managed.DebugEventHandler),
+
+            // Custom scheme support
+            CustomSchemeNames0 = GetCustomSchemeName(managed.CustomSchemeNames, 0),
+            CustomSchemeNames1 = GetCustomSchemeName(managed.CustomSchemeNames, 1),
+            CustomSchemeNames2 = GetCustomSchemeName(managed.CustomSchemeNames, 2),
+            CustomSchemeNames3 = GetCustomSchemeName(managed.CustomSchemeNames, 3),
+            CustomSchemeNames4 = GetCustomSchemeName(managed.CustomSchemeNames, 4),
+            CustomSchemeNames5 = GetCustomSchemeName(managed.CustomSchemeNames, 5),
+            CustomSchemeNames6 = GetCustomSchemeName(managed.CustomSchemeNames, 6),
+            CustomSchemeNames7 = GetCustomSchemeName(managed.CustomSchemeNames, 7),
+            CustomSchemeNames8 = GetCustomSchemeName(managed.CustomSchemeNames, 8),
+            CustomSchemeNames9 = GetCustomSchemeName(managed.CustomSchemeNames, 9),
+            CustomSchemeNames10 = GetCustomSchemeName(managed.CustomSchemeNames, 10),
+            CustomSchemeNames11 = GetCustomSchemeName(managed.CustomSchemeNames, 11),
+            CustomSchemeNames12 = GetCustomSchemeName(managed.CustomSchemeNames, 12),
+            CustomSchemeNames13 = GetCustomSchemeName(managed.CustomSchemeNames, 13),
+            CustomSchemeNames14 = GetCustomSchemeName(managed.CustomSchemeNames, 14),
+            CustomSchemeNames15 = GetCustomSchemeName(managed.CustomSchemeNames, 15),
+            CustomSchemeRegistrationOptionsJson = ToUtf8Ptr(managed.CustomSchemeRegistrationOptionsJson),
+            CustomSchemeHandler = ToFunctionPtr(managed.CustomSchemeHandler),
+            NavigationStartingHandler = ToFunctionPtr(managed.NavigationStartingHandler),
+
+            // Drag-and-drop
+            DragDropHandler = ToFunctionPtr(managed.FileDroppedHandler),
+            DragDropEnabled = ToByte(managed.DragDropEnabled),
+
+            // Window geometry
+            Left = managed.Left,
+            Top = managed.Top,
+            Width = managed.Width,
+            Height = managed.Height,
+            Zoom = managed.Zoom,
+            MinWidth = managed.MinWidth,
+            MinHeight = managed.MinHeight,
+            MaxWidth = managed.MaxWidth,
+            MaxHeight = managed.MaxHeight,
+
+            // Behavior flags
+            CenterOnInitialize = ToByte(managed.CenterOnInitialize),
+            Chromeless = ToByte(managed.Chromeless),
+            Transparent = ToByte(managed.Transparent),
+            ContextMenuEnabled = ToByte(managed.ContextMenuEnabled),
+            ZoomEnabled = ToByte(managed.ZoomEnabled),
+            DevToolsEnabled = ToByte(managed.DevToolsEnabled),
+            WebInspectorEnabled = ToByte(managed.WebInspectorEnabled),
+            FullScreen = ToByte(managed.FullScreen),
+            Maximized = ToByte(managed.Maximized),
+            Minimized = ToByte(managed.Minimized),
+            Resizable = ToByte(managed.Resizable),
+            Topmost = ToByte(managed.Topmost),
+            UseOsDefaultLocation = ToByte(managed.UseOsDefaultLocation),
+            UseOsDefaultSize = ToByte(managed.UseOsDefaultSize),
+            GrantBrowserPermissions = ToByte(managed.GrantBrowserPermissions),
+            MediaAutoplayEnabled = ToByte(managed.MediaAutoplayEnabled),
+            FileSystemAccessEnabled = ToByte(managed.FileSystemAccessEnabled),
+            WebSecurityEnabled = ToByte(managed.WebSecurityEnabled),
+            JavascriptClipboardAccessEnabled = ToByte(managed.JavascriptClipboardAccessEnabled),
+            MediaStreamEnabled = ToByte(managed.MediaStreamEnabled),
+            SmoothScrollingEnabled = ToByte(managed.SmoothScrollingEnabled),
+            IgnoreCertificateErrorsEnabled = ToByte(managed.IgnoreCertificateErrorsEnabled),
+            StatusBarEnabled = ToByte(managed.StatusBarEnabled),
+            BrowserShortcutsEnabled = ToByte(managed.BrowserShortcutsEnabled),
+            NotificationsEnabled = ToByte(managed.NotificationsEnabled),
+
+            // Background color
+            BackgroundColorR = managed.BackgroundColorR,
+            BackgroundColorG = managed.BackgroundColorG,
+            BackgroundColorB = managed.BackgroundColorB,
+            BackgroundColorA = managed.BackgroundColorA,
+
+            // Menu
+            MenuBarJson = ToUtf8Ptr(managed.MenuBarJson),
+
+            // ABI version
+            Size = managed.Size
+        };
+    }
+
+    /// <summary>
+    ///     Returns the populated unmanaged representation.
+    /// </summary>
+    /// <returns>The <see cref="InfiniFrameNativeWindowParametersUnmanaged" /> instance.</returns>
+    public InfiniFrameNativeWindowParametersUnmanaged ToUnmanaged() => _unmanaged;
+
+    /// <summary>
+    ///     Frees CoTaskMem-allocated string pointers marshaled to the unmanaged struct.
+    /// </summary>
+    public void Free() {
+        // CustomSchemeNames are unmanaged HGlobal pointers allocated by managed builders.
+        // Their lifetime is owned by the managed window initialization flow, not by this marshaller.
+        Marshal.FreeCoTaskMem(_unmanaged.StartString);
+        Marshal.FreeCoTaskMem(_unmanaged.StartUrl);
+        Marshal.FreeCoTaskMem(_unmanaged.Title);
+        Marshal.FreeCoTaskMem(_unmanaged.WindowIconFile);
+        Marshal.FreeCoTaskMem(_unmanaged.TemporaryFilesPath);
+        Marshal.FreeCoTaskMem(_unmanaged.UserAgent);
+        Marshal.FreeCoTaskMem(_unmanaged.BrowserControlInitParameters);
+        Marshal.FreeCoTaskMem(_unmanaged.DefaultNotificationIcon);
+        Marshal.FreeCoTaskMem(_unmanaged.CustomSchemeRegistrationOptionsJson);
+        Marshal.FreeCoTaskMem(_unmanaged.MenuBarJson);
+
+        // Release retained delegate references to allow GC.
+        _closingHandler = null;
+        _closedHandler = null;
+        _focusInHandler = null;
+        _focusOutHandler = null;
+        _resizedHandler = null;
+        _maximizedHandler = null;
+        _restoredHandler = null;
+        _minimizedHandler = null;
+        _movedHandler = null;
+        _webMessageReceivedHandler = null;
+        _debugEventHandler = null;
+        _webResourceRequestedHandler = null;
+        _navigationStartingHandler = null;
+        _fileDroppedHandler = null;
+    }
+
+    private static byte ToByte(bool value) => value ? (byte)1 : (byte)0;
+
+    private static IntPtr ToUtf8Ptr(string? value) => value is null
+        ? IntPtr.Zero
+        : Marshal.StringToCoTaskMemUTF8(value);
+
+    private static IntPtr ToFunctionPtr(Delegate? callback) => callback is null
+        ? IntPtr.Zero
+        : callback switch {
+            CppClosedCallback closed => Marshal.GetFunctionPointerForDelegate(closed),
+            CppClosingCallback closing => Marshal.GetFunctionPointerForDelegate(closing),
+            CppFocusInCallback focusIn => Marshal.GetFunctionPointerForDelegate(focusIn),
+            CppFocusOutCallback focusOut => Marshal.GetFunctionPointerForDelegate(focusOut),
+            CppMaximizedCallback maximized => Marshal.GetFunctionPointerForDelegate(maximized),
+            CppMinimizedCallback minimized => Marshal.GetFunctionPointerForDelegate(minimized),
+            CppMovedCallback moved => Marshal.GetFunctionPointerForDelegate(moved),
+            CppResizedCallback resized => Marshal.GetFunctionPointerForDelegate(resized),
+            CppRestoredCallback restored => Marshal.GetFunctionPointerForDelegate(restored),
+            CppWebMessageReceivedCallback webMessageReceived => Marshal.GetFunctionPointerForDelegate(webMessageReceived),
+            CppDebugEventCallback debugEvent => Marshal.GetFunctionPointerForDelegate(debugEvent),
+            CppWebResourceRequestedCallback webResourceRequested => Marshal.GetFunctionPointerForDelegate(webResourceRequested),
+            CppNavigationStartingCallback navigationStarting => Marshal.GetFunctionPointerForDelegate(navigationStarting),
+            CppFileDroppedCallback fileDropped => Marshal.GetFunctionPointerForDelegate(fileDropped),
+            _ => throw new ArgumentOutOfRangeException(nameof(callback), callback.GetType(), "Unsupported callback delegate type.")
+        };
+
+    private static IntPtr GetCustomSchemeName(IntPtr[]? values, int index)
+        => values is not null && values.Length > index ? values[index] : IntPtr.Zero;
+}

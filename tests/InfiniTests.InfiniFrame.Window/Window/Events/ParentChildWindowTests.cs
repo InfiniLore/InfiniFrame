@@ -78,11 +78,11 @@ public class ParentChildWindowTests {
             }, ct)) {
             childHost = childUtility.Window.WindowHandle;
             childUtility.Window.Close();
-            childUtility.Window.WaitForClose();
+            await childUtility.Window.WaitForCloseAsync(ct);
         }
 
         parent.Close();
-        parent.WaitForClose();
+        await parent.WaitForCloseAsync(ct);
         using var replacement = InfiniFrameTestWindow.Create(ct);
         // Assert
         await Assert.That(replacement.Window.WindowHandle).IsEqualTo(childHost);

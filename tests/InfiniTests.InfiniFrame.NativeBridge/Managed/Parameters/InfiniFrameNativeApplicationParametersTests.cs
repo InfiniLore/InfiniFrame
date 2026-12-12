@@ -7,7 +7,7 @@ using InfiniFrame.NativeBridge.Parameters.Application;
 
 namespace InfiniTests.InfiniFrame.NativeBridge.Managed.Parameters;
 // ---------------------------------------------------------------------------------------------------------------------
-// Imports
+// Code
 // ---------------------------------------------------------------------------------------------------------------------
 public sealed class InfiniFrameNativeApplicationParametersTests {
     [Test]

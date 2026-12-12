@@ -26,4 +26,6 @@ export interface InfiniFrameSetup {
 	blazorCustomElementsPatchInitialized: boolean;
 	/** Whether custom element definitions have been registered. */
 	customElementsInitialized: boolean;
+	/** Whether the opt-in in-process WebSocket tunnel receiver has been installed. */
+	inProcessWebSocketTunnelSupportInitialized?: boolean;
 }

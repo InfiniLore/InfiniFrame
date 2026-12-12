@@ -128,6 +128,75 @@ window.infiniframe.host.receiveCallback(function(message) {
 });
 ```
 
+`receiveCallback` is the raw host-to-page subscription API. Every registered
+callback receives the complete message string after InfiniFrame reassembles any
+transport chunks; intermediate chunk frames are not exposed. Multiple
+callbacks may subscribe, and the registration currently lasts for the page
+lifetime (there is no public unsubscribe API).
+
+Raw non-envelope strings are still delivered to `receiveCallback` subscribers.
+InfiniFrame's built-in named-message router separately accepts only valid
+versioned envelopes, so it silently ignores non-envelope or malformed messages
+without invoking a named handler. This is the host-to-page behavior; the
+JavaScript-to-host validation and logging behavior is described above.
+
+### Raw text messages
+
+Use the raw-text APIs when an application already owns its message format and
+does not want InfiniFrame to wrap the payload in a JSON envelope:
+
+```js
+window.infiniframe.host.postText(
+    'ck:http\n{"method":"POST"}\n{"value":42}'
+);
+```
+
+Register a raw handler in C#:
+
+```csharp
+window.RegisterRawWebMessageReceivedHandler((window, message, origin) => {
+    // Parse the application-defined header and payload here.
+});
+```
+
+The reverse direction uses `SendWebMessageText`; the page receives the complete
+text through `receiveCallback`:
+
+```csharp
+window.SendWebMessageText("ck:http\n{\"status\":200}\n{\"value\":42}");
+```
+
+These APIs preserve the text payload without base64 encoding or envelope
+wrapping. InfiniFrame may divide large messages into bounded transport frames;
+frames are reassembled before delivery, and the configured per-window message
+size limit still applies. `postData` and `SendWebMessage` retain their existing
+envelope/routing behavior.
+
+The raw-text APIs accept UTF-8 text strings, not binary buffers. To send binary
+data, encode it explicitly in the application (for example, as base64) and
+decode it in the receiving handler; InfiniFrame does not perform binary
+conversion.
+
+To compare legacy nested-envelope framing with raw-text framing, run
+`npm run bench:raw-messaging` from `src/InfiniFrame.Js`. It reports frame count,
+UTF-8 wire bytes, and average JavaScript create/reassemble time for representative
+64 KiB, 1 MiB, and 8 MiB request payloads. The .NET host-side counterpart runs as
+`RawMessageFramingBenchmarkTests` in the `InfiniTests.InfiniFrame.Js` suite and
+reports framing and reassembly times for the same payload sizes. These timings
+are diagnostic and machine-dependent; the benchmark also verifies byte-for-byte
+reassembly and reports the transport size difference.
+
+To measure the envelope router's non-envelope fast path, run
+`npm run bench:envelope-router` from `src/InfiniFrame.Js`. It compares per-message
+routing time and the UTF-8 byte-array allocation avoided for 1 MiB and 8 MiB raw
+messages. The routed result is checked to remain unchanged; benchmark timings are
+informational rather than pass/fail thresholds.
+
+On Linux, this dispatch path requires WebKitGTK 2.40 or newer (the supported
+WebKitGTK 6.0 development package satisfies this requirement). WKWebView uses
+argument-based dispatch on macOS 11 and newer; macOS 10.15 remains supported
+through the existing JSON-escaped evaluation fallback.
+
 ### Sending from JavaScript to C#
 
 ```js

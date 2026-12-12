@@ -16,12 +16,12 @@ public sealed class InteropMessageChunkProtocolTests {
         string payload = string.Concat(Enumerable.Repeat("InfiniFrame-🙂-", 60_000));
         string envelope = $"{{\"id\":\"large\",\"command\":\"Post\",\"version\":2,\"data\":\"{payload}\"}}";
         IReadOnlyList<string> frames = InteropMessageChunkProtocol.CreateFrames(envelope);
-        var reassembler = new InteropMessageChunkProtocol.Reassembler();
+        var reassembler = new InteropMessageChunkReassembler();
         string? reassembled = null;
 
         // Act
         foreach (string frame in frames.Reverse()) {
-            InteropMessageChunkProtocol.ChunkResult result = reassembler.Add(
+            InteropMessageChunkResult result = reassembler.Add(
                 frame,
                 WebMessageSizeLimits.DefaultSizeBytes,
                 "https://example.test");
@@ -47,10 +47,10 @@ public sealed class InteropMessageChunkProtocolTests {
         // Arrange
         string message = new('x', WebMessageSizeLimits.MinimumSizeBytes + 1);
         IReadOnlyList<string> frames = InteropMessageChunkProtocol.CreateFrames(message);
-        var reassembler = new InteropMessageChunkProtocol.Reassembler();
+        var reassembler = new InteropMessageChunkReassembler();
 
         // Act
-        InteropMessageChunkProtocol.ChunkResult result = reassembler.Add(
+        InteropMessageChunkResult result = reassembler.Add(
             frames[0],
             WebMessageSizeLimits.MinimumSizeBytes,
             "https://example.test");
@@ -63,11 +63,11 @@ public sealed class InteropMessageChunkProtocolTests {
     [Test]
     public async Task Reassembler_RejectsMalformedChunkFrame() {
         // Arrange
-        var reassembler = new InteropMessageChunkProtocol.Reassembler();
+        var reassembler = new InteropMessageChunkReassembler();
         string malformedFrame = InteropMessageChunkProtocol.Prefix + "{not-json";
 
         // Act
-        InteropMessageChunkProtocol.ChunkResult result = reassembler.Add(
+        InteropMessageChunkResult result = reassembler.Add(
             malformedFrame,
             WebMessageSizeLimits.DefaultSizeBytes,
             "https://example.test");
@@ -80,12 +80,12 @@ public sealed class InteropMessageChunkProtocolTests {
     [Test]
     public async Task Reassembler_RejectsFramesOverNativeTransportLimit() {
         // Arrange
-        var reassembler = new InteropMessageChunkProtocol.Reassembler();
+        var reassembler = new InteropMessageChunkReassembler();
         string oversizedFrame = InteropMessageChunkProtocol.Prefix
             + new string('x', InteropMessageChunkProtocol.MaximumFrameSizeBytes);
 
         // Act
-        InteropMessageChunkProtocol.ChunkResult result = reassembler.Add(
+        InteropMessageChunkResult result = reassembler.Add(
             oversizedFrame,
             WebMessageSizeLimits.DefaultSizeBytes,
             "https://example.test");

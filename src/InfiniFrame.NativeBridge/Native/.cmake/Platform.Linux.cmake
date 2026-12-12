@@ -28,6 +28,9 @@ function(infiniframe_configure_linux_target target_name common_sources test_sour
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(GTK4 REQUIRED IMPORTED_TARGET gtk4)
     pkg_check_modules(WEBKIT6 REQUIRED IMPORTED_TARGET webkitgtk-6.0)
+    if (WEBKIT6_VERSION VERSION_LESS "2.40")
+        message(FATAL_ERROR "Argument-based WebKit JavaScript calls require WebKitGTK 2.40 or newer.")
+    endif ()
     pkg_check_modules(LIBNOTIFY REQUIRED IMPORTED_TARGET libnotify)
     # X11 is an intentional, non-optional build dependency (migration requirement):
     # window positioning, max-size hints, work-area queries and the keep-above hint

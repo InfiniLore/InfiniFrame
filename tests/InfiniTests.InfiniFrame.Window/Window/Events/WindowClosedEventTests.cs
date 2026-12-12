@@ -16,12 +16,12 @@ public class WindowClosedEventTests {
         int firstClosed = 0;
         using (var first = InfiniFrameTestWindow.Create(builder: builder => builder.RegisterWindowClosedHandler(_ => firstClosed++), ct)) {
             first.Window.Close();
-            first.Window.WaitForClose();
+            await first.Window.WaitForCloseAsync(ct);
         }
 
         using var second = InfiniFrameTestWindow.Create(ct);
         second.Window.Close();
-        second.Window.WaitForClose();
+        await second.Window.WaitForCloseAsync(ct);
         // Assert
         await Assert.That(firstClosed).IsEqualTo(1);
     }

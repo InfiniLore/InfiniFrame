@@ -14,8 +14,8 @@ namespace InfiniFrame.Window.Features.Invoke;
 // ---------------------------------------------------------------------------------------------------------------------
 internal sealed class InfiniDispatchOperation : IDisposable {
     private static long _nextOperationId;
-    private static readonly InfiniFrameNative.ContextAction InvokeCallback = Invoke;
-    private static readonly InfiniFrameNative.OperationCompletedCallback CompletionCallback = Complete;
+    private static readonly ContextAction InvokeCallback = Invoke;
+    private static readonly OperationCompletedCallback CompletionCallback = Complete;
     private readonly Action _callback;
     private readonly CancellationToken _cancellationToken;
     private readonly TaskCompletionSource<InfiniFrameDispatchResult> _completion =
@@ -140,7 +140,7 @@ internal sealed class InfiniDispatchOperation : IDisposable {
             _logger.LogError(exception, "Native-window dispatch {OperationId} failed. WindowId={WindowId}", Id, _window.Id);
         else if (result is not InfiniFrameDispatchResult.Completed) {
             (_window as InfiniFrameWindow)?.CompleteDiagnosticOperation(
-                _diagnosticKey, result.ToString(), failureReason: exception?.Message
+                _diagnosticKey, result.ToString()
             );
         }
 

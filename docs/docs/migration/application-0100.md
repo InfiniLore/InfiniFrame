@@ -330,7 +330,7 @@ resolves its bound address after startup and trusts that origin for its selected
 windows. Custom schemes must be registered with a handler, and custom external
 origins must be explicitly trusted where appropriate. See
 [Browser security](../guides/browser-feature.md#uri-security-policy-trusted-origins)
-and [custom scheme navigation/CORS](../guides/page-navigation-feature.md#cors-and-same-origin-policy).
+and [custom scheme navigation/CORS](../guides/page-navigation-feature.md#cors-and-platform-behavior).
 
 ## Migration checklist
 

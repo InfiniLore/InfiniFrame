@@ -102,15 +102,46 @@ internal static partial class RemoteDebuggingUtility {
 
         try {
             using var client = new TcpClient();
-            IAsyncResult connect = client.BeginConnect(endpoint.Host, endpoint.Port, null, null);
-            bool signaled = connect.AsyncWaitHandle.WaitOne(TimeSpan.FromMilliseconds(500));
+            var connectCompleted = new TaskCompletionSource<Exception?>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            (TcpClient Client, TaskCompletionSource<Exception?> Completion) callbackState =
+                (client, connectCompleted);
+            client.BeginConnect(endpoint.Host, endpoint.Port, requestCallback: static asyncResult => {
+                (TcpClient Client, TaskCompletionSource<Exception?> Completion) state =
+                    ((TcpClient, TaskCompletionSource<Exception?>))asyncResult.AsyncState!;
+                Exception? connectException = null;
+                try {
+                    state.Client.EndConnect(asyncResult);
+                }
+                catch (Exception exception) when (ExceptionsUtility.IsNonFatalException(exception)) {
+                    connectException = exception;
+                }
+                finally {
+                    state.Completion.TrySetResult(connectException);
+                }
+            }, callbackState);
+
+            bool signaled = connectCompleted.Task.Wait(TimeSpan.FromMilliseconds(500));
             if (!signaled) {
                 client.Close();
+                // EndConnect must run for every BeginConnect, including probes that time out.
+                // Closing the socket completes the pending operation and signals its callback.
+                _ = connectCompleted.Task.GetAwaiter().GetResult();
                 reason = "Timed out while probing endpoint.";
                 return false;
             }
 
-            client.EndConnect(connect);
+            Exception? connectException = connectCompleted.Task.GetAwaiter().GetResult();
+            if (connectException is SocketException socketException) {
+                reason = socketException.SocketErrorCode.ToString();
+                return false;
+            }
+
+            if (connectException is not null) {
+                reason = connectException.Message;
+                return false;
+            }
+
             return client.Connected;
         }
         catch (SocketException ex) {

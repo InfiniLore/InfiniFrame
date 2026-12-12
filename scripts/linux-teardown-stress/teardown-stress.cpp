@@ -66,11 +66,16 @@ extern "C" {
 // ---------------------------------------------------------------------------------------------------------------------
 // Code
 // ---------------------------------------------------------------------------------------------------------------------
+namespace infiniframe::linux_teardown_stress::detail {
+    std::mutex g_mutex;
+    std::condition_variable g_cv;
+}
+
 namespace {
     using Clock = std::chrono::steady_clock;
 
-    std::mutex g_mutex;
-    std::condition_variable g_cv;
+    using infiniframe::linux_teardown_stress::detail::g_cv;
+    using infiniframe::linux_teardown_stress::detail::g_mutex;
     std::atomic<int> g_closedCount{0};
     std::atomic<int> g_closingCount{0};
     std::atomic<int> g_teardownCount{0};
@@ -453,32 +458,30 @@ namespace {
                 GtkWidget* row = menuBox != nullptr ? gtk_widget_get_first_child(menuBox) : nullptr;
                 if (row == nullptr)
                     return;
-                int ok = 1;
-                int index = 0;
-                for (GtkWidget* child = gtk_widget_get_first_child(row); child != nullptr;
-                     child = gtk_widget_get_next_sibling(child), index++) {
-                    if (index == 0) {
-                        if (!GTK_IS_MENU_BUTTON(child))
-                            ok = 0;
-                        const char* label = GTK_IS_MENU_BUTTON(child)
-                            ? gtk_menu_button_get_label(GTK_MENU_BUTTON(child))
-                            : nullptr;
-                        if (label == nullptr || std::strcmp(label, "File") != 0)
-                            ok = 0;
-                    } else if (index == 1) {
-                        if (!GTK_IS_BUTTON(child) || GTK_IS_MENU_BUTTON(child))
-                            ok = 0;
-                        const char* label = GTK_IS_BUTTON(child) ? gtk_button_get_label(GTK_BUTTON(child)) : nullptr;
-                        if (label == nullptr || std::strcmp(label, "Edit") != 0)
-                            ok = 0;
-                        if (gtk_widget_get_sensitive(child)) // SetMenuItemEnabled("edit", false) must sync
-                            ok = 0;
-                    } else {
+                GtkWidget* firstChild = gtk_widget_get_first_child(row);
+                GtkWidget* secondChild = firstChild != nullptr ? gtk_widget_get_next_sibling(firstChild) : nullptr;
+                GtkWidget* thirdChild = secondChild != nullptr ? gtk_widget_get_next_sibling(secondChild) : nullptr;
+                int ok = firstChild != nullptr && secondChild != nullptr && thirdChild == nullptr;
+                if (firstChild != nullptr) {
+                    if (!GTK_IS_MENU_BUTTON(firstChild))
                         ok = 0;
-                    }
+                    const char* label = GTK_IS_MENU_BUTTON(firstChild)
+                        ? gtk_menu_button_get_label(GTK_MENU_BUTTON(firstChild))
+                        : nullptr;
+                    if (label == nullptr || std::strcmp(label, "File") != 0)
+                        ok = 0;
                 }
-                if (index != 2) // [File submenu button, Edit command button]; separator skipped
-                    ok = 0;
+                if (secondChild != nullptr) {
+                    if (!GTK_IS_BUTTON(secondChild) || GTK_IS_MENU_BUTTON(secondChild))
+                        ok = 0;
+                    const char* label = GTK_IS_BUTTON(secondChild)
+                        ? gtk_button_get_label(GTK_BUTTON(secondChild))
+                        : nullptr;
+                    if (label == nullptr || std::strcmp(label, "Edit") != 0)
+                        ok = 0;
+                    if (gtk_widget_get_sensitive(secondChild)) // SetMenuItemEnabled("edit", false) must sync
+                        ok = 0;
+                }
                 g_menuRowCheck.store(ok);
             });
             std::this_thread::sleep_for(std::chrono::milliseconds(400));
@@ -569,7 +572,8 @@ namespace {
         const bool isX11 = display != nullptr && GDK_IS_X11_DISPLAY(display);
 
         int depth = 0;
-        int maxAlpha = -1;
+        uint8_t maxAlpha = 0;
+        bool initialAlphaSamplesRead = false;
         if (isX11 && widget != nullptr) {
             GdkSurface* surface = gtk_native_get_surface(GTK_NATIVE(widget));
             if (surface != nullptr) {
@@ -583,11 +587,11 @@ G_GNUC_END_IGNORE_DEPRECATIONS
                 if (xid != 0 && depth == 32) {
                     XImage* image = XGetImage(xdpy, xid, 5, 5, 40, 40, AllPlanes, ZPixmap);
                     if (image != nullptr) {
-                        maxAlpha = 0;
+                        initialAlphaSamplesRead = true;
                         for (int y = 0; y < 40; y++) {
                             for (int x = 0; x < 40; x++) {
                                 const unsigned long pixel = XGetPixel(image, x, y);
-                                const int alpha = static_cast<int>((pixel >> 24) & 0xFF);
+                                const uint8_t alpha = static_cast<uint8_t>((pixel >> 24) & 0xFF);
                                 if (alpha > maxAlpha)
                                     maxAlpha = alpha;
                             }
@@ -606,7 +610,8 @@ G_GNUC_END_IGNORE_DEPRECATIONS
         std::this_thread::sleep_for(std::chrono::milliseconds(600));
         InfiniFrameNative_GetTransparentEnabled(window, &transparentAfter);
         InfiniFrameNative_GetBackgroundColor(window, &r2, &g2, &b2, &a2);
-        int maxAlphaOpaque = -1;
+        uint8_t maxAlphaOpaque = 0;
+        bool opaqueAlphaSamplesRead = false;
         if (isX11 && widget != nullptr && depth == 32) {
             GdkSurface* surface = gtk_native_get_surface(GTK_NATIVE(widget));
             if (surface != nullptr) {
@@ -616,11 +621,11 @@ G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 G_GNUC_END_IGNORE_DEPRECATIONS
                 XImage* image = XGetImage(xdpy, xid, 5, 5, 40, 40, AllPlanes, ZPixmap);
                 if (image != nullptr) {
-                    maxAlphaOpaque = 0;
+                    opaqueAlphaSamplesRead = true;
                     for (int y = 0; y < 40; y++) {
                         for (int x = 0; x < 40; x++) {
                             const unsigned long pixel = XGetPixel(image, x, y);
-                            const int alpha = static_cast<int>((pixel >> 24) & 0xFF);
+                            const uint8_t alpha = static_cast<uint8_t>((pixel >> 24) & 0xFF);
                             if (alpha > maxAlphaOpaque)
                                 maxAlphaOpaque = alpha;
                         }
@@ -637,8 +642,8 @@ G_GNUC_END_IGNORE_DEPRECATIONS
 
         bool ok = transparent && cssClass && !transparentAfter;
         if (isX11)
-            ok = ok && depth == 32 && maxAlpha >= 0 && maxAlpha <= 8
-                && maxAlphaOpaque >= 0 && maxAlphaOpaque >= 200; // transparent pixels on, opaque pixels off
+            ok = ok && depth == 32 && initialAlphaSamplesRead && opaqueAlphaSamplesRead && maxAlpha <= 8
+                && maxAlphaOpaque >= 200; // transparent pixels on, opaque pixels off
 
         CloseOnOwner(window);
         AwaitClosed(1, kTimeoutSeconds);

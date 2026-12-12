@@ -17,7 +17,7 @@ describe("Index", () => {
 		vi.resetModules();
 	});
 
-	it("does not recreate the InfiniFrame API or resend ready when the bundle is loaded twice", async () => {
+	it("does not recreate the InfiniFrame API or resend ready when loaded twice", async () => {
 		const postMessage = vi.fn();
 		window.chrome = {
 			webview: {

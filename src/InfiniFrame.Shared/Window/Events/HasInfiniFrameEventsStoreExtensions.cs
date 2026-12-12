@@ -121,6 +121,26 @@ public static class HasInfiniFrameEventsStoreExtensions {
     }
 
     /// <summary>
+    ///     Registers a raw text-message handler. Messages sent with <c>host.postText</c> are delivered without
+    ///     envelope parsing; the handler is responsible for interpreting any application-defined framing.
+    /// </summary>
+    /// <param name="obj">The object with an events store.</param>
+    /// <param name="handler">The handler to invoke with the window, raw message, and origin.</param>
+    /// <typeparam name="T">The type of the object with an events store.</typeparam>
+    /// <returns>The same instance for chaining.</returns>
+    public static T RegisterRawWebMessageReceivedHandler<T>(
+        this T obj,
+        Action<IInfiniFrameWindow, string, string?> handler
+    ) where T : IHasInfiniFrameEventsStore {
+        ArgumentNullException.ThrowIfNull(obj);
+        ArgumentNullException.ThrowIfNull(handler);
+        obj.EventsStore.RawWebMessageReceived.Add(
+            (window, payload) => handler(window, payload.Message, payload.Origin)
+        );
+        return obj;
+    }
+
+    /// <summary>
     ///     Registers a handler for web messages that resolves a service before invocation.
     /// </summary>
     /// <param name="obj">The object with an events store.</param>
@@ -424,6 +444,11 @@ public static class HasInfiniFrameEventsStoreExtensions {
     private static void ValidateCustomSchemeOptions(CustomSchemeOptions options) {
         if (options.AllowedOrigins is null)
             throw new ArgumentException("AllowedOrigins cannot be null.", nameof(options));
+        if (options.MaximumRequestBodyBytes is <= 0)
+            throw new ArgumentOutOfRangeException(
+                nameof(options),
+                "MaximumRequestBodyBytes must be greater than zero or null."
+            );
         if (options.AllowedOrigins.Count > 64)
             throw new ArgumentOutOfRangeException(nameof(options), "No more than 64 custom-scheme origins can be allowed.");
 
@@ -433,7 +458,7 @@ public static class HasInfiniFrameEventsStoreExtensions {
                 || uri.UserInfo.Length != 0
                 || uri.Query.Length != 0
                 || uri.Fragment.Length != 0
-                || (uri.AbsolutePath.Length > 1 && uri.AbsolutePath.Trim('/') != string.Empty)) {
+                || uri.AbsolutePath.Length > 1 && uri.AbsolutePath.Trim('/') != string.Empty) {
                 throw new ArgumentException($"Allowed origin '{origin}' is not a valid origin.", nameof(options));
             }
         }

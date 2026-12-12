@@ -142,19 +142,19 @@ public class CustomSchemeResponseValidatorTests {
     }
 
     [Test]
-    public async Task ValidateBodyLength_Exactly2MB_DoesNotThrow(CancellationToken ct = default) {
+    public async Task ValidateBodyLength_Exactly256MB_DoesNotThrow(CancellationToken ct = default) {
         // Arrange
 
         // Act & Assert
-        await Assert.That(() => CustomSchemeResponseValidator.ValidateBodyLength(2L * 1024 * 1024)).ThrowsNothing();
+        await Assert.That(() => CustomSchemeResponseValidator.ValidateBodyLength(256L * 1024 * 1024)).ThrowsNothing();
     }
 
     [Test]
-    public async Task ValidateBodyLength_Exceeds2MB_ThrowsInvalidDataException(CancellationToken ct = default) {
+    public async Task ValidateBodyLength_Exceeds256MB_ThrowsInvalidDataException(CancellationToken ct = default) {
         // Arrange
 
         // Act & Assert
-        await Assert.That(() => CustomSchemeResponseValidator.ValidateBodyLength(2L * 1024 * 1024 + 1))
+        await Assert.That(() => CustomSchemeResponseValidator.ValidateBodyLength(256L * 1024 * 1024 + 1))
             .Throws<InvalidDataException>();
     }
 

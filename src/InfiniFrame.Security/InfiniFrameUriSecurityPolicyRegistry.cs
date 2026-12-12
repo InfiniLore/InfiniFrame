@@ -17,8 +17,8 @@ namespace InfiniFrame.Security;
 ///     from that builder. If the builder is collected, the associated policy entry is removed.
 /// </remarks>
 public static class InfiniFrameUriSecurityPolicyRegistry {
-    private static readonly ConditionalWeakTable<IInfiniFrameWindowBuilder, PolicyHolder> BuilderPolicies = new();
-    private static readonly ConditionalWeakTable<IInfiniFrameWindow, PolicyHolder> WindowPolicies = new();
+    private static readonly ConditionalWeakTable<IInfiniFrameWindowBuilder, InfiniFrameUriSecurityPolicyHolder> BuilderPolicies = new();
+    private static readonly ConditionalWeakTable<IInfiniFrameWindow, InfiniFrameUriSecurityPolicyHolder> WindowPolicies = new();
 
     // -----------------------------------------------------------------------------------------------------------------
     // Methods
@@ -30,7 +30,10 @@ public static class InfiniFrameUriSecurityPolicyRegistry {
     /// <returns>The current <see cref="IInfiniFrameUriSecurityPolicy" /> for the builder.</returns>
     public static IInfiniFrameUriSecurityPolicy GetForBuilder(IInfiniFrameWindowBuilder builder) {
         ArgumentNullException.ThrowIfNull(builder);
-        return BuilderPolicies.GetValue(builder, createValueCallback: static _ => new PolicyHolder()).Policy;
+        return BuilderPolicies.GetValue(
+            builder,
+            createValueCallback: static _ => new InfiniFrameUriSecurityPolicyHolder()
+        ).Policy;
     }
 
     /// <summary>
@@ -42,7 +45,10 @@ public static class InfiniFrameUriSecurityPolicyRegistry {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(configure);
 
-        PolicyHolder holder = BuilderPolicies.GetValue(builder, createValueCallback: static _ => new PolicyHolder());
+        InfiniFrameUriSecurityPolicyHolder holder = BuilderPolicies.GetValue(
+            builder,
+            createValueCallback: static _ => new InfiniFrameUriSecurityPolicyHolder()
+        );
         lock (holder) {
             var policyBuilder = new InfiniFrameUriSecurityPolicyBuilder(holder.Policy);
             configure(policyBuilder);
@@ -59,7 +65,7 @@ public static class InfiniFrameUriSecurityPolicyRegistry {
         ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(policy);
 
-        WindowPolicies.AddOrUpdate(window, new PolicyHolder(policy));
+        WindowPolicies.AddOrUpdate(window, new InfiniFrameUriSecurityPolicyHolder(policy));
     }
 
     /// <summary>
@@ -69,14 +75,8 @@ public static class InfiniFrameUriSecurityPolicyRegistry {
     /// <returns>The <see cref="IInfiniFrameUriSecurityPolicy" /> associated with the window.</returns>
     public static IInfiniFrameUriSecurityPolicy GetForWindow(IInfiniFrameWindow window) {
         ArgumentNullException.ThrowIfNull(window);
-        return WindowPolicies.TryGetValue(window, out PolicyHolder? holder)
+        return WindowPolicies.TryGetValue(window, out InfiniFrameUriSecurityPolicyHolder? holder)
             ? holder.Policy
             : InfiniFrameUriSecurityPolicy.Default;
-    }
-
-    private sealed class PolicyHolder(IInfiniFrameUriSecurityPolicy policy) {
-
-        public PolicyHolder() : this(InfiniFrameUriSecurityPolicy.Default) {}
-        public IInfiniFrameUriSecurityPolicy Policy { get; set; } = policy;
     }
 }

@@ -71,7 +71,7 @@ public sealed class InfiniFrameUriSecurityPolicy(
     public IInfiniFrameUriSecurityPolicy WithTrustedOrigins(IEnumerable<Uri> trustedOrigins) {
         ArgumentNullException.ThrowIfNull(trustedOrigins);
 
-        var mergedTrustedOrigins = new HashSet<Uri>(TrustedOrigins, OriginComparer.Instance);
+        var mergedTrustedOrigins = new HashSet<Uri>(TrustedOrigins, InfiniFrameUriOriginComparer.Instance);
         foreach (Uri trustedOrigin in trustedOrigins) {
             mergedTrustedOrigins.Add(trustedOrigin);
         }
@@ -92,7 +92,7 @@ public sealed class InfiniFrameUriSecurityPolicy(
     }
 
     private static HashSet<Uri> NormalizeTrustedOrigins(IEnumerable<Uri> trustedOrigins) {
-        var normalized = new HashSet<Uri>(OriginComparer.Instance);
+        var normalized = new HashSet<Uri>(InfiniFrameUriOriginComparer.Instance);
         foreach (Uri trustedOrigin in trustedOrigins.Where(static trustedOrigin => trustedOrigin.IsAbsoluteUri)) {
             normalized.Add(trustedOrigin);
         }
@@ -104,22 +104,4 @@ public sealed class InfiniFrameUriSecurityPolicy(
         => string.Equals(left.Scheme, right.Scheme, StringComparison.OrdinalIgnoreCase)
             && string.Equals(left.Host, right.Host, StringComparison.OrdinalIgnoreCase)
             && left.Port == right.Port;
-
-    private sealed class OriginComparer : IEqualityComparer<Uri> {
-        public static OriginComparer Instance { get; } = new();
-
-        public bool Equals(Uri? x, Uri? y) {
-            if (ReferenceEquals(x, y)) return true;
-            if (x is null || y is null) return false;
-
-            return IsSameOrigin(x, y);
-        }
-
-        public int GetHashCode(Uri obj) =>
-            HashCode.Combine(
-                obj.Scheme.ToUpperInvariant(),
-                obj.Host.ToUpperInvariant(),
-                obj.Port
-            );
-    }
 }

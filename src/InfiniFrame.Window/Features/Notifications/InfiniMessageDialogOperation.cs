@@ -15,7 +15,7 @@ namespace InfiniFrame.Window.Features.Notifications;
 // ---------------------------------------------------------------------------------------------------------------------
 internal sealed class InfiniMessageDialogOperation {
     private static long _nextId;
-    private static readonly InfiniFrameNative.OperationCompletedCallback CompletionCallback = Complete;
+    private static readonly OperationCompletedCallback CompletionCallback = Complete;
     private readonly InfiniFrameDialogButtons _buttons;
     private readonly CancellationToken _cancellationToken;
     private readonly TaskCompletionSource<InfiniFrameDialogResult> _completion =
@@ -119,7 +119,7 @@ internal sealed class InfiniMessageDialogOperation {
         catch (ObjectDisposedException) {
             // Window teardown requests cancellation for every registered dialog.
         }
-        catch (Exception exception) {
+        catch (Exception exception) when (ExceptionsUtility.IsNonFatalException(exception)) {
             _logger.LogWarning(exception, "Native message dialog cancellation for {OperationId} failed", Id);
         }
     }

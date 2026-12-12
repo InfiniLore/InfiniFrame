@@ -73,9 +73,3 @@ internal static class WindowFeatureWebMessageHandler {
         return true;
     }
 }
-
-internal readonly record struct WindowFeatureWebMessageRequest(
-    string FeatureName,
-    string Command,
-    JsonElement? Args
-);
