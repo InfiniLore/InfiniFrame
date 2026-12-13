@@ -32,6 +32,17 @@ public class InProcessWebServerIntegrationTests {
             cancellationToken: ct,
             inProcessScheme: "app",
             mapStaticAssets: false,
+            windowBuilder: builder => {
+                builder.RegisterWebMessagePostHandler(
+                    "in-process-test-ready",
+                    (_, _) => pageScriptStarted.TrySetResult()
+                );
+                // Avoid a final fetch response racing server and window teardown.
+                builder.RegisterWebMessagePostHandler(
+                    "in-process-test-result",
+                    (_, payload) => result.TrySetResult(payload)
+                );
+            },
             configureApplication: application => {
                 application.MapGet("/", async context => {
                     context.Response.ContentType = "text/html; charset=utf-8";
@@ -40,9 +51,14 @@ public class InProcessWebServerIntegrationTests {
                         <!doctype html>
                         <meta charset="utf-8">
                         <script>
+                        const post = (id, data) => window.infiniframe.host.postData({
+                            id,
+                            command: "Post",
+                            version: 2,
+                            data
+                        });
                         void (async () => {
                             try {
-                                await fetch("/_in-process-test-result?stage=started");
                                 const response = await fetch("/api/echo?mode=test", {
                                     method: "POST",
                                     headers: {
@@ -62,11 +78,12 @@ public class InProcessWebServerIntegrationTests {
                                     body: await response.text(),
                                     largeRequestLength: await largeResponse.text()
                                 };
-                                await fetch("/_in-process-test-result?payload=" + encodeURIComponent(JSON.stringify(result)));
+                                post("in-process-test-result", JSON.stringify(result));
                             } catch (error) {
-                                await fetch("/_in-process-test-result?payload=" + encodeURIComponent(JSON.stringify({ error: String(error) })));
+                                post("in-process-test-result", JSON.stringify({ error: String(error) }));
                             }
                         })();
+                        post("in-process-test-ready", true);
                         </script>
                         """,
                         context.RequestAborted
@@ -90,21 +107,6 @@ public class InProcessWebServerIntegrationTests {
                     while ((bytesRead = await context.Request.Body.ReadAsync(buffer, context.RequestAborted)) > 0)
                         totalBytes += bytesRead;
                     await context.Response.WriteAsync(totalBytes.ToString(), context.RequestAborted);
-                });
-                application.MapGet("/_in-process-test-result", context => {
-                    if (context.Request.Query["stage"] == "started") {
-                        pageScriptStarted.TrySetResult();
-                    } else {
-                        string payload = context.Request.Query["payload"].ToString();
-                        // Do not tear down TestServer while this result response is still
-                        // completing; OnCompleted runs after the in-process request drains.
-                        context.Response.OnCompleted(() => {
-                            result.TrySetResult(payload);
-                            return Task.CompletedTask;
-                        });
-                    }
-                    context.Response.StatusCode = StatusCodes.Status204NoContent;
-                    return Task.CompletedTask;
                 });
             }
         );
