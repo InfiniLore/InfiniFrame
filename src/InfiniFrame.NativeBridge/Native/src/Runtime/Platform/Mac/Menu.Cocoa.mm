@@ -56,15 +56,15 @@ namespace {
 
             std::string itemId([(NSString*)identifier UTF8String]);
             id typeValue = [obj objectForKey:@"type"];
-            const int64_t type = [typeValue respondsToSelector:@selector(longLongValue)]
+            const int64_t type = [typeValue isKindOfClass:[NSNumber class]]
                 ? [(NSNumber*)typeValue longLongValue]
                 : 0;
             id enabledValue = [obj objectForKey:@"isEnabled"];
-            const bool isEnabled = [enabledValue respondsToSelector:@selector(boolValue)]
+            const bool isEnabled = [enabledValue isKindOfClass:[NSNumber class]]
                 ? [(NSNumber*)enabledValue boolValue]
                 : true;
             id visibleValue = [obj objectForKey:@"isVisible"];
-            const bool isVisible = [visibleValue respondsToSelector:@selector(boolValue)]
+            const bool isVisible = [visibleValue isKindOfClass:[NSNumber class]]
                 ? [(NSNumber*)visibleValue boolValue]
                 : true;
             if (!isVisible)
@@ -130,6 +130,8 @@ void InfiniFrameWindow::ApplyInitMenuBar(const char* menuBarJson) {
         [m_impl->_menuActionHandler setTagToItemId:&m_impl->_menuTagToItemId];
     }
 
+    // This Cocoa-only configuration is consumed as Foundation objects, so parse it
+    // directly into those types instead of routing it through the SIMD DOM parser.
     NSData* jsonData = [[NSData alloc]
         initWithBytes:menuBarJson
         length:std::strlen(menuBarJson)];

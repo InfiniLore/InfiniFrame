@@ -92,10 +92,17 @@ public class InProcessWebServerIntegrationTests {
                     await context.Response.WriteAsync(totalBytes.ToString(), context.RequestAborted);
                 });
                 application.MapGet("/_in-process-test-result", context => {
-                    if (context.Request.Query["stage"] == "started")
+                    if (context.Request.Query["stage"] == "started") {
                         pageScriptStarted.TrySetResult();
-                    else
-                        result.TrySetResult(context.Request.Query["payload"].ToString());
+                    } else {
+                        string payload = context.Request.Query["payload"].ToString();
+                        // Do not tear down TestServer while this result response is still
+                        // completing; OnCompleted runs after the in-process request drains.
+                        context.Response.OnCompleted(() => {
+                            result.TrySetResult(payload);
+                            return Task.CompletedTask;
+                        });
+                    }
                     context.Response.StatusCode = StatusCodes.Status204NoContent;
                     return Task.CompletedTask;
                 });
