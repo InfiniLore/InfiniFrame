@@ -23,6 +23,7 @@ public class WindowRestoredEventTests {
                 eventRaised.TrySetResult(true);
             }
         }), ct);
+        await windowUtility.Window.WaitForReadyAsync(ct);
 
         windowUtility.Window.SetMaximized();
         bool maximized = await PollUtility.WaitForValueAsync(
@@ -57,6 +58,7 @@ public class WindowRestoredEventTests {
                 eventRaised.TrySetResult(true);
             }
         }), ct);
+        await windowUtility.Window.WaitForReadyAsync(ct);
 
         windowUtility.Window.SetMinimized();
         bool minimized = await PollUtility.WaitForValueAsync(

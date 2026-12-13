@@ -28,29 +28,31 @@ public class NativeByteMessagingIntegrationTests {
                 <!doctype html>
                 <meta charset="utf-8">
                 <script>
-                window.chrome.webview.addEventListener("message", async event => {
-                    if (event.data?.__infiniframeNativeBytes === true && event.data.direction === "toPage") {
-                        let fileSize = -1;
-                        let fileError = "";
-                        try {
-                            fileSize = (await event.additionalObjects?.[0]?.getFile())?.size ?? -1;
-                        } catch (error) {
-                            fileError = String(error);
-                        }
-                        window.infiniframe.host.postData({
-                            id: "native-byte-host-event",
-                            command: "Post",
-                            version: 2,
-                            data: {
-                                direction: event.data.direction,
-                                length: event.data.length,
-                                additionalObjects: event.additionalObjects?.length ?? -1,
-                                fileSize,
-                                fileError
+                if (window.chrome?.webview?.addEventListener) {
+                    window.chrome.webview.addEventListener("message", async event => {
+                        if (event.data?.__infiniframeNativeBytes === true && event.data.direction === "toPage") {
+                            let fileSize = -1;
+                            let fileError = "";
+                            try {
+                                fileSize = (await event.additionalObjects?.[0]?.getFile())?.size ?? -1;
+                            } catch (error) {
+                                fileError = String(error);
                             }
-                        });
-                    }
-                });
+                            window.infiniframe.host.postData({
+                                id: "native-byte-host-event",
+                                command: "Post",
+                                version: 2,
+                                data: {
+                                    direction: event.data.direction,
+                                    length: event.data.length,
+                                    additionalObjects: event.additionalObjects?.length ?? -1,
+                                    fileSize,
+                                    fileError
+                                }
+                            });
+                        }
+                    });
+                }
                 window.infiniframe.host.receiveBytesCallback(bytes => {
                     window.infiniframe.host.postData({
                         id: "native-byte-host-ack",
@@ -87,21 +89,26 @@ public class NativeByteMessagingIntegrationTests {
                 """;
 
         using var windowUtility = InfiniFrameTestWindow.Create(builder: builder => {
-            builder
-                .SetStartPageUrl("app://localhost/")
-                .RegisterCustomSchemeHandler(
-                    "app",
-                    CustomSchemeOptions.ApplicationDefaults,
-                    (_, request) => Uri.TryCreate(request.Uri, UriKind.Absolute, out Uri? uri)
-                        && uri.AbsolutePath == "/"
-                            ? new CustomSchemeResponse {
-                                Headers = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase) {
-                                    ["Content-Type"] = ["text/html; charset=utf-8"]
-                                },
-                                Body = new MemoryStream(Encoding.UTF8.GetBytes(page))
-                            }
-                            : new CustomSchemeResponse { StatusCode = 404, Body = Stream.Null }
-                );
+            if (OperatingSystem.IsWindows()) {
+                builder
+                    .SetStartPageUrl("app://localhost/")
+                    .RegisterCustomSchemeHandler(
+                        "app",
+                        CustomSchemeOptions.ApplicationDefaults,
+                        (_, request) => Uri.TryCreate(request.Uri, UriKind.Absolute, out Uri? uri)
+                            && uri.AbsolutePath == "/"
+                                ? new CustomSchemeResponse {
+                                    Headers = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase) {
+                                        ["Content-Type"] = ["text/html; charset=utf-8"]
+                                    },
+                                    Body = new MemoryStream(Encoding.UTF8.GetBytes(page))
+                                }
+                                : new CustomSchemeResponse { StatusCode = 404, Body = Stream.Null }
+                    );
+            } else {
+                // WKWebView and WebKitGTK have native byte routes that do not require a secure origin.
+                builder.SetStartPageContent(page);
+            }
             builder.RegisterWebMessagePostHandler("native-byte-page-ready", handler: (_, _) => pageReady.TrySetResult());
             builder.RegisterWebMessagePostHandler("native-byte-host-ack", handler: (_, payload) => {
                 if (payload is null) return;
@@ -153,7 +160,8 @@ public class NativeByteMessagingIntegrationTests {
 
         await window.SendWebMessageBytesAsync(expected, ct);
         await window.SendWebMessageBytesAsync(ReadOnlyMemory<byte>.Empty, ct);
-        await hostByteEventsReceived.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+        if (OperatingSystem.IsWindows())
+            await hostByteEventsReceived.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
         await hostPayloadsAcknowledged.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
         BytePayloadSummary[] hostPayloads = hostPayloadAcks.OrderBy(static summary => summary.Length).ToArray();
         await Assert.That(hostPayloads.Length).IsEqualTo(2);
@@ -161,14 +169,15 @@ public class NativeByteMessagingIntegrationTests {
         await Assert.That(hostPayloads[0].Sum).IsEqualTo(0);
         await Assert.That(hostPayloads[1].Length).IsEqualTo(expected.Length);
         await Assert.That(hostPayloads[1].Sum).IsEqualTo(expected.Sum(static value => value));
-        await Assert.That(hostByteEvents.Count).IsEqualTo(2);
-        await Assert.That(hostByteEvents.All(static message =>
-            message.Direction == "toPage"
-            && message.AdditionalObjects == 1
-            && message.FileSize == message.Length
-            && message.FileError.Length == 0
-        )).IsTrue();
-
+        if (OperatingSystem.IsWindows()) {
+            await Assert.That(hostByteEvents.Count).IsEqualTo(2);
+            await Assert.That(hostByteEvents.All(static message =>
+                message.Direction == "toPage"
+                && message.AdditionalObjects == 1
+                && message.FileSize == message.Length
+                && message.FileError.Length == 0
+            )).IsTrue();
+        }
     }
 
     private sealed record BytePayloadSummary(int Length, long Sum);
