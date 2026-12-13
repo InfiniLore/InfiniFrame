@@ -237,7 +237,7 @@ InteropStatus InfiniFrameWindow::SendWebMessageBytes(const uint8_t* bytes, const
         }
     );
     m_impl->_outstandingByteBufferBytes += byteLength;
-    return InteropStatus::Success;
+    return InteropStatus::Succeeded;
 }
 
 void InfiniFrameWindow::SetFullScreen(const bool fullScreen) {

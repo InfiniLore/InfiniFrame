@@ -392,7 +392,7 @@ InteropStatus InfiniFrameWindow::SendWebMessageBytes(const uint8_t* bytes, const
             pending.assign(bytes, bytes + byteLength);
         m_impl->_pendingWebByteMessages.push_back(std::move(pending));
         m_impl->_pendingWebByteMessageBytes += byteLength;
-        return InteropStatus::Success;
+        return InteropStatus::Succeeded;
     }
 
     GVariantBuilder argumentsBuilder;
@@ -421,7 +421,7 @@ InteropStatus InfiniFrameWindow::SendWebMessageBytes(const uint8_t* bytes, const
         nullptr,
         nullptr
     );
-    return InteropStatus::Success;
+    return InteropStatus::Succeeded;
 }
 
 void InfiniFrameWindow::SetContextMenuEnabled(const bool enabled) {

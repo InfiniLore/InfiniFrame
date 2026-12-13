@@ -58,7 +58,7 @@ namespace infiniframe::exports {
     /// Clear the error state and mark the last status as success.
     inline void SetSuccess() noexcept {
         g_lastErrorMessage.clear();
-        g_lastStatus = InteropStatus::Success;
+        g_lastStatus = InteropStatus::Succeeded;
         ClearLastErrorCode();
     }
 

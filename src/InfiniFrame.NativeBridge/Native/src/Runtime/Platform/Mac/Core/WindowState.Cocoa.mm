@@ -1,6 +1,8 @@
 // ---------------------------------------------------------------------------------------------------------------------
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
+#import <WebKit/WKContentWorld.h>
+
 #include "../Window.Cocoa.Internal.h"
 #include "../CocoaCoordinates.h"
 #include "../WebKit/InfiniFrameWebView.h"
@@ -312,7 +314,7 @@ InteropStatus InfiniFrameWindow::SendWebMessageBytes(const uint8_t* bytes, const
             pending.assign(bytes, bytes + byteLength);
         m_impl->_pendingWebByteMessages.push_back(std::move(pending));
         m_impl->_pendingWebByteMessageBytes += byteLength;
-        return InteropStatus::Success;
+        return InteropStatus::Succeeded;
     }
     if (@available(macOS 11.0, *)) {
         if (byteLength > MaximumWkNativeByteMessageBytes)
@@ -330,7 +332,7 @@ InteropStatus InfiniFrameWindow::SendWebMessageBytes(const uint8_t* bytes, const
                 if (error != nil)
                     NSLog(@"[InfiniFrame/macOS] WKWebView rejected native byte message: %@", error);
             }];
-        return InteropStatus::Success;
+        return InteropStatus::Succeeded;
     }
     return InteropStatus::NotSupported;
 }
