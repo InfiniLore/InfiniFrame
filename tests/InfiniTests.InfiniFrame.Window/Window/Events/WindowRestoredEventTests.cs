@@ -11,6 +11,11 @@ public class WindowRestoredEventTests {
     [Test]
     [NotInParallelInfiniTests]
     public async Task AtWindowStage_RestoreFromMaximized_RaisesEvent(CancellationToken ct = default) {
+        if (OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") is not null) {
+            Skip.Test("Wayland compositors do not reliably report maximize-to-restore transitions.");
+            return;
+        }
+
         // Arrange
         int restoredEventCount = 0;
         int baseline = int.MaxValue;

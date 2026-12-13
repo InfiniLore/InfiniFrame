@@ -246,7 +246,7 @@ describe("NativeInteropBridge", () => {
 			expect(writable.close).toHaveBeenCalledOnce();
 		});
 
-		it("passes typed arrays directly to WebKitGTK", () => {
+		it("posts WebKitGTK bytes in a validated native envelope", () => {
 			const postMessage = vi.fn();
 			window.webkit = {
 				messageHandlers: { infiniFrameInterop: { postMessage } },
@@ -255,7 +255,10 @@ describe("NativeInteropBridge", () => {
 
 			requireValue(window.infiniframe.host).postBytes(new Uint8Array([0, 255]));
 
-			expect(postMessage).toHaveBeenCalledWith(new Uint8Array([0, 255]));
+			expect(postMessage).toHaveBeenCalledWith({
+				__infiniframeBinaryV1: true,
+				bytes: [0, 255],
+			});
 		});
 
 		it("uses WKWebView's native property-list message body", () => {

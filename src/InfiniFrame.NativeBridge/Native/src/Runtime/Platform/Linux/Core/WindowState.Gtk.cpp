@@ -2,6 +2,7 @@
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
 #include <format>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -380,6 +381,8 @@ void InfiniFrameWindow::SendWebMessage(const char* message) {
 InteropStatus InfiniFrameWindow::SendWebMessageBytes(const uint8_t* bytes, const std::size_t byteLength) {
     if (byteLength > 0 && bytes == nullptr)
         return InteropStatus::InvalidArgument;
+    if (byteLength > G_MAXUINT32)
+        return InteropStatus::InvalidArgument;
     if (m_impl->_webviewClosed || m_impl->_webview == nullptr)
         return InteropStatus::OperationFailed;
 
@@ -397,17 +400,33 @@ InteropStatus InfiniFrameWindow::SendWebMessageBytes(const uint8_t* bytes, const
 
     GVariantBuilder argumentsBuilder;
     g_variant_builder_init(&argumentsBuilder, G_VARIANT_TYPE_VARDICT);
-    GVariant* byteArray = g_variant_new_fixed_array(
-        G_VARIANT_TYPE_BYTE,
-        bytes,
-        byteLength,
-        sizeof(uint8_t)
+    // WebKit's async JavaScript argument bridge rejects GVariant arrays. Pass a
+    // dictionary of numeric byte values, then reconstruct the Uint8Array in the page.
+    GVariantBuilder byteValuesBuilder;
+    g_variant_builder_init(&byteValuesBuilder, G_VARIANT_TYPE_VARDICT);
+    for (std::size_t index = 0; index < byteLength; index++) {
+        const std::string key = std::to_string(index);
+        g_variant_builder_add(
+            &byteValuesBuilder,
+            "{sv}",
+            key.c_str(),
+            g_variant_new_uint32(bytes[index])
+        );
+    }
+    GVariant* byteValues = g_variant_builder_end(&byteValuesBuilder);
+    g_variant_builder_add(&argumentsBuilder, "{sv}", "bytes", byteValues);
+    g_variant_builder_add(
+        &argumentsBuilder,
+        "{sv}",
+        "length",
+        g_variant_new_uint32(static_cast<guint32>(byteLength))
     );
-    g_variant_builder_add(&argumentsBuilder, "{sv}", "bytes", byteArray);
-    GVariant* arguments = g_variant_builder_end(&argumentsBuilder);
+    GVariant* arguments = g_variant_ref_sink(g_variant_builder_end(&argumentsBuilder));
+    auto* context = new WebMessageDispatchContext{arguments};
 
     static constexpr char dispatchFunction[] =
-        "const payload = new Uint8Array(bytes);"
+        "const payload = new Uint8Array(length);"
+        "for (const [index, value] of Object.entries(bytes)) payload[Number(index)] = value;"
         "const dispatch = window.__infiniframe_dispatch_bytes;"
         "if (typeof dispatch === 'function') dispatch(payload);";
     webkit_web_view_call_async_javascript_function(
@@ -418,8 +437,8 @@ InteropStatus InfiniFrameWindow::SendWebMessageBytes(const uint8_t* bytes, const
         nullptr,
         nullptr,
         nullptr,
-        nullptr,
-        nullptr
+        webview_call_javascript_finished,
+        context
     );
     return InteropStatus::Succeeded;
 }

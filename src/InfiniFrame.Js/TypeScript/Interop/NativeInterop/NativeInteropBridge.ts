@@ -151,11 +151,10 @@ export function installNativeInteropBridge(setup: InfiniFrameSetup): void {
 			const isWkWebView = platform === "wkwebview";
 			if (isWkWebView && bytes.byteLength > 1024 * 1024)
 				return Promise.reject(new RangeError("WKWebView's native property-list byte route is limited to 1 MiB."));
-			webkitHandler.postMessage(
-				isWkWebView
-					? { __infiniframeBinaryV1: true, bytes: Array.from(bytes) }
-					: bytes,
-			);
+			// WebKitGTK may expose a posted typed array as an opaque JSC object instead of a
+			// JSC typed-array value. Use the same explicit envelope as WKWebView so native
+			// adapters can identify and validate the byte payload consistently.
+			webkitHandler.postMessage({ __infiniframeBinaryV1: true, bytes: Array.from(bytes) });
 			return Promise.resolve();
 		}
 
