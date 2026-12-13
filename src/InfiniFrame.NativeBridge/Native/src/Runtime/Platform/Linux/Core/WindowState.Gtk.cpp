@@ -686,6 +686,11 @@ void InfiniFrameWindow::SetBackgroundColor(const uint8_t r, const uint8_t g, con
     if (m_impl->_webview == nullptr)
         return;
 
-    GdkRGBA rgba = {r / 255.0, g / 255.0, b / 255.0, a / 255.0};
+    GdkRGBA rgba = {
+        static_cast<float>(r) / 255.0F,
+        static_cast<float>(g) / 255.0F,
+        static_cast<float>(b) / 255.0F,
+        static_cast<float>(a) / 255.0F
+    };
     webkit_web_view_set_background_color(WEBKIT_WEB_VIEW(m_impl->_webview), &rgba);
 }

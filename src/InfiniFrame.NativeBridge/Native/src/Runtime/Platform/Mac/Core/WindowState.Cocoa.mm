@@ -1,9 +1,9 @@
 // ---------------------------------------------------------------------------------------------------------------------
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
+#include "../Window.Cocoa.Internal.h"
 #import <WebKit/WKContentWorld.h>
 
-#include "../Window.Cocoa.Internal.h"
 #include "../CocoaCoordinates.h"
 #include "../WebKit/InfiniFrameWebView.h"
 

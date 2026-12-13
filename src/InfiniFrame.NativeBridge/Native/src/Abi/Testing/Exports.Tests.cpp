@@ -245,7 +245,9 @@ EXPORTED InteropStatus InfiniFrameNativeTests_ConsumeCustomSchemeResponse(
                 .Headers = nullptr,
                 .HeaderCount = 0,
                 .Body = nullptr,
-                .BodyLength = 0
+                .BodyLength = 0,
+                .ReadBody = nullptr,
+                .BodyContext = nullptr
             };
             const int handled = callback(&request, &response);
             infiniframe::CustomSchemeResponseLease responseLease(response);
