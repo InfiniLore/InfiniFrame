@@ -62,21 +62,16 @@ runs:
             with:
                 path: |
                     ~/Library/Caches/Homebrew
-                    /usr/local/Cellar/gtk+3
-                    /usr/local/Cellar/pkg-config
-                    /opt/homebrew/Cellar/gtk+3
-                    /opt/homebrew/Cellar/pkg-config
                 key: ${{ inputs['brew-cache-key'] }}
                 restore-keys: |
                     ${{ inputs['brew-restore-key'] }}
 
-        -   name: Install GTK3 and PowerShell (macOS)
+        # GTK3 and pkg-config are Linux-only native dependencies. Installing GTK3
+        # here forces unsupported source builds on macOS 26 Intel Homebrew.
+        -   name: Install PowerShell (macOS)
             if: runner.os == 'macOS'
             shell: bash
             run: |
-                brew list gtk+3 >/dev/null 2>&1 || brew install gtk+3
-                brew list pkg-config >/dev/null 2>&1 || brew install pkg-config
-
                 if ! command -v pwsh >/dev/null 2>&1; then
                     brew list --cask powershell >/dev/null 2>&1 || brew install --cask powershell
                 fi
