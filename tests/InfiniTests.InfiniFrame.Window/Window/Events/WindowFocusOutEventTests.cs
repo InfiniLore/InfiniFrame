@@ -14,6 +14,16 @@ public class WindowFocusOutEventTests {
     [NotInParallelInfiniTests]
     [DefaultTimeout(15_000)]
     public async Task AtWindowStage_SetMinimized_RaisesEvent(CancellationToken ct = default) {
+        if (OperatingSystem.IsMacOS()
+            && string.Equals(
+                Environment.GetEnvironmentVariable("GITHUB_ACTIONS"),
+                "true",
+                StringComparison.Ordinal
+            )) {
+            Skip.Test("AppKit focus-out notifications are desktop-state dependent on headless macOS runners.");
+            return;
+        }
+
         // Arrange
         int focusOutEventCount = 0;
         int baseline = int.MaxValue;
