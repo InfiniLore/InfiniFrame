@@ -37,10 +37,12 @@ public class WindowIntegrationTests {
 
     [Test]
     [SkipOnLinux("Maximize verification is unsupported on Linux")]
+    [DefaultTimeout(30_000)]
     public async Task MaximizeAndMove_Interaction_RemainsDeterministic(CancellationToken ct = default) {
         // Arrange
         using var windowUtility = InfiniFrameTestWindow.Create(ct);
         IInfiniFrameWindow window = windowUtility.Window;
+        await window.WaitForReadyAsync(ct);
 
         // Act
         window.Features.State.SetMaximized();

@@ -525,8 +525,12 @@ void InfiniFrameWindow::SetMinimized(bool minimized)
 
 void InfiniFrameWindow::SetMaximized(bool maximized)
 {
-    if (maximized && m_impl->_preMaximizedWidth <= 0)
-    {
+    if (maximized) {
+        // AppKit's standard zoom button can maximize independently of the frame-based
+        // maximize state tracked below. Do not overwrite that native restore frame.
+        if (m_impl->_preMaximizedWidth > 0 || [m_impl->_window isZoomed])
+            return;
+
         NSRect window = [m_impl->_window frame];
         m_impl->_preMaximizedWidth = window.size.width;
         m_impl->_preMaximizedHeight = window.size.height;
@@ -541,9 +545,15 @@ void InfiniFrameWindow::SetMaximized(bool maximized)
                                               screen.size.width, screen.size.height)
                           display: YES];
         InvokeMaximized();
+        return;
     }
-    else if (!maximized && m_impl->_preMaximizedWidth > 0 && m_impl->_preMaximizedHeight > 0)
-    {
+
+    if (m_impl->_preMaximizedWidth > 0 && m_impl->_preMaximizedHeight > 0) {
+        // If AppKit zoomed the window while InfiniFrame had its own restore frame,
+        // clear AppKit's zoom state before applying the saved frame.
+        if ([m_impl->_window isZoomed])
+            [m_impl->_window zoom:nil];
+
         [m_impl->_window setFrame: NSMakeRect(m_impl->_preMaximizedXPosition,
                                               m_impl->_preMaximizedYPosition,
                                               m_impl->_preMaximizedWidth,
@@ -551,6 +561,14 @@ void InfiniFrameWindow::SetMaximized(bool maximized)
                           display: YES];
         m_impl->_preMaximizedWidth = 0;
         m_impl->_preMaximizedHeight = 0;
+        InvokeRestored();
+        return;
+    }
+
+    // A pooled NSWindow can retain AppKit's zoom state even though this logical window
+    // has no frame-based restore dimensions.
+    if ([m_impl->_window isZoomed]) {
+        [m_impl->_window zoom:nil];
         InvokeRestored();
     }
 }
