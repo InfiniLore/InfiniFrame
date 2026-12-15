@@ -13,6 +13,16 @@ public class WindowMinimizedEventTests {
     [SkipOnLinux("desktop-state dependent under WSLg/local Linux runs")]
     [NotInParallelInfiniTests]
     public async Task AtWindowStage_SetMinimized_RaisesEvent(CancellationToken ct = default) {
+        if (OperatingSystem.IsMacOS()
+            && string.Equals(
+                Environment.GetEnvironmentVariable("GITHUB_ACTIONS"),
+                "true",
+                StringComparison.Ordinal
+            )) {
+            Skip.Test("AppKit miniaturization is desktop-state dependent on headless macOS runners.");
+            return;
+        }
+
         // Arrange
         int minimizedEventCount = 0;
         int baseline = int.MaxValue;
