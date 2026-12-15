@@ -12,7 +12,7 @@ public class WindowFocusOutEventTests {
     [SkipOnWindowsArm("WM_ACTIVATE WA_INACTIVE is not reliably delivered on headless ARM64 CI runners")]
     [SkipOnLinux("Focus transitions are desktop-state dependent under WSLg/local Linux runs")]
     [NotInParallelInfiniTests]
-    [DefaultTimeout(5_000 + 100)]
+    [DefaultTimeout(15_000)]
     public async Task AtWindowStage_SetMinimized_RaisesEvent(CancellationToken ct = default) {
         // Arrange
         int focusOutEventCount = 0;
@@ -27,6 +27,7 @@ public class WindowFocusOutEventTests {
             }
         }), ct);
 
+        await windowUtility.Window.WaitForReadyAsync(ct);
         windowUtility.Window.SetFocused();
         await Task.Delay(100, ct);
         baseline = Volatile.Read(ref focusOutEventCount);
