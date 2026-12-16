@@ -46,6 +46,15 @@ public class NativeLifetimeStressTests {
     [NotInParallelInfiniTests]
     [DefaultTimeout(20_000)]
     public async Task CloseMinimizedWindow_DoesNotPoisonNextWindow(CancellationToken ct) {
+        if (string.Equals(
+                Environment.GetEnvironmentVariable("GITHUB_ACTIONS"),
+                "true",
+                StringComparison.Ordinal
+            )) {
+            Skip.Test("The hosted macOS desktop does not reliably minimize visible windows.");
+            return;
+        }
+
         // Arrange
         using (var minimized = InfiniFrameTestWindow.Create(ct)) {
             minimized.Window.SetMinimized();

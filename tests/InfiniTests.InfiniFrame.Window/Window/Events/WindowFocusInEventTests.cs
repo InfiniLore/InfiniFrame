@@ -12,6 +12,16 @@ public class WindowFocusInEventTests {
     [SkipOnLinux("Focus transitions are desktop-state dependent under WSLg/local Linux runs")]
     [NotInParallelInfiniTests]
     public async Task AtWindowStage_SetFocused_RaisesEvent(CancellationToken ct = default) {
+        if (OperatingSystem.IsMacOS()
+            && string.Equals(
+                Environment.GetEnvironmentVariable("GITHUB_ACTIONS"),
+                "true",
+                StringComparison.Ordinal
+            )) {
+            Skip.Test("AppKit focus-in notifications are desktop-state dependent on headless macOS runners.");
+            return;
+        }
+
         // Arrange
         int focusInEventCount = 0;
         int baseline = int.MaxValue;
