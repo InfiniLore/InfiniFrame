@@ -84,6 +84,11 @@ public class NativeLifetimeStressTests {
     [NotInParallelInfiniTests]
     [DefaultTimeout(30_000)]
     public async Task CloseFullscreenWindow_ExitsTransitionBeforeReuse(CancellationToken ct) {
+        if (IsHeadlessMacOsGitHubRunner) {
+            Skip.Test("AppKit fullscreen transitions are desktop-state dependent on hosted macOS runners.");
+            return;
+        }
+
         // Arrange
         using (var fullscreen = InfiniFrameTestWindow.Create(ct)) {
             // ReSharper disable once RedundantArgumentDefaultValue
@@ -117,6 +122,11 @@ public class NativeLifetimeStressTests {
     [NotInParallelInfiniTests]
     [DefaultTimeout(30_000)]
     public async Task CloseImmediatelyAfterFullscreenRequest_Completes(CancellationToken ct) {
+        if (IsHeadlessMacOsGitHubRunner) {
+            Skip.Test("AppKit fullscreen transitions are desktop-state dependent on hosted macOS runners.");
+            return;
+        }
+
         // AppKit applies fullscreen asynchronously. Close before the style-mask transition
         // completes to verify teardown defers NSWindow visibility changes until AppKit settles.
         for (int iteration = 0; iteration < 2; iteration++) {
@@ -130,6 +140,14 @@ public class NativeLifetimeStressTests {
         using var nextWindow = InfiniFrameTestWindow.Create(ct);
         await Assert.That(nextWindow.Window.Features.State.IsFullScreen).IsFalse();
     }
+
+    private static bool IsHeadlessMacOsGitHubRunner
+        => OperatingSystem.IsMacOS()
+            && string.Equals(
+                Environment.GetEnvironmentVariable("GITHUB_ACTIONS"),
+                "true",
+                StringComparison.Ordinal
+            );
 
     [Test]
     [OnlyRunOnMacOs]

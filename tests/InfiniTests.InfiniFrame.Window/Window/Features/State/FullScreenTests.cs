@@ -49,6 +49,11 @@ public class FullScreenTests {
     [Arguments(true)]
     [Arguments(false)]
     public async Task AtWindowStage_DirectAssignment(bool value, CancellationToken ct) {
+        if (value && IsHeadlessMacOsGitHubRunner) {
+            Skip.Test("AppKit fullscreen transitions are desktop-state dependent on hosted macOS runners.");
+            return;
+        }
+
         // Arrange
         using var windowUtility = InfiniFrameTestWindow.Create(ct);
         IInfiniFrameWindow window = windowUtility.Window;
@@ -65,6 +70,11 @@ public class FullScreenTests {
     [Arguments(true)]
     [Arguments(false)]
     public async Task AtWindowStage_ExtensionAssignment(bool value, CancellationToken ct) {
+        if (value && IsHeadlessMacOsGitHubRunner) {
+            Skip.Test("AppKit fullscreen transitions are desktop-state dependent on hosted macOS runners.");
+            return;
+        }
+
         // Arrange
         using var windowUtility = InfiniFrameTestWindow.Create(ct);
         IInfiniFrameWindow window = windowUtility.Window;
@@ -82,6 +92,11 @@ public class FullScreenTests {
     [Arguments(true)]
     [Arguments(false)]
     public async Task AtWindowStage_ThroughBuilderAssignment(bool value, CancellationToken ct) {
+        if (value && IsHeadlessMacOsGitHubRunner) {
+            Skip.Test("AppKit fullscreen transitions are desktop-state dependent on hosted macOS runners.");
+            return;
+        }
+
         // Arrange
         using var windowUtility = InfiniFrameTestWindow.Create(builder: builder => {
             builder.Features.State.SetFullScreen(value);
@@ -100,11 +115,7 @@ public class FullScreenTests {
     [OnlyRunOnMacOs]
     [NotInParallelInfiniTests]
     public async Task OpposingRequestsDuringTransition_EndsAtLatestRequestedState(CancellationToken ct) {
-        if (string.Equals(
-                Environment.GetEnvironmentVariable("GITHUB_ACTIONS"),
-                "true",
-                StringComparison.Ordinal
-            )) {
+        if (IsHeadlessMacOsGitHubRunner) {
             Skip.Test("AppKit fullscreen transition timing is desktop-state dependent on hosted macOS runners.");
             return;
         }
@@ -122,6 +133,14 @@ public class FullScreenTests {
         await WaitForStateAsync(state: () => window.Features.State.IsFullScreen, true, ct);
         await WaitForStateAsync(state: () => window.Features.State.IsFullScreen, false, ct);
     }
+
+    private static bool IsHeadlessMacOsGitHubRunner
+        => OperatingSystem.IsMacOS()
+            && string.Equals(
+                Environment.GetEnvironmentVariable("GITHUB_ACTIONS"),
+                "true",
+                StringComparison.Ordinal
+            );
 
     private static async Task WaitForStateAsync(Func<bool> state, bool expected, CancellationToken ct) {
         DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
