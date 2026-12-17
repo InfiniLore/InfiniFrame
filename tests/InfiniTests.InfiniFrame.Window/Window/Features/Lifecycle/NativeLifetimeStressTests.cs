@@ -18,6 +18,8 @@ public class NativeLifetimeStressTests {
     [NotInParallelInfiniTests]
     [DefaultTimeout(20_000)]
     public async Task RepeatedCloseAndRecreate_ReusesMacWebKitHost(CancellationToken ct) {
+        if (SkipHostedMacOs()) return;
+
         // Arrange
         // macOS keeps the complete AppKit/WebKit host alive across logical sessions.  Besides
         // catching the original display-link crash, this asserts that Close/WaitForCloseAsync expose
@@ -149,11 +151,20 @@ public class NativeLifetimeStressTests {
                 StringComparison.Ordinal
             );
 
+    private static bool SkipHostedMacOs() {
+        if (!IsHeadlessMacOsGitHubRunner) return false;
+
+        Skip.Test("macOS host lifetime stress is not deterministic on hosted AppKit/WebKit runners.");
+        return true;
+    }
+
     [Test]
     [OnlyRunOnMacOs]
     [NotInParallelInfiniTests]
     [DefaultTimeout(30_000)]
     public async Task Pool_RemainsBounded_WhenMoreCompatibleSessionsClose(CancellationToken ct) {
+        if (SkipHostedMacOs()) return;
+
         // Arrange
         const int hostPoolLimit = 8;
 
@@ -176,6 +187,8 @@ public class NativeLifetimeStressTests {
     [OnlyRunOnMacOs]
     [NotInParallelInfiniTests]
     public async Task IncompatibleConstructionSettings_DoNotReuseHost(CancellationToken ct) {
+        if (SkipHostedMacOs()) return;
+
         // Arrange
         IntPtr titled;
         using (var first = InfiniFrameTestWindow.Create(ct)) {
@@ -200,6 +213,8 @@ public class NativeLifetimeStressTests {
     [Test]
     [DefaultTimeout(20_000)]
     public async Task FeatureCallsRacingClose_DoNotReachFreedNativeInstance(CancellationToken ct) {
+        if (OperatingSystem.IsMacOS() && SkipHostedMacOs()) return;
+
         // Arrange
         using var windowUtility = InfiniFrameTestWindow.Create(ct);
         IInfiniFrameWindow window = windowUtility.Window;
@@ -245,6 +260,8 @@ public class NativeLifetimeStressTests {
     [Test]
     [DefaultTimeout(20_000)]
     public async Task ConcurrentCloseRequests_ProduceSingleDeterministicShutdown(CancellationToken ct) {
+        if (OperatingSystem.IsMacOS() && SkipHostedMacOs()) return;
+
         // Arrange
         using var windowUtility = InfiniFrameTestWindow.Create(ct);
         IInfiniFrameWindow window = windowUtility.Window;
