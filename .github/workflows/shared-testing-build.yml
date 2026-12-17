@@ -67,6 +67,9 @@ jobs:
                     -   os: windows-11-arm
                         arch: arm64
                         libName: windows
+                    # Keep the x64 build and test legs on the same latest Intel
+                    # image so SDK, linker, and system framework versions cannot
+                    # drift between build and test.
                     -   os: macos-26-intel
                         arch: x64
                         libName: osx
