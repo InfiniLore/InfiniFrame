@@ -178,6 +178,8 @@ public static class InfiniFrameApplicationWebServerExtensions {
         var responseHead = new TaskCompletionSource<InProcessResponseHead>(
             TaskCreationOptions.RunContinuationsAsynchronously
         );
+        // The native wait can be canceled before TestServer finishes the request and faults this source.
+        ObserveFaultIfAbandoned(responseHead.Task);
         var lifetime = new InProcessResponseLifetime(
             requestTimeout ?? TimeSpan.FromSeconds(30),
             request.Body,
@@ -200,6 +202,7 @@ public static class InfiniFrameApplicationWebServerExtensions {
         
         CancellationToken lifetimeRequestCancellationToken = lifetime.RequestCancellationToken;
         Action completedCallback = lifetime.RequestCompleted;
+        Task? requestCompletionTask = null;
         
         try {
             Task<HttpContext> requestTask = Task.Run(function: () => testServer.SendAsync(
@@ -236,7 +239,7 @@ public static class InfiniFrameApplicationWebServerExtensions {
                 ),
                 CancellationToken.None
             );
-            _ = requestTask.ContinueWith(
+            requestCompletionTask = requestTask.ContinueWith(
                 continuationAction: task => {
                     if (task.IsFaulted) {
                         Exception exception = task.Exception?.GetBaseException()
@@ -293,8 +296,35 @@ public static class InfiniFrameApplicationWebServerExtensions {
             }
 
             lifetime.Dispose();
+            // TestServer.StopAsync does not drain requests; let the canceled request unwind before
+            // its host is disposed by the caller.
+            if (requestCompletionTask is not null)
+                DrainCanceledRequest(requestCompletionTask);
             throw;
         }
+    }
+
+    private static void DrainCanceledRequest(Task requestCompletionTask) {
+        try {
+            requestCompletionTask.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+        }
+        catch (TimeoutException) {
+            ObserveFaultIfAbandoned(requestCompletionTask);
+        }
+        catch (Exception exception) when (
+            exception is not (OutOfMemoryException or StackOverflowException or AccessViolationException)
+        ) {
+            // Preserve the original dispatch failure after observing request teardown.
+        }
+    }
+
+    private static void ObserveFaultIfAbandoned(Task task) {
+        _ = task.ContinueWith(
+            static completedTask => _ = completedTask.Exception,
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default
+        );
     }
 
     private static void PumpRequestBody(

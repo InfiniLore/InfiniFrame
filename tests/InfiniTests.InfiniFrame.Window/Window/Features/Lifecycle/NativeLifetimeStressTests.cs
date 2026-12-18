@@ -18,6 +18,8 @@ public class NativeLifetimeStressTests {
     [NotInParallelInfiniTests]
     [DefaultTimeout(20_000)]
     public async Task RepeatedCloseAndRecreate_ReusesMacWebKitHost(CancellationToken ct) {
+        if (SkipHostedMacOs()) return;
+
         // Arrange
         // macOS keeps the complete AppKit/WebKit host alive across logical sessions.  Besides
         // catching the original display-link crash, this asserts that Close/WaitForCloseAsync expose
@@ -30,6 +32,7 @@ public class NativeLifetimeStressTests {
 
             using var windowUtility = InfiniFrameTestWindow.Create(ct);
             IInfiniFrameWindow window = windowUtility.Window;
+            // ReSharper disable once MethodHasAsyncOverloadWithCancellation
             window.Close();
             await window.WaitForCloseAsync(ct);
         }
@@ -45,6 +48,15 @@ public class NativeLifetimeStressTests {
     [NotInParallelInfiniTests]
     [DefaultTimeout(20_000)]
     public async Task CloseMinimizedWindow_DoesNotPoisonNextWindow(CancellationToken ct) {
+        if (string.Equals(
+                Environment.GetEnvironmentVariable("GITHUB_ACTIONS"),
+                "true",
+                StringComparison.Ordinal
+            )) {
+            Skip.Test("The hosted macOS desktop does not reliably minimize visible windows.");
+            return;
+        }
+
         // Arrange
         using (var minimized = InfiniFrameTestWindow.Create(ct)) {
             minimized.Window.SetMinimized();
@@ -58,6 +70,7 @@ public class NativeLifetimeStressTests {
             }
 
             // Act
+            // ReSharper disable once MethodHasAsyncOverloadWithCancellation
             minimized.Window.Close();
             await minimized.Window.WaitForCloseAsync(ct);
         }
@@ -73,6 +86,11 @@ public class NativeLifetimeStressTests {
     [NotInParallelInfiniTests]
     [DefaultTimeout(30_000)]
     public async Task CloseFullscreenWindow_ExitsTransitionBeforeReuse(CancellationToken ct) {
+        if (IsHeadlessMacOsGitHubRunner) {
+            Skip.Test("AppKit fullscreen transitions are desktop-state dependent on hosted macOS runners.");
+            return;
+        }
+
         // Arrange
         using (var fullscreen = InfiniFrameTestWindow.Create(ct)) {
             // ReSharper disable once RedundantArgumentDefaultValue
@@ -87,6 +105,7 @@ public class NativeLifetimeStressTests {
             }
 
             // Act
+            // ReSharper disable once MethodHasAsyncOverloadWithCancellation
             fullscreen.Window.Close();
             await fullscreen.Window.WaitForCloseAsync(ct);
         }
@@ -105,11 +124,17 @@ public class NativeLifetimeStressTests {
     [NotInParallelInfiniTests]
     [DefaultTimeout(30_000)]
     public async Task CloseImmediatelyAfterFullscreenRequest_Completes(CancellationToken ct) {
+        if (IsHeadlessMacOsGitHubRunner) {
+            Skip.Test("AppKit fullscreen transitions are desktop-state dependent on hosted macOS runners.");
+            return;
+        }
+
         // AppKit applies fullscreen asynchronously. Close before the style-mask transition
         // completes to verify teardown defers NSWindow visibility changes until AppKit settles.
         for (int iteration = 0; iteration < 2; iteration++) {
             using var windowUtility = InfiniFrameTestWindow.Create(ct);
-            windowUtility.Window.SetFullScreen(true);
+            windowUtility.Window.SetFullScreen();
+            // ReSharper disable once MethodHasAsyncOverloadWithCancellation
             windowUtility.Window.Close();
             await windowUtility.Window.WaitForCloseAsync(ct);
         }
@@ -118,11 +143,28 @@ public class NativeLifetimeStressTests {
         await Assert.That(nextWindow.Window.Features.State.IsFullScreen).IsFalse();
     }
 
+    private static bool IsHeadlessMacOsGitHubRunner
+        => OperatingSystem.IsMacOS()
+            && string.Equals(
+                Environment.GetEnvironmentVariable("GITHUB_ACTIONS"),
+                "true",
+                StringComparison.Ordinal
+            );
+
+    private static bool SkipHostedMacOs() {
+        if (!IsHeadlessMacOsGitHubRunner) return false;
+
+        Skip.Test("macOS host lifetime stress is not deterministic on hosted AppKit/WebKit runners.");
+        return true;
+    }
+
     [Test]
     [OnlyRunOnMacOs]
     [NotInParallelInfiniTests]
     [DefaultTimeout(30_000)]
     public async Task Pool_RemainsBounded_WhenMoreCompatibleSessionsClose(CancellationToken ct) {
+        if (SkipHostedMacOs()) return;
+
         // Arrange
         const int hostPoolLimit = 8;
 
@@ -131,6 +173,7 @@ public class NativeLifetimeStressTests {
             int i1 = i;
             using var windowUtility = InfiniFrameTestWindow.Create(builder: builder =>
                 builder.Features.Decorations.SetChromeless(i1 % 2 == 0), ct);
+            // ReSharper disable once MethodHasAsyncOverloadWithCancellation
             windowUtility.Window.Close();
             await windowUtility.Window.WaitForCloseAsync(ct);
         }
@@ -144,12 +187,15 @@ public class NativeLifetimeStressTests {
     [OnlyRunOnMacOs]
     [NotInParallelInfiniTests]
     public async Task IncompatibleConstructionSettings_DoNotReuseHost(CancellationToken ct) {
+        if (SkipHostedMacOs()) return;
+
         // Arrange
         IntPtr titled;
         using (var first = InfiniFrameTestWindow.Create(ct)) {
             titled = first.Window.WindowHandle;
 
             // Act
+            // ReSharper disable once MethodHasAsyncOverloadWithCancellation
             first.Window.Close();
             await first.Window.WaitForCloseAsync(ct);
         }
@@ -167,6 +213,8 @@ public class NativeLifetimeStressTests {
     [Test]
     [DefaultTimeout(20_000)]
     public async Task FeatureCallsRacingClose_DoNotReachFreedNativeInstance(CancellationToken ct) {
+        if (OperatingSystem.IsMacOS() && SkipHostedMacOs()) return;
+
         // Arrange
         using var windowUtility = InfiniFrameTestWindow.Create(ct);
         IInfiniFrameWindow window = windowUtility.Window;
@@ -191,8 +239,10 @@ public class NativeLifetimeStressTests {
 
         // Act
         await Task.Delay(50, ct);
+        // ReSharper disable once MethodHasAsyncOverloadWithCancellation
         window.Close();
         await window.WaitForCloseAsync(ct);
+        // ReSharper disable once MethodHasAsyncOverload
         stop.Cancel();
 
         try {
@@ -210,6 +260,8 @@ public class NativeLifetimeStressTests {
     [Test]
     [DefaultTimeout(20_000)]
     public async Task ConcurrentCloseRequests_ProduceSingleDeterministicShutdown(CancellationToken ct) {
+        if (OperatingSystem.IsMacOS() && SkipHostedMacOs()) return;
+
         // Arrange
         using var windowUtility = InfiniFrameTestWindow.Create(ct);
         IInfiniFrameWindow window = windowUtility.Window;

@@ -137,6 +137,8 @@ internal static partial class NativeInvoke {
             Marshal.SetLastPInvokeError(0);
             return;
         }
+        if (status is InfiniFrameNativeInteropStatus.NotSupported)
+            throw new NotSupportedException("The active native WebView adapter does not support this operation.");
 
         int fallbackLastError = Marshal.GetLastPInvokeError();
 

@@ -12,6 +12,7 @@ namespace InfiniFrame.Window;
 // ---------------------------------------------------------------------------------------------------------------------
 // Code
 // ---------------------------------------------------------------------------------------------------------------------
+
 /// <summary>
 ///     The concrete implementation of <see cref="IInfiniFrameWindow"/> that wraps the native window handle.
 /// </summary>
@@ -27,27 +28,12 @@ public sealed class InfiniFrameWindow(
     private int _closeReturnState = (int)InfiniFrameWindowLifecycleState.Ready;
     private int _managedThreadId = Environment.CurrentManagedThreadId;
     private long _lastLifecycleTransitionUtcTicks = DateTimeOffset.UtcNow.UtcTicks;
-    private readonly object _diagnosticsLock = new();
+    private readonly Lock _diagnosticsLock = new();
     private readonly Dictionary<string, InfiniFrameOperationDiagnostics> _outstandingOperations = [];
     private InfiniFrameOperationDiagnostics? _lastOperation;
     private bool _ownsServiceProvider;
     private readonly SemaphoreSlim _disposeLock = new(1, 1);
-
-    private sealed class PendingNativeWindowHandle(NativeWindowHandle handle) : IDisposable {
-        private NativeWindowHandle? _ownedHandle = handle;
-
-        internal NativeWindowHandle Handle
-            => _ownedHandle ?? throw new InvalidOperationException("Native window handle ownership has already transferred.");
-
-        internal void Transfer() {
-            _ = Interlocked.Exchange(ref _ownedHandle, null)
-                ?? throw new InvalidOperationException("Native window handle ownership has already transferred.");
-        }
-
-        public void Dispose()
-            => Interlocked.Exchange(ref _ownedHandle, null)?.Dispose();
-    }
-
+    
     /// <inheritdoc cref="IInfiniFrameWindow.MainProgramHandle" />
     public IntPtr MainProgramHandle => LazyMainProgramHandle.Value;
 

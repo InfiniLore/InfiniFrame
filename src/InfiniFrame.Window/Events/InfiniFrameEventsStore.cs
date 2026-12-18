@@ -43,6 +43,8 @@ public class InfiniFrameEventsStore : IInfiniFrameEventsStore {
     public OrderedEvent<InfiniFrameWebMessageReceivedEvent> WebMessageReceived { get; } = new();
     /// <inheritdoc cref="IInfiniFrameEventsStore.RawWebMessageReceived" />
     public OrderedEvent<InfiniFrameWebMessageReceivedEvent> RawWebMessageReceived { get; } = new();
+    /// <inheritdoc cref="IInfiniFrameEventsStore.BinaryWebMessageReceived" />
+    public OrderedEvent<InfiniFrameBinaryWebMessageReceivedEvent> BinaryWebMessageReceived { get; } = new();
     /// <inheritdoc cref="IInfiniFrameEventsStore.DebuggingEvent" />
     public OrderedEvent<InfiniFrameDebugEventArgs> DebuggingEvent { get; } = new();
     /// <inheritdoc cref="IInfiniFrameEventsStore.WebMessagePostData" />
@@ -64,6 +66,7 @@ public class InfiniFrameEventsStore : IInfiniFrameEventsStore {
     public void CopyTo(IInfiniFrameEventsStore eventsStore) {
         CopyHandlers(WebMessageReceived.Snapshot, eventsStore.WebMessageReceived.Add);
         CopyHandlers(RawWebMessageReceived.Snapshot, eventsStore.RawWebMessageReceived.Add);
+        CopyHandlers(BinaryWebMessageReceived.Snapshot, eventsStore.BinaryWebMessageReceived.Add);
         CopyHandlers(DebuggingEvent.Snapshot, eventsStore.DebuggingEvent.Add);
         CopyHandlers(WebMessagePostData.Snapshot, addHandler: static (t, item) => t.WebMessagePostData.Add(item.Key, item.Value), eventsStore);
         CopyHandlers(WebMessageGetData.Snapshot, addHandler: static (t, item) => t.WebMessageGetData.Add(item.Key, item.Value), eventsStore);

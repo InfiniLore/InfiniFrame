@@ -60,6 +60,11 @@ public class ShowMessageTests {
     [NotInParallelInfiniTests]
     [DefaultTimeout(30_000)]
     public async Task ShowMessageAsync_Cancellation_ClosesNativeDialog(CancellationToken ct) {
+        if (OperatingSystem.IsMacOS() && IsGitHubActions) {
+            Skip.Test("Native alert sheets are desktop-state dependent on hosted macOS runners.");
+            return;
+        }
+
         // Arrange & Act
         using var windowUtility = InfiniFrameTestWindow.Create(ct);
         IInfiniFrameWindow window = windowUtility.Window;
@@ -85,6 +90,13 @@ public class ShowMessageTests {
         await Assert.That(canceled).IsTrue();
         await Assert.That(window.GetDebugDiagnostics().LastOperation?.FinalState).IsEqualTo("Cancelled");
     }
+
+    private static bool IsGitHubActions
+        => string.Equals(
+            Environment.GetEnvironmentVariable("GITHUB_ACTIONS"),
+            "true",
+            StringComparison.Ordinal
+        );
 
     private static async Task EnsureWindowClosed(IInfiniFrameWindow window, CancellationToken ct) {
         window.Close();

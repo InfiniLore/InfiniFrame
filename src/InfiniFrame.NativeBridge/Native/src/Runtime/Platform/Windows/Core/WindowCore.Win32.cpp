@@ -216,6 +216,7 @@ InfiniFrameWindow::InfiniFrameWindow(InfiniFrameWindowInitParams* initParams) {
     m_impl->_maxHeight = initParams->MaxHeight;
 
     m_impl->common._webMessageReceivedCallback = initParams->WebMessageReceivedHandler;
+    m_impl->common._webMessageBytesReceivedCallback = initParams->WebMessageBytesReceivedHandler;
     m_impl->common._resizedCallback = initParams->ResizedHandler;
     m_impl->common._maximizedCallback = initParams->MaximizedHandler;
     m_impl->common._restoredCallback = initParams->RestoredHandler;

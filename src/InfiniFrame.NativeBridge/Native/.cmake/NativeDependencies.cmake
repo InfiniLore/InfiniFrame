@@ -135,7 +135,7 @@ function(infiniframe_add_vendor_static_library vendor_name vendor_dir source_nam
 
     set(_target_name "${vendor_name}_vendor")
     add_library(${_target_name} STATIC "${vendor_dir}/${source_name}")
-    target_include_directories(${_target_name} PUBLIC "${vendor_dir}")
+    target_include_directories(${_target_name} SYSTEM PUBLIC "${vendor_dir}")
 
     # Third-party vendored code should not inherit first-party warning-as-error policy.
     if (MSVC)

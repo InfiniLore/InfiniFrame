@@ -2,6 +2,8 @@
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
 #include "../Window.Cocoa.Internal.h"
+#import <WebKit/WKContentWorld.h>
+
 #include "../CocoaCoordinates.h"
 #include "../WebKit/InfiniFrameWebView.h"
 
@@ -265,6 +267,13 @@ void InfiniFrameWindow::FlushPendingWebMessages() {
             DispatchMacWebMessage(m_impl->_webview, message.c_str());
         m_impl->_pendingWebMessages.clear();
     }
+    if (!m_impl->_pendingWebByteMessages.empty()) {
+        auto pending = std::move(m_impl->_pendingWebByteMessages);
+        m_impl->_pendingWebByteMessages.clear();
+        m_impl->_pendingWebByteMessageBytes = 0;
+        for (const auto& bytes : pending)
+            (void)SendWebMessageBytes(bytes.data(), bytes.size());
+    }
 }
 
 void InfiniFrameWindow::SendWebMessage(const char* message)
@@ -283,6 +292,49 @@ void InfiniFrameWindow::SendWebMessage(const char* message)
     }
 
     DispatchMacWebMessage(m_impl->_webview, message);
+}
+
+InteropStatus InfiniFrameWindow::SendWebMessageBytes(const uint8_t* bytes, const std::size_t byteLength) {
+    constexpr std::size_t MaximumWkNativeByteMessageBytes = 1024 * 1024;
+    if (byteLength > 0 && bytes == nullptr)
+        return InteropStatus::InvalidArgument;
+    if (@available(macOS 11.0, *)) {
+        // WKWebView callAsyncJavaScript can carry native Foundation arrays on this OS.
+    } else {
+        return InteropStatus::NotSupported;
+    }
+    if (m_impl->_isClosingOrClosed || m_impl->_webview == nil)
+        return InteropStatus::OperationFailed;
+    if (!m_impl->_webviewReady) {
+        if (m_impl->_pendingWebByteMessages.size() >= 4
+            || m_impl->_pendingWebByteMessageBytes + byteLength > 64ull * 1024ull * 1024ull)
+            return InteropStatus::OperationFailed;
+        std::vector<uint8_t> pending;
+        if (byteLength > 0)
+            pending.assign(bytes, bytes + byteLength);
+        m_impl->_pendingWebByteMessages.push_back(std::move(pending));
+        m_impl->_pendingWebByteMessageBytes += byteLength;
+        return InteropStatus::Succeeded;
+    }
+    if (@available(macOS 11.0, *)) {
+        if (byteLength > MaximumWkNativeByteMessageBytes)
+            return InteropStatus::InvalidArgument;
+        NSMutableArray<NSNumber*>* values = [NSMutableArray arrayWithCapacity:byteLength];
+        for (std::size_t index = 0; index < byteLength; index++)
+            [values addObject:@(bytes[index])];
+        NSDictionary<NSString*, id>* arguments = @{ @"bytes": values };
+        [m_impl->_webview callAsyncJavaScript:
+            @"window.__infiniframe_dispatch_bytes(new Uint8Array(bytes));"
+            arguments:arguments
+            inFrame:nil
+            inContentWorld:WKContentWorld.pageWorld
+            completionHandler:^(id, NSError* error) {
+                if (error != nil)
+                    NSLog(@"[InfiniFrame/macOS] WKWebView rejected native byte message: %@", error);
+            }];
+        return InteropStatus::Succeeded;
+    }
+    return InteropStatus::NotSupported;
 }
 
 void InfiniFrameWindow::SetDevToolsEnabled(bool enabled)
@@ -473,8 +525,12 @@ void InfiniFrameWindow::SetMinimized(bool minimized)
 
 void InfiniFrameWindow::SetMaximized(bool maximized)
 {
-    if (maximized && m_impl->_preMaximizedWidth <= 0)
-    {
+    if (maximized) {
+        // AppKit's standard zoom button can maximize independently of the frame-based
+        // maximize state tracked below. Do not overwrite that native restore frame.
+        if (m_impl->_preMaximizedWidth > 0 || [m_impl->_window isZoomed])
+            return;
+
         NSRect window = [m_impl->_window frame];
         m_impl->_preMaximizedWidth = window.size.width;
         m_impl->_preMaximizedHeight = window.size.height;
@@ -489,9 +545,15 @@ void InfiniFrameWindow::SetMaximized(bool maximized)
                                               screen.size.width, screen.size.height)
                           display: YES];
         InvokeMaximized();
+        return;
     }
-    else if (!maximized && m_impl->_preMaximizedWidth > 0 && m_impl->_preMaximizedHeight > 0)
-    {
+
+    if (m_impl->_preMaximizedWidth > 0 && m_impl->_preMaximizedHeight > 0) {
+        // If AppKit zoomed the window while InfiniFrame had its own restore frame,
+        // clear AppKit's zoom state before applying the saved frame.
+        if ([m_impl->_window isZoomed])
+            [m_impl->_window zoom:nil];
+
         [m_impl->_window setFrame: NSMakeRect(m_impl->_preMaximizedXPosition,
                                               m_impl->_preMaximizedYPosition,
                                               m_impl->_preMaximizedWidth,
@@ -499,6 +561,14 @@ void InfiniFrameWindow::SetMaximized(bool maximized)
                           display: YES];
         m_impl->_preMaximizedWidth = 0;
         m_impl->_preMaximizedHeight = 0;
+        InvokeRestored();
+        return;
+    }
+
+    // A pooled NSWindow can retain AppKit's zoom state even though this logical window
+    // has no frame-based restore dimensions.
+    if ([m_impl->_window isZoomed]) {
+        [m_impl->_window zoom:nil];
         InvokeRestored();
     }
 }

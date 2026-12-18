@@ -375,6 +375,7 @@ InfiniFrameWindow::InfiniFrameWindow(InfiniFrameWindowInitParams* initParams) : 
             this->m_impl->common._defaultNotificationIcon = params->DefaultNotificationIcon;
 
         this->m_impl->common._webMessageReceivedCallback = params->WebMessageReceivedHandler;
+        this->m_impl->common._webMessageBytesReceivedCallback = params->WebMessageBytesReceivedHandler;
         this->m_impl->common._resizedCallback = params->ResizedHandler;
         this->m_impl->common._movedCallback = params->MovedHandler;
         this->m_impl->common._closingCallback = params->ClosingHandler;
@@ -393,13 +394,10 @@ InfiniFrameWindow::InfiniFrameWindow(InfiniFrameWindowInitParams* initParams) : 
             if (params->CustomSchemeNames[i] != nullptr)
                 this->m_impl->common._customSchemeNames.emplace_back(params->CustomSchemeNames[i]);
         }
-        this->m_impl->common._customSchemeRegistrationOptionsJson =
-            params->CustomSchemeRegistrationOptionsJson != nullptr
-                ? params->CustomSchemeRegistrationOptionsJson
-                : "";
-        this->m_impl->common._customSchemeRegistrationOptions = infiniframe::ParseCustomSchemeRegistrationOptions(
-            this->m_impl->common._customSchemeRegistrationOptionsJson
-        );
+        // WKWebView registration currently consumes scheme names only; this backend does not
+        // use the native custom-scheme security options.
+        this->m_impl->common._customSchemeRegistrationOptionsJson.clear();
+        this->m_impl->common._customSchemeRegistrationOptions.clear();
 
         this->m_impl->common._parent = params->ParentInstance;
 

@@ -63,6 +63,11 @@ public class MigrationLifecycleRegressionTests {
     [NotInParallelInfiniTests]
     [DefaultTimeout(120_000)]
     public async Task SetSize_IssuedInRapidSuccession_FinalTargetLands(CancellationToken ct = default) {
+        if (OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") is not null) {
+            Skip.Test("Wayland compositors control window-size negotiation.");
+            return;
+        }
+
         // Arrange: SetSize calls that race the first map/size negotiation used to be
         // silently clobbered (GTK4). Three attempts amplify the race window.
         const int attempts = 3;
