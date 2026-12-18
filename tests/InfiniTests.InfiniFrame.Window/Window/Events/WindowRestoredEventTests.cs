@@ -7,9 +7,12 @@ namespace InfiniTests.InfiniFrame.Window.Events;
 // ---------------------------------------------------------------------------------------------------------------------
 // Code
 // ---------------------------------------------------------------------------------------------------------------------
+// macOS window tests are serialized on the main queue; allow time for queueing plus
+// the bounded AppKit transitions covered by this fixture.
 public class WindowRestoredEventTests {
     [Test]
     [NotInParallelInfiniTests]
+    [DefaultTimeout(30_000)]
     public async Task AtWindowStage_RestoreFromMaximized_RaisesEvent(CancellationToken ct = default) {
         if (OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") is not null) {
             Skip.Test("Wayland compositors do not reliably report maximize-to-restore transitions.");
@@ -50,7 +53,13 @@ public class WindowRestoredEventTests {
     [Test]
     [SkipOnLinux("desktop-state dependent under WSLg/local Linux runs")]
     [NotInParallelInfiniTests]
+    [DefaultTimeout(30_000)]
     public async Task AtWindowStage_RestoreFromMinimized_RaisesEvent(CancellationToken ct = default) {
+        if (IsHeadlessMacOsGitHubRunner) {
+            Skip.Test("AppKit miniaturize/restore transitions are desktop-state dependent on hosted macOS runners.");
+            return;
+        }
+
         // Arrange
         int restoredEventCount = 0;
         int baseline = int.MaxValue;
@@ -81,4 +90,12 @@ public class WindowRestoredEventTests {
         await PollUtility.WaitForSignalAsync(eventRaised, TimeSpan.FromSeconds(5), ct);
         await Assert.That(restoredEventCount).IsEqualTo(baseline + 1);
     }
+
+    private static bool IsHeadlessMacOsGitHubRunner
+        => OperatingSystem.IsMacOS()
+            && string.Equals(
+                Environment.GetEnvironmentVariable("GITHUB_ACTIONS"),
+                "true",
+                StringComparison.Ordinal
+            );
 }
