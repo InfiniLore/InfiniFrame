@@ -85,6 +85,8 @@ struct InfiniFrameWindow::Impl {
     // Messages queued while WKWebView is still loading (e.g. sent from WindowCreated handler).
     // Flushed on the first didFinishNavigation callback.
     std::vector<std::string> _pendingWebMessages;
+    std::vector<std::vector<uint8_t>> _pendingWebByteMessages;
+    std::size_t _pendingWebByteMessageBytes = 0;
 
     int _zoom = 100;
     CGFloat _preMaximizedWidth = 0;

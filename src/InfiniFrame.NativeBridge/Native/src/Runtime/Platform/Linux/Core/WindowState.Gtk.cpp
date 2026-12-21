@@ -2,7 +2,9 @@
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
 #include <format>
+#include <string>
 #include <string_view>
+#include <vector>
 
 #include <gdk/x11/gdkx.h>
 #include <X11/Xlib.h>
@@ -351,6 +353,13 @@ void InfiniFrameWindow::FlushPendingWebMessages() {
             DispatchWebMessage(WEBKIT_WEB_VIEW(m_impl->_webview), message);
         m_impl->_pendingWebMessages.clear();
     }
+    if (!m_impl->_pendingWebByteMessages.empty() && !m_impl->_webviewClosed && m_impl->_webview != nullptr) {
+        auto pending = std::move(m_impl->_pendingWebByteMessages);
+        m_impl->_pendingWebByteMessages.clear();
+        m_impl->_pendingWebByteMessageBytes = 0;
+        for (const auto& bytes : pending)
+            (void)SendWebMessageBytes(bytes.data(), bytes.size());
+    }
 }
 
 void InfiniFrameWindow::SendWebMessage(const char* message) {
@@ -367,6 +376,71 @@ void InfiniFrameWindow::SendWebMessage(const char* message) {
     }
 
     DispatchWebMessage(WEBKIT_WEB_VIEW(m_impl->_webview), payload);
+}
+
+InteropStatus InfiniFrameWindow::SendWebMessageBytes(const uint8_t* bytes, const std::size_t byteLength) {
+    if (byteLength > 0 && bytes == nullptr)
+        return InteropStatus::InvalidArgument;
+    if (byteLength > G_MAXUINT32)
+        return InteropStatus::InvalidArgument;
+    if (m_impl->_webviewClosed || m_impl->_webview == nullptr)
+        return InteropStatus::OperationFailed;
+
+    if (!m_impl->_webviewReady) {
+        if (m_impl->_pendingWebByteMessages.size() >= 4
+            || m_impl->_pendingWebByteMessageBytes + byteLength > 64u * 1024u * 1024u)
+            return InteropStatus::OperationFailed;
+        std::vector<uint8_t> pending;
+        if (byteLength > 0)
+            pending.assign(bytes, bytes + byteLength);
+        m_impl->_pendingWebByteMessages.push_back(std::move(pending));
+        m_impl->_pendingWebByteMessageBytes += byteLength;
+        return InteropStatus::Succeeded;
+    }
+
+    GVariantBuilder argumentsBuilder;
+    g_variant_builder_init(&argumentsBuilder, G_VARIANT_TYPE_VARDICT);
+    // WebKit's async JavaScript argument bridge rejects GVariant arrays. Pass a
+    // dictionary of numeric byte values, then reconstruct the Uint8Array in the page.
+    GVariantBuilder byteValuesBuilder;
+    g_variant_builder_init(&byteValuesBuilder, G_VARIANT_TYPE_VARDICT);
+    for (std::size_t index = 0; index < byteLength; index++) {
+        const std::string key = std::to_string(index);
+        g_variant_builder_add(
+            &byteValuesBuilder,
+            "{sv}",
+            key.c_str(),
+            g_variant_new_uint32(bytes[index])
+        );
+    }
+    GVariant* byteValues = g_variant_builder_end(&byteValuesBuilder);
+    g_variant_builder_add(&argumentsBuilder, "{sv}", "bytes", byteValues);
+    g_variant_builder_add(
+        &argumentsBuilder,
+        "{sv}",
+        "length",
+        g_variant_new_uint32(static_cast<guint32>(byteLength))
+    );
+    GVariant* arguments = g_variant_ref_sink(g_variant_builder_end(&argumentsBuilder));
+    auto* context = new WebMessageDispatchContext{arguments};
+
+    static constexpr char dispatchFunction[] =
+        "const payload = new Uint8Array(length);"
+        "for (const [index, value] of Object.entries(bytes)) payload[Number(index)] = value;"
+        "const dispatch = window.__infiniframe_dispatch_bytes;"
+        "if (typeof dispatch === 'function') dispatch(payload);";
+    webkit_web_view_call_async_javascript_function(
+        WEBKIT_WEB_VIEW(m_impl->_webview),
+        dispatchFunction,
+        -1,
+        arguments,
+        nullptr,
+        nullptr,
+        nullptr,
+        webview_call_javascript_finished,
+        context
+    );
+    return InteropStatus::Succeeded;
 }
 
 void InfiniFrameWindow::SetContextMenuEnabled(const bool enabled) {
@@ -631,6 +705,11 @@ void InfiniFrameWindow::SetBackgroundColor(const uint8_t r, const uint8_t g, con
     if (m_impl->_webview == nullptr)
         return;
 
-    GdkRGBA rgba = {r / 255.0, g / 255.0, b / 255.0, a / 255.0};
+    GdkRGBA rgba = {
+        static_cast<float>(r) / 255.0F,
+        static_cast<float>(g) / 255.0F,
+        static_cast<float>(b) / 255.0F,
+        static_cast<float>(a) / 255.0F
+    };
     webkit_web_view_set_background_color(WEBKIT_WEB_VIEW(m_impl->_webview), &rgba);
 }

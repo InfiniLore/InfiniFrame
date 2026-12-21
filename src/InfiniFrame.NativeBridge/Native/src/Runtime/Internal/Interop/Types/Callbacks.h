@@ -3,6 +3,7 @@
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
 #include <cstdint>
+#include <cstddef>
 
 #include "Runtime/Internal/Interop/Types/Basic.h"
 #include "Runtime/Internal/Interop/Types/Monitor.h"
@@ -43,6 +44,13 @@ using FileDialogCompletedCallback = void (*)(
  * @param origin UTF-8 encoded sender origin URL, or null if unavailable
  */
 using WebMessageReceivedCallback = void (*)(const char* message, const char* origin);
+
+/** Byte-message callback; bytes and origin are borrowed for the callback duration. */
+using WebMessageBytesReceivedCallback = void (*)(
+    const uint8_t* bytes,
+    std::size_t byteLength,
+    const char* origin
+    );
 
 /**
  * @brief Called when a debug/diagnostic event is produced by the platform WebView runtime.

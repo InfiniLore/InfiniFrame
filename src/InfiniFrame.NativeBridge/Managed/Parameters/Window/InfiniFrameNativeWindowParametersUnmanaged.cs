@@ -112,6 +112,7 @@ internal struct InfiniFrameNativeWindowParametersUnmanaged {
 
     // Menu
     internal IntPtr MenuBarJson;
+    internal IntPtr WebMessageBytesReceivedHandler;
 
     // ABI version
     internal int Size;

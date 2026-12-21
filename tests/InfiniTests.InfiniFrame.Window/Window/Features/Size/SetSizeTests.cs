@@ -57,6 +57,11 @@ public class SetSizeTests {
     [Arguments(760, 420)]
     [Arguments(840, 460)]
     public async Task AtWindowStage_DirectAssignment(int width, int height, CancellationToken ct) {
+        if (OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") is not null) {
+            Skip.Test("Wayland compositors control window-size negotiation.");
+            return;
+        }
+
         // Arrange
         using var windowUtility = InfiniFrameTestWindow.Create(ct);
         IInfiniFrameWindow window = windowUtility.Window;
@@ -80,6 +85,11 @@ public class SetSizeTests {
     [Arguments(780, 430)]
     [Arguments(860, 470)]
     public async Task AtWindowStage_ExtensionAssignment(int width, int height, CancellationToken ct) {
+        if (OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") is not null) {
+            Skip.Test("Wayland compositors control window-size negotiation.");
+            return;
+        }
+
         // Arrange
         using var windowUtility = InfiniFrameTestWindow.Create(ct);
         IInfiniFrameWindow window = windowUtility.Window;

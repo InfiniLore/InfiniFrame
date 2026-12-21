@@ -2,6 +2,7 @@
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
 #include "Runtime/Platform/Windows/Window.Win32.Context.h"
+#include "Runtime/Platform/Windows/WebView/WebView2ByteTransport.Win32.h"
 // ---------------------------------------------------------------------------------------------------------------------
 // Code
 // ---------------------------------------------------------------------------------------------------------------------
@@ -44,6 +45,17 @@ void InfiniFrameWindow::CloseWebView() {
     m_impl->_navigationCompletedToken = {};
     m_impl->_processFailedToken = {};
     m_impl->_pendingWebMessages.clear();
+    std::vector<std::filesystem::path> byteTransferPaths;
+    byteTransferPaths.reserve(m_impl->_byteFileTransfers.size());
+    for (auto& [transferId, pending] : m_impl->_byteFileTransfers) {
+        (void)transferId;
+        byteTransferPaths.push_back(pending.Path);
+        pending.Handle.reset();
+    }
+    m_impl->_byteFileTransfers.clear();
+    for (const std::filesystem::path& path : byteTransferPaths)
+        infiniframe::windows::byte_transport::DeleteTemporaryFile(path);
+    m_impl->_outstandingByteBufferBytes = 0;
 
     if (m_impl->_webviewController != nullptr) {
         m_impl->_webviewController->Close();

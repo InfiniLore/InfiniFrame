@@ -65,7 +65,7 @@ RUN set -eu; \
     rm -f /tmp/powershell.tar.gz /tmp/dotnet-install.sh
 
 # GTK4/WebKitGTK6, X11, Wayland, and software-rendering dependencies.
-RUN apt-get install -y --no-install-recommends \
+RUN apt-get update && apt-get install -y --no-install-recommends \
     at-spi2-core \
     dbus-x11 \
     fonts-liberation \
@@ -107,7 +107,7 @@ RUN apt-get install -y --no-install-recommends \
 RUN mkdir -p /run && touch /run/.containerenv
 
 # Optional native crash diagnostics and the pinned CMake release.
-RUN apt-get install -y --no-install-recommends \
+RUN apt-get update && apt-get install -y --no-install-recommends \
     file \
     gdb \
     libc6-dbg \

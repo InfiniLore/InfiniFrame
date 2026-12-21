@@ -49,6 +49,6 @@ EXPORTED InteropStatus InfiniFrameNative_GetLastErrorMessage(const char** value)
         return InteropStatus::OutParameterSetToInvalidNull;
     }
     *value = GetLastErrorMessageCopy();
-    return InteropStatus::Success;
+    return InteropStatus::Succeeded;
 }
 }

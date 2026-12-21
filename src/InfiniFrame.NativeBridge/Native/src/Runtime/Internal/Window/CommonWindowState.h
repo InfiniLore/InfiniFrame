@@ -48,6 +48,7 @@ struct CommonWindowState {
     // Callbacks
     // -----------------------------------------------------------------------------------------------------------------
     WebMessageReceivedCallback _webMessageReceivedCallback = nullptr;
+    WebMessageBytesReceivedCallback _webMessageBytesReceivedCallback = nullptr;
     WebResourceRequestedCallback _customSchemeCallback = nullptr;
     ResizedCallback _resizedCallback = nullptr;
     MaximizedCallback _maximizedCallback = nullptr;

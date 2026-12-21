@@ -1,18 +1,11 @@
 // ---------------------------------------------------------------------------------------------------------------------
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
+#include <cstring>
 #include <string>
 #include <unordered_map>
 
 #include <Cocoa/Cocoa.h>
-#ifdef _MSC_VER
-#pragma warning(push)
-#pragma warning(disable: 4100 4244)
-#endif
-#include <simdjson.h>
-#ifdef _MSC_VER
-#pragma warning(pop)
-#endif
 
 #include "Runtime/Platform/Mac/Window.Cocoa.Internal.h"
 // ---------------------------------------------------------------------------------------------------------------------
@@ -46,29 +39,34 @@
 namespace {
     void BuildMenuFromJson(
         NSMenu* parentMenu,
-        const simdjson::dom::array& items,
+        NSArray* items,
         std::unordered_map<std::string, NSInteger>& idToTag,
         std::unordered_map<NSInteger, std::string>& tagToId,
         NSInteger& nextTag,
         MenuActionHandler* handler
     ) {
-        for (const auto& item : items) {
-            simdjson::dom::object obj;
-            if (item.get(obj) != simdjson::SUCCESS) continue;
-
-            std::string id;
-            if (obj["id"].get_string().get(id) != simdjson::SUCCESS)
+        for (id item in items) {
+            if (![item isKindOfClass:[NSDictionary class]])
                 continue;
 
-            int64_t type = 0;
-            (void)obj["type"].get_int64().get(type);
+            NSDictionary* obj = (NSDictionary*)item;
+            id identifier = [obj objectForKey:@"id"];
+            if (![identifier isKindOfClass:[NSString class]])
+                continue;
 
-            bool isEnabled = true;
-            (void)obj["isEnabled"].get_bool().get(isEnabled);
-
-            bool isVisible = true;
-            (void)obj["isVisible"].get_bool().get(isVisible);
-
+            std::string itemId([(NSString*)identifier UTF8String]);
+            id typeValue = [obj objectForKey:@"type"];
+            const int64_t type = [typeValue isKindOfClass:[NSNumber class]]
+                ? [(NSNumber*)typeValue longLongValue]
+                : 0;
+            id enabledValue = [obj objectForKey:@"isEnabled"];
+            const bool isEnabled = [enabledValue isKindOfClass:[NSNumber class]]
+                ? [(NSNumber*)enabledValue boolValue]
+                : true;
+            id visibleValue = [obj objectForKey:@"isVisible"];
+            const bool isVisible = [visibleValue isKindOfClass:[NSNumber class]]
+                ? [(NSNumber*)visibleValue boolValue]
+                : true;
             if (!isVisible)
                 continue;
 
@@ -77,15 +75,17 @@ namespace {
                 continue;
             }
 
-            std::string label;
-            (void)obj["label"].get_string().get(label);
+            id labelValue = [obj objectForKey:@"label"];
+            NSString* label = [labelValue isKindOfClass:[NSString class]]
+                ? (NSString*)labelValue
+                : @"";
 
             NSInteger tag = nextTag++;
-            idToTag[id] = tag;
-            tagToId[tag] = id;
+            idToTag[itemId] = tag;
+            tagToId[tag] = itemId;
 
             NSMenuItem* menuItem = [[NSMenuItem alloc]
-                initWithTitle:[NSString stringWithUTF8String:label.c_str()]
+                initWithTitle:label
                 action:@selector(menuItemClicked:)
                 keyEquivalent:@""];
             [menuItem setTag:tag];
@@ -93,9 +93,10 @@ namespace {
             [menuItem setEnabled:isEnabled ? YES : NO];
 
             if (type == 2) {
-                NSMenu* subMenu = [[NSMenu alloc] initWithTitle:[NSString stringWithUTF8String:label.c_str()]];
-                simdjson::dom::array children;
-                if (obj["children"].get_array().get(children) == simdjson::SUCCESS) {
+                NSMenu* subMenu = [[NSMenu alloc] initWithTitle:label];
+                id childrenValue = [obj objectForKey:@"children"];
+                if ([childrenValue isKindOfClass:[NSArray class]]) {
+                    NSArray* children = (NSArray*)childrenValue;
                     BuildMenuFromJson(subMenu, children, idToTag, tagToId, nextTag, handler);
                 }
                 [menuItem setSubmenu:subMenu];
@@ -129,31 +130,33 @@ void InfiniFrameWindow::ApplyInitMenuBar(const char* menuBarJson) {
         [m_impl->_menuActionHandler setTagToItemId:&m_impl->_menuTagToItemId];
     }
 
-    try {
-        simdjson::dom::parser parser;
-        std::string jsonInput(menuBarJson);
-        simdjson::padded_string padded(jsonInput);
-        simdjson::dom::element root = parser.parse(padded);
+    // This Cocoa-only configuration is consumed as Foundation objects, so parse it
+    // directly into those types instead of routing it through the SIMD DOM parser.
+    NSData* jsonData = [[NSData alloc]
+        initWithBytes:menuBarJson
+        length:std::strlen(menuBarJson)];
+    id jsonRoot = [NSJSONSerialization JSONObjectWithData:jsonData options:0 error:nil];
+    [jsonData release];
+    if (![jsonRoot isKindOfClass:[NSDictionary class]])
+        return;
 
-        simdjson::dom::array items;
-        if (root["items"].get_array().get(items) != simdjson::SUCCESS)
-            return;
+    id itemsValue = [(NSDictionary*)jsonRoot objectForKey:@"items"];
+    if (![itemsValue isKindOfClass:[NSArray class]])
+        return;
 
-        NSMenu* menuBar = [[NSMenu alloc] initWithTitle:@"MainMenu"];
-        BuildMenuFromJson(
-            menuBar, items,
-            m_impl->_menuItemIdToTag,
-            m_impl->_menuTagToItemId,
-            m_impl->_nextMenuTag,
-            m_impl->_menuActionHandler
-        );
+    NSMenu* menuBar = [[NSMenu alloc] initWithTitle:@"MainMenu"];
+    BuildMenuFromJson(
+        menuBar, (NSArray*)itemsValue,
+        m_impl->_menuItemIdToTag,
+        m_impl->_menuTagToItemId,
+        m_impl->_nextMenuTag,
+        m_impl->_menuActionHandler
+    );
 
-        m_impl->_menuBar = menuBar;
-        m_impl->_menuBarJson = [[NSString stringWithUTF8String:menuBarJson] retain];
+    m_impl->_menuBar = menuBar;
+    m_impl->_menuBarJson = [[NSString stringWithUTF8String:menuBarJson] retain];
 
-        [NSApp setMainMenu:menuBar];
-    } catch (const simdjson::simdjson_error&) {
-    }
+    [NSApp setMainMenu:menuBar];
 }
 
 void InfiniFrameWindow::SetMenuBarJson(const char* menuBarJson) {

@@ -3,6 +3,10 @@
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
 #include <atomic>
+#include <chrono>
+#include <cstdint>
+#include <unordered_map>
+#include <filesystem>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -20,6 +24,20 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 struct InfiniFrameWindow::Impl {
+    enum class ByteTransferDirection {
+        ToPage,
+        FromPage
+    };
+
+    struct ByteFileTransfer {
+        wil::com_ptr<ICoreWebView2FileSystemHandle> Handle;
+        std::filesystem::path Path;
+        std::uint64_t Size = 0;
+        std::wstring Source;
+        ByteTransferDirection Direction = ByteTransferDirection::ToPage;
+        std::chrono::steady_clock::time_point LastUpdated = std::chrono::steady_clock::now();
+    };
+
     CommonWindowState common;
     std::wstring _temporaryFilesPath;
     std::wstring _notificationRegistrationId;
@@ -80,6 +98,9 @@ struct InfiniFrameWindow::Impl {
     // Messages queued while WebView2 is still initializing (e.g. sent from WindowCreated).
     // Flushed to the WebView on the first NavigationCompleted event.
     std::vector<std::wstring> _pendingWebMessages;
+    std::unordered_map<std::wstring, ByteFileTransfer> _byteFileTransfers;
+    std::uint64_t _outstandingByteBufferBytes = 0;
+    std::uint64_t _nextByteBufferId = 0;
 
     std::unique_ptr<WinToastHandler> _toastHandler;
 

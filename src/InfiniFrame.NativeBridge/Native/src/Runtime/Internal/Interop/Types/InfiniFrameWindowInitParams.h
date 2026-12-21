@@ -108,6 +108,9 @@ struct InfiniFrameWindowInitParams {
     // ── Menu ───────────────────────────────────────────────────────────────
     const char* MenuBarJson;
 
+    // ── Byte messaging callback ────────────────────────────────────────────
+    WebMessageBytesReceivedCallback WebMessageBytesReceivedHandler;
+
     // ── ABI version (must remain last) ─────────────────────────────────────
     int StructSize;
 };
