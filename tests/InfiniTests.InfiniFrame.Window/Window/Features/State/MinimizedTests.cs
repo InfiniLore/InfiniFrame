@@ -95,6 +95,11 @@ public class MinimizedTests {
     [Arguments(false)]
     [SkipOnLinux("Test unable to be verified on Linux due to lack of support for minimizing windows")]
     public async Task AtWindowStage_ThroughBuilderAssignment(bool value, CancellationToken ct) {
+        if (value && IsHeadlessMacOsGitHubRunner) {
+            Skip.Test("The hosted macOS desktop does not reliably minimize visible windows.");
+            return;
+        }
+
         // Arrange
         using var windowUtility = InfiniFrameTestWindow.Create(builder: builder => {
             builder.Features.State.SetMinimized(value);
