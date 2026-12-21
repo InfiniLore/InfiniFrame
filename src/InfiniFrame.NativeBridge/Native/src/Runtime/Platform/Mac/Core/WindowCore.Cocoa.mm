@@ -340,6 +340,7 @@ InfiniFrameWindow::InfiniFrameWindow(InfiniFrameWindowInitParams* initParams) : 
     const bool traceTimings = std::getenv("INFINIFRAME_MACOS_TRACE_TIMINGS") != nullptr;
     const auto constructionStartedAt = std::chrono::steady_clock::now();
     __block std::chrono::steady_clock::time_point webViewStartedAt;
+    __block bool createdWebView = false;
     auto* params = initParams;
     try {
     DispatchToMainSync(^{
@@ -523,6 +524,7 @@ InfiniFrameWindow::InfiniFrameWindow(InfiniFrameWindowInitParams* initParams) : 
         }
 
         webViewStartedAt = std::chrono::steady_clock::now();
+        createdWebView = true;
         this->AttachWebView();
 
         this->m_impl->SetUserAgent(params->UserAgent);
@@ -703,9 +705,11 @@ InfiniFrameWindow::InfiniFrameWindow(InfiniFrameWindowInitParams* initParams) : 
         const auto totalMilliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(
             constructionFinishedAt - constructionStartedAt
         ).count();
-        const auto webViewMilliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(
-            constructionFinishedAt - webViewStartedAt
-        ).count();
+        const auto webViewMilliseconds = createdWebView
+            ? std::chrono::duration_cast<std::chrono::milliseconds>(
+                constructionFinishedAt - webViewStartedAt
+            ).count()
+            : 0;
 
         std::fprintf(
             stderr,
