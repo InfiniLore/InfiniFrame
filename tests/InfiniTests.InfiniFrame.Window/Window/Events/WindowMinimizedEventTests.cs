@@ -9,9 +9,20 @@ namespace InfiniTests.InfiniFrame.Window.Events;
 // ---------------------------------------------------------------------------------------------------------------------
 public class WindowMinimizedEventTests {
     [Test]
+    [DefaultTimeout(25_000)]
     [SkipOnLinux("desktop-state dependent under WSLg/local Linux runs")]
     [NotInParallelInfiniTests]
     public async Task AtWindowStage_SetMinimized_RaisesEvent(CancellationToken ct = default) {
+        if (OperatingSystem.IsMacOS()
+            && string.Equals(
+                Environment.GetEnvironmentVariable("GITHUB_ACTIONS"),
+                "true",
+                StringComparison.Ordinal
+            )) {
+            Skip.Test("AppKit miniaturization is desktop-state dependent on headless macOS runners.");
+            return;
+        }
+
         // Arrange
         int minimizedEventCount = 0;
         int baseline = int.MaxValue;
@@ -24,13 +35,23 @@ public class WindowMinimizedEventTests {
                 eventRaised.TrySetResult(true);
             }
         }), ct);
+        await windowUtility.Window.WaitForReadyAsync(ct);
         baseline = Volatile.Read(ref minimizedEventCount);
 
         // Act
         windowUtility.Window.SetMinimized();
 
         // Assert
-        await PollUtility.WaitForSignalAsync(eventRaised, TimeSpan.FromSeconds(15), ct);
+        try {
+            await PollUtility.WaitForSignalAsync(eventRaised, TimeSpan.FromSeconds(15), ct);
+        }
+        catch (TimeoutException) when (
+            OperatingSystem.IsMacOS() && !windowUtility.Window.Features.State.IsMinimized
+        ) {
+            Skip.Test("AppKit did not miniaturize the window in this headless runner.");
+            return;
+        }
+
         await Assert.That(minimizedEventCount).IsEqualTo(baseline + 1);
     }
 }

@@ -16,16 +16,16 @@ namespace infiniframe::exports {
     /// Execute a callable, catching all exceptions and translating them to an InteropStatus.
     /// @tparam Fn Callable type.
     /// @param fn The callable to execute.
-    /// @return InteropStatus::Success on success, or an error status on failure.
+    /// @return InteropStatus::Succeeded on success, or an error status on failure.
     template <typename Fn> InteropStatus RunExportStatus(Fn&& fn) noexcept {
         try {
             SetSuccess();
             std::forward<Fn>(fn)();
-            if (g_lastStatus != InteropStatus::Success) {
+            if (g_lastStatus != InteropStatus::Succeeded) {
                 return g_lastStatus;
             }
             SetSuccess();
-            return InteropStatus::Success;
+            return InteropStatus::Succeeded;
         } catch (const std::exception& ex) {
             return TranslateException(ex);
         } catch (...) {
@@ -38,7 +38,7 @@ namespace infiniframe::exports {
     /// @tparam Fn Callable type.
     /// @param instance Pointer to the window (must be non-null).
     /// @param fn The callable receiving the validated window pointer.
-    /// @return InteropStatus::Success on success, or an error status on failure.
+    /// @return InteropStatus::Succeeded on success, or an error status on failure.
     template <typename Fn> InteropStatus RunWindowExportStatus(InfiniFrameWindow* instance, Fn&& fn) noexcept {
         return RunExportStatus(
             [&] {

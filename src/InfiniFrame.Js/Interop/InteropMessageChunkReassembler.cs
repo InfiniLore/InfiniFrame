@@ -11,7 +11,7 @@ namespace InfiniFrame.Js.Interop;
 internal sealed class InteropMessageChunkReassembler {
     private const int MaximumConcurrentTransfers = 4;
     private static readonly TimeSpan TransferLifetime = TimeSpan.FromSeconds(30);
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private readonly Dictionary<string, ByteChunkAssembly> _assemblies = new(StringComparer.Ordinal);
     private int _reservedBytes;
 

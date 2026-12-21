@@ -340,6 +340,7 @@ InfiniFrameWindow::InfiniFrameWindow(InfiniFrameWindowInitParams* initParams) : 
     const bool traceTimings = std::getenv("INFINIFRAME_MACOS_TRACE_TIMINGS") != nullptr;
     const auto constructionStartedAt = std::chrono::steady_clock::now();
     __block std::chrono::steady_clock::time_point webViewStartedAt;
+    __block bool createdWebView = false;
     auto* params = initParams;
     try {
     DispatchToMainSync(^{
@@ -375,6 +376,7 @@ InfiniFrameWindow::InfiniFrameWindow(InfiniFrameWindowInitParams* initParams) : 
             this->m_impl->common._defaultNotificationIcon = params->DefaultNotificationIcon;
 
         this->m_impl->common._webMessageReceivedCallback = params->WebMessageReceivedHandler;
+        this->m_impl->common._webMessageBytesReceivedCallback = params->WebMessageBytesReceivedHandler;
         this->m_impl->common._resizedCallback = params->ResizedHandler;
         this->m_impl->common._movedCallback = params->MovedHandler;
         this->m_impl->common._closingCallback = params->ClosingHandler;
@@ -393,13 +395,10 @@ InfiniFrameWindow::InfiniFrameWindow(InfiniFrameWindowInitParams* initParams) : 
             if (params->CustomSchemeNames[i] != nullptr)
                 this->m_impl->common._customSchemeNames.emplace_back(params->CustomSchemeNames[i]);
         }
-        this->m_impl->common._customSchemeRegistrationOptionsJson =
-            params->CustomSchemeRegistrationOptionsJson != nullptr
-                ? params->CustomSchemeRegistrationOptionsJson
-                : "";
-        this->m_impl->common._customSchemeRegistrationOptions = infiniframe::ParseCustomSchemeRegistrationOptions(
-            this->m_impl->common._customSchemeRegistrationOptionsJson
-        );
+        // WKWebView registration currently consumes scheme names only; this backend does not
+        // use the native custom-scheme security options.
+        this->m_impl->common._customSchemeRegistrationOptionsJson.clear();
+        this->m_impl->common._customSchemeRegistrationOptions.clear();
 
         this->m_impl->common._parent = params->ParentInstance;
 
@@ -525,6 +524,7 @@ InfiniFrameWindow::InfiniFrameWindow(InfiniFrameWindowInitParams* initParams) : 
         }
 
         webViewStartedAt = std::chrono::steady_clock::now();
+        createdWebView = true;
         this->AttachWebView();
 
         this->m_impl->SetUserAgent(params->UserAgent);
@@ -705,9 +705,11 @@ InfiniFrameWindow::InfiniFrameWindow(InfiniFrameWindowInitParams* initParams) : 
         const auto totalMilliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(
             constructionFinishedAt - constructionStartedAt
         ).count();
-        const auto webViewMilliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(
-            constructionFinishedAt - webViewStartedAt
-        ).count();
+        const auto webViewMilliseconds = createdWebView
+            ? std::chrono::duration_cast<std::chrono::milliseconds>(
+                constructionFinishedAt - webViewStartedAt
+            ).count()
+            : 0;
 
         std::fprintf(
             stderr,

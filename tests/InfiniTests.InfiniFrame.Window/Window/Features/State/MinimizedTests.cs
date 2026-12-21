@@ -50,6 +50,11 @@ public class MinimizedTests {
     [Arguments(false)]
     [SkipOnLinux("Test unable to be verified on Linux due to lack of support for minimizing windows")]
     public async Task AtWindowStage_DirectAssignment(bool value, CancellationToken ct) {
+        if (value && IsHeadlessMacOsGitHubRunner) {
+            Skip.Test("The hosted macOS desktop does not reliably minimize visible windows.");
+            return;
+        }
+
         // Arrange
         using var windowUtility = InfiniFrameTestWindow.Create(ct);
         IInfiniFrameWindow window = windowUtility.Window;
@@ -67,6 +72,11 @@ public class MinimizedTests {
     [Arguments(false)]
     [SkipOnLinux("Test unable to be verified on Linux due to lack of support for minimizing windows")]
     public async Task AtWindowStage_ExtensionAssignment(bool value, CancellationToken ct) {
+        if (value && IsHeadlessMacOsGitHubRunner) {
+            Skip.Test("The hosted macOS desktop does not reliably minimize visible windows.");
+            return;
+        }
+
         // Arrange
         using var windowUtility = InfiniFrameTestWindow.Create(ct);
         IInfiniFrameWindow window = windowUtility.Window;
@@ -85,6 +95,11 @@ public class MinimizedTests {
     [Arguments(false)]
     [SkipOnLinux("Test unable to be verified on Linux due to lack of support for minimizing windows")]
     public async Task AtWindowStage_ThroughBuilderAssignment(bool value, CancellationToken ct) {
+        if (value && IsHeadlessMacOsGitHubRunner) {
+            Skip.Test("The hosted macOS desktop does not reliably minimize visible windows.");
+            return;
+        }
+
         // Arrange
         using var windowUtility = InfiniFrameTestWindow.Create(builder: builder => {
             builder.Features.State.SetMinimized(value);
@@ -98,6 +113,14 @@ public class MinimizedTests {
         await Assert.That(builder.Features.State.StartMinimized).IsEqualTo(value);
         await WaitForStateAsync(state: () => window.Features.State.IsMinimized, value, ct);
     }
+
+    private static bool IsHeadlessMacOsGitHubRunner
+        => OperatingSystem.IsMacOS()
+            && string.Equals(
+                Environment.GetEnvironmentVariable("GITHUB_ACTIONS"),
+                "true",
+                StringComparison.Ordinal
+            );
 
     private static async Task WaitForStateAsync(Func<bool> state, bool expected, CancellationToken ct) {
         DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);

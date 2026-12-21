@@ -6,6 +6,8 @@
 #import <WebKit/WKOpenPanelParameters.h>
 #import <WebKit/WKScriptMessage.h>
 #import <WebKit/WKSecurityOrigin.h>
+#include <cmath>
+#include <vector>
 
 #include "../MacDiagnostics.h"
 // ---------------------------------------------------------------------------------------------------------------------
@@ -15,22 +17,8 @@
 - (void)userContentController:(WKUserContentController *)userContentController
         didReceiveScriptMessage:(WKScriptMessage *)message
 {
-    if (infiniFrame == nullptr || webMessageReceivedCallback == nullptr) return;
+    if (infiniFrame == nullptr || (webMessageReceivedCallback == nullptr && webMessageBytesReceivedCallback == nullptr)) return;
 
-    NSString* messageText = nil;
-    if ([message.body isKindOfClass:[NSString class]]) {
-        messageText = (NSString *)message.body;
-    } else if ([NSJSONSerialization isValidJSONObject:message.body]) {
-        NSData* json = [NSJSONSerialization dataWithJSONObject:message.body options:0 error:nil];
-        if (json != nil)
-            messageText = [[[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding] autorelease];
-    }
-    if (messageText == nil)
-        messageText = [message.body description];
-    if (messageText == nil)
-        messageText = @"";
-
-    char *messageUtf8 = const_cast<char *>([messageText UTF8String]);
     NSString* source = message.frameInfo.request.URL.absoluteString;
 
     if (source == nil) {
@@ -46,7 +34,46 @@
 
     char* sourceUtf8 = source == nil ? nullptr : const_cast<char*>([source UTF8String]);
     infiniframe::macos::NativeCallbackScope callbackScope;
-    webMessageReceivedCallback(messageUtf8, sourceUtf8);
+    if ([message.body isKindOfClass:[NSDictionary class]]) {
+        NSDictionary* body = (NSDictionary*)message.body;
+        id marker = [body objectForKey:@"__infiniframeBinaryV1"];
+        id values = [body objectForKey:@"bytes"];
+        if ([marker respondsToSelector:@selector(boolValue)]
+            && [marker boolValue]
+            && [values isKindOfClass:[NSArray class]]) {
+            NSArray* array = (NSArray*)values;
+            if (array.count > 1024ull * 1024ull) return;
+            std::vector<uint8_t> bytes;
+            bytes.reserve(array.count);
+            for (id value in array) {
+                if (![value isKindOfClass:[NSNumber class]]) return;
+                const double number = [(NSNumber*)value doubleValue];
+                if (!std::isfinite(number) || number < 0 || number > 255 || std::floor(number) != number)
+                    return;
+                bytes.push_back((uint8_t)number);
+            }
+            if (webMessageBytesReceivedCallback != nullptr)
+                webMessageBytesReceivedCallback(bytes.data(), bytes.size(), sourceUtf8);
+            return;
+        }
+    }
+
+    NSString* messageText = nil;
+    if ([message.body isKindOfClass:[NSString class]]) {
+        messageText = (NSString *)message.body;
+    } else if ([NSJSONSerialization isValidJSONObject:message.body]) {
+        NSData* json = [NSJSONSerialization dataWithJSONObject:message.body options:0 error:nil];
+        if (json != nil)
+            messageText = [[[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding] autorelease];
+    }
+    if (messageText == nil)
+        messageText = [message.body description];
+    if (messageText == nil)
+        messageText = @"";
+
+    char *messageUtf8 = const_cast<char *>([messageText UTF8String]);
+    if (webMessageReceivedCallback != nullptr)
+        webMessageReceivedCallback(messageUtf8, sourceUtf8);
 }
 
 - (void)webView:(WKWebView *)webView

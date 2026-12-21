@@ -82,6 +82,7 @@ void InfiniFrameWindow::Impl::InitializeFromParams(const InfiniFrameWindowInitPa
     _maxHeight = initParams->MaxHeight;
 
     common._webMessageReceivedCallback = initParams->WebMessageReceivedHandler;
+    common._webMessageBytesReceivedCallback = initParams->WebMessageBytesReceivedHandler;
     common._resizedCallback = initParams->ResizedHandler;
     common._movedCallback = initParams->MovedHandler;
     common._closingCallback = initParams->ClosingHandler;
