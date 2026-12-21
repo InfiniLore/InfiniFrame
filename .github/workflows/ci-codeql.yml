@@ -252,8 +252,11 @@ jobs:
                         arch: x64
                         build_mode: none
 
-                    -   os: macos-latest
-                        arch: arm64
+                    # CodeQL's macOS tracer can miss Apple Silicon arm64e compiler
+                    # processes, leaving the database empty despite a successful build.
+                    # Use the existing Intel macOS runner for native source capture.
+                    -   os: macos-26-intel
+                        arch: x64
                         build_mode: manual
 
         permissions:
