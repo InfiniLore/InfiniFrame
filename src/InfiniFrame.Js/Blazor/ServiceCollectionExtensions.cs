@@ -9,7 +9,7 @@ namespace Microsoft.Extensions.DependencyInjection;
 // Code
 // ---------------------------------------------------------------------------------------------------------------------
 /// <summary>
-///     Extension methods for registering InfiniFrame.Blazor services.
+///     Extension methods for registering JavaScript interop services for Blazor.
 /// </summary>
 public static class ServiceCollectionExtensions {
     /// <summary>

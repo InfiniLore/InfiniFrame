@@ -31,6 +31,27 @@ it needs, so typical apps should keep referencing the core package and whichever
 integration package they use rather than adding implementation packages
 individually.
 
+### Migrate Blazor window controls
+
+Remove the reference to `InfiniLore.InfiniFrame.Blazor` and rebuild your app.
+Keep `InfiniLore.InfiniFrame.BlazorWebView` for in-process hosting. It now gets
+`AddInfiniFrameJs()` from `InfiniLore.InfiniFrame.Js` and registers the service for you.
+If you register interop yourself, reference `InfiniLore.InfiniFrame.Js` and keep
+your existing `using InfiniFrame.Blazor` directive for `IInfiniFrameJs`.
+
+The four Razor components are no longer shipped. Remove them to use the native
+window frame, or follow the [custom window chrome guide](../guides/custom-window-chrome.md)
+to replace them in your own layout.
+
+| Former component | Application markup |
+|---|---|
+| `InfiniFrameWindowDragArea` | An element with `data-infiniframe-drag-region` |
+| `InfiniFrameWindowButton` | A button that invokes the corresponding window action |
+| `InfiniFrameWindowResizeThumb` | A positioned element with `data-infiniframe-resize` |
+| `InfiniFrameWindowResizeThumbContainer` | Resize zones for the four edges and four corners |
+
+### Application types
+
 The canonical application types are
 `InfiniFrame.Application.InfiniFrameApplication` and
 `InfiniFrame.Application.InfiniFrameApplicationBuilder`. The shared

@@ -17,7 +17,6 @@
 <!-- Aligns with the issue templates "Scope" dropdown -->
 
 - [ ] InfiniFrame
-- [ ] InfiniFrame.Blazor
 - [ ] InfiniFrame.BlazorWebView
 - [ ] InfiniFrame.Js
 - [ ] InfiniFrame.Native

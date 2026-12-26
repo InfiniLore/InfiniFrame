@@ -38,7 +38,6 @@ appBuilder.Build().Run();
 ## Packages used
 
 - `InfiniLore.InfiniFrame.BlazorWebView`
-- `InfiniLore.InfiniFrame.Blazor`
 
 ## Related documentation
 
