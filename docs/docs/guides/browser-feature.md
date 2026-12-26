@@ -48,8 +48,17 @@ var builder = InfiniFrameWindowBuilder.Create()
 | `EnableBrowserShortcuts(bool)` | Enable/disable browser keyboard shortcuts |
 | `SetUserAgent(string?)` | Set a custom user agent string |
 | `SetBrowserControlInitParameters(string?)` | Pass raw flags to the browser engine |
-| `SetTemporaryFilesPath(string)` | Set browser cache directory |
+| `SetTemporaryFilesPath(string)` | Set the browser profile directory on Windows and Linux |
 | `SetWebView2RuntimePath(string)` | Set bundled WebView2 runtime path (Windows only) |
+
+### Linux browser profiles
+
+On Linux, `SetTemporaryFilesPath(path)` tells WebKitGTK to store persistent website data,
+including `localStorage`, in `path/data` and the browser cache in `path/cache`.
+Use a different directory for each profile. Reuse the same path across launches to retain that profile.
+
+If you omit this call, WebKitGTK continues to use its default data and cache directories.
+Existing data in those directories is not copied into a custom profile.
 
 ## Runtime Control
 

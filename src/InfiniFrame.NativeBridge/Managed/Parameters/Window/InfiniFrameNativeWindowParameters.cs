@@ -46,7 +46,7 @@ public struct InfiniFrameNativeWindowParameters() {
     [MarshalAs(UnmanagedType.LPUTF8Str)]
     internal string? WindowIconFile;
 
-    ///<summary>WINDOWS: OPTIONAL: Path to store temp files for browser control. Defaults is the user's AppDataLocal folder.</summary>
+    /// <summary>WINDOWS AND LINUX: Optional browser profile directory. Null selects the platform default.</summary>
     [MarshalAs(UnmanagedType.LPUTF8Str)]
     internal string? TemporaryFilesPath;
 
