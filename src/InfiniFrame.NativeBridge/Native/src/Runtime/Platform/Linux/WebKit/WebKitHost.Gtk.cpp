@@ -1,6 +1,8 @@
 // ---------------------------------------------------------------------------------------------------------------------
 // Imports
 // ---------------------------------------------------------------------------------------------------------------------
+#include <filesystem>
+
 #include "Embedded/Embedded.h"
 #include "Runtime/Platform/Linux/Core/LinuxGraphicsEnvironment.Gtk.h"
 #include "Runtime/Platform/Linux/WebKit/WebKit.Gtk.Internal.h"
@@ -30,6 +32,13 @@ extern gboolean on_webview_decide_policy(
     );
 
 namespace {
+    WebKitNetworkSession* CreateNetworkSession(const std::filesystem::path& profile) {
+        if (profile.empty())
+            return webkit_network_session_new(nullptr, nullptr);
+
+        return webkit_network_session_new((profile / "data").c_str(), (profile / "cache").c_str());
+    }
+
     // GTK4 removed GtkWidget "size-allocate"; webview size diagnostics observe the
     // toplevel surface layout instead (same dimensions: the webview fills the window).
     void on_webview_realized(GtkWidget* widget, const gpointer self) {
@@ -54,10 +63,9 @@ void InfiniFrameWindow::Show(const bool isAlreadyShown) {
 
     // Create per-window WebKit context and network session, then the web view bound to both
     // (construct-only properties; webkit_web_view_new_with_context is gone in 6.0).
-    // A per-window network session preserves per-window TLS-error policy behavior and keeps
-    // the GTK3 parity of shared default storage directories.
+    // Keep TLS policy per window, even when windows share a storage directory.
     m_impl->_webContext = webkit_web_context_new();
-    WebKitNetworkSession* networkSession = webkit_network_session_new(nullptr, nullptr);
+    WebKitNetworkSession* networkSession = CreateNetworkSession(m_impl->_temporaryFilesPath);
 
     m_impl->_webview = GTK_WIDGET(
         g_object_new(

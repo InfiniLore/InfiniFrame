@@ -52,12 +52,15 @@ public class BrowserInfiniFrameWindowBuilderFeature : IBrowserInfiniFrameWindowB
     /// <inheritdoc cref="IBrowserInfiniFrameWindowBuilderFeature.BrowserControlInitParameters" />
     public string? BrowserControlInitParameters { get; private set; }
 
-    /// <inheritdoc cref="IBrowserInfiniFrameWindowBuilderFeature.TemporaryFilesPath" />
-    public string TemporaryFilesPath { get; private set; } = Path.Join(
+    private string? _customTemporaryFilesPath;
+    private readonly string _defaultTemporaryFilesPath = Path.Join(
         Path.GetTempPath(),
         "infiniframe",
         Environment.ProcessId.ToString(CultureInfo.InvariantCulture)
     );
+
+    /// <inheritdoc cref="IBrowserInfiniFrameWindowBuilderFeature.TemporaryFilesPath" />
+    public string TemporaryFilesPath => _customTemporaryFilesPath ?? _defaultTemporaryFilesPath;
 
     // -----------------------------------------------------------------------------------------------------------------
     // Methods
@@ -147,7 +150,7 @@ public class BrowserInfiniFrameWindowBuilderFeature : IBrowserInfiniFrameWindowB
     /// <inheritdoc cref="IBrowserInfiniFrameWindowBuilderFeature.SetTemporaryFilesPath" />
     public void SetTemporaryFilesPath(string parameters) {
         ArgumentException.ThrowIfNullOrWhiteSpace(parameters);
-        TemporaryFilesPath = Path.GetFullPath(parameters);
+        _customTemporaryFilesPath = Path.GetFullPath(parameters);
     }
 
     /// <summary>
@@ -168,6 +171,7 @@ public class BrowserInfiniFrameWindowBuilderFeature : IBrowserInfiniFrameWindowB
         parameters.StatusBarEnabled = IsStatusBarEnabled;
         parameters.BrowserShortcutsEnabled = IsBrowserShortcutsEnabled;
         parameters.BrowserControlInitParameters = BrowserControlInitParameters;
-        parameters.TemporaryFilesPath = TemporaryFilesPath;
+        // WebKitGTK uses its persistent XDG directories by default. A PID-based path would reset the profile on restart.
+        parameters.TemporaryFilesPath = OperatingSystem.IsLinux() ? _customTemporaryFilesPath : TemporaryFilesPath;
     }
 }

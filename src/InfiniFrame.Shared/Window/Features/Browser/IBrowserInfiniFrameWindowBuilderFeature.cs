@@ -75,7 +75,8 @@ public interface IBrowserInfiniFrameWindowBuilderFeature : IInfiniFrameWindowBui
     string? BrowserControlInitParameters { get; }
 
     /// <summary>
-    ///     Gets the temporary files path.
+    ///     Gets the configured path or the builder's per-process fallback.
+    ///     On Linux, WebKitGTK uses its own defaults unless a path was explicitly set.
     /// </summary>
     string TemporaryFilesPath { get; }
 
@@ -171,7 +172,8 @@ public interface IBrowserInfiniFrameWindowBuilderFeature : IInfiniFrameWindowBui
     void SetBrowserControlInitParameters(string? parameters);
 
     /// <summary>
-    ///     Sets the temporary files path.
+    ///     Sets the browser profile directory on Windows and Linux.
+    ///     On Linux, WebKitGTK stores website data under <c>data</c> and the cache under <c>cache</c>.
     /// </summary>
     /// <param name="parameters">The temporary files path.</param>
     void SetTemporaryFilesPath(string parameters);
