@@ -295,6 +295,7 @@ $CMakeArgs += "-DINFINIFRAME_COMPILER_CACHE=$CompilerCache"
     # COPY OUTPUTS
     # -----------------------------------------------------------------------------------------------------------------
     $artifactsDest = "$ArtifactsDir/$Platform/$Arch/$Configuration"
+    Copy-Item "$BuildDir/InfiniFrame.Native.version" -Destination $artifactsDest -Force
 
     Get-ChildItem $BuildDir -Recurse -Include *.dll, *.so, *.dylib -ErrorAction SilentlyContinue |
         Where-Object { $_.Name -like "InfiniFrame.Native*" -or $_.Name -eq "WebView2Loader.dll" } |

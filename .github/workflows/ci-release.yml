@@ -92,7 +92,8 @@ jobs:
             - prepare-linux-image
         uses: ./.github/workflows/shared-release-build.yml
         with:
-            tag_name: ${{ inputs.dry_run && github.sha || needs.bump-version.outputs.tag_name }}
+            tag_name: ${{ needs.bump-version.outputs.tag_name }}
+            dry_run: ${{ inputs.dry_run }}
             linux_image_x64: ${{ needs.prepare-linux-image.outputs.image_x64 }}
             linux_image_arm64: ${{ needs.prepare-linux-image.outputs.image_arm64 }}
         secrets: inherit
@@ -102,7 +103,7 @@ jobs:
         needs: [ build, bump-version, prepare-linux-image ]
         uses: ./.github/workflows/shared-release-publish.yml
         with:
-            tag_name: ${{ inputs.dry_run && github.sha || needs.bump-version.outputs.tag_name }}
+            tag_name: ${{ needs.bump-version.outputs.tag_name }}
             new_version: ${{ needs.bump-version.outputs.new_version }}
             publish_to_nuget: ${{ inputs.publish_to_nuget }}
             dry_run: ${{ inputs.dry_run }}

@@ -74,6 +74,7 @@
         <NativeSource Include="Native/**/*.mm"
                       Exclude="Native/build/**/*;Native/packages/**/*;Native/src/Embedded/InfiniFrameJs/**/*"/>
         <NativeBuildInput Include="@(NativeSource)"/>
+        <NativeBuildInput Include="../Directory.Build.props"/>
         <NativeBuildInput Include="Native/**/CMakeLists.txt"
                           Exclude="Native/build/**/*;Native/packages/**/*"/>
         <NativeBuildInput Include="Native/**/*.cmake"
