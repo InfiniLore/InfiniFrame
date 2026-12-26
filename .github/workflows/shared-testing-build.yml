@@ -46,6 +46,18 @@ jobs:
                 with:
                     ref: ${{ github.sha }}
                     fetch-depth: 1
+            -   &native-unit-tests
+                name: Run native C++ unit tests
+                working-directory: src/InfiniFrame.NativeBridge/Native
+                shell: bash
+                run: |
+                    args=()
+                    if [[ "$RUNNER_OS" == Windows ]]; then
+                      args=(-A "${{ matrix.arch == 'arm64' && 'ARM64' || 'x64' }}")
+                    fi
+                    cmake -S tests -B build/unit-tests -DCMAKE_BUILD_TYPE=Release "${args[@]}"
+                    cmake --build build/unit-tests --config Release --parallel
+                    ctest --test-dir build/unit-tests -C Release --output-on-failure --no-tests=error
             -   name: Build Native
                 shell: pwsh
                 run: ./src/InfiniFrame.NativeBridge/native-build.ps1 "Release" "${{ matrix.arch }}" "${{ inputs.enable_test_exports }}"
@@ -89,6 +101,7 @@ jobs:
                     brew-cache-key: ${{ matrix.os }}-${{ matrix.arch }}-brew-native-${{ hashFiles('.github/actions/setup-dependencies/action.yml', '.github/workflows/shared-testing-build.yml') }}
                     brew-restore-key: ${{ matrix.os }}-${{ matrix.arch }}-brew-native-
                     restore-nativebridge-packages: 'true'
+            -   *native-unit-tests
             -   name: Build Native
                 shell: pwsh
                 run: ./src/InfiniFrame.NativeBridge/native-build.ps1 "Release" "${{ matrix.arch }}" "${{ inputs.enable_test_exports }}"
