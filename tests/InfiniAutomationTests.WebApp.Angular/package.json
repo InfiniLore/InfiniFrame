@@ -9,27 +9,18 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@angular/common": "^22.3.2",
-    "@angular/compiler": "^22.3.2",
-    "@angular/core": "^22.3.2",
-    "@angular/platform-browser": "^22.3.2",
-    "rxjs": "^7.8.2",
-    "zone.js": "^0.16.3"
+    "@angular/common": "catalog:",
+    "@angular/compiler": "catalog:",
+    "@angular/core": "catalog:",
+    "@angular/platform-browser": "catalog:",
+    "rxjs": "catalog:",
+    "zone.js": "catalog:"
   },
   "devDependencies": {
-    "@analogjs/vite-plugin-angular": "^3.0.1",
-    "@angular/build": "^22.3.0",
-    "@angular/compiler-cli": "^22.3.2",
-    "typescript": "^6.0.3",
-    "vite": "^8.4.1"
-  },
-  "overrides": {
-    "brace-expansion": "^5.0.8"
-  },
-  "allowScripts": {
-    "esbuild@0.28.2": true,
-    "@parcel/watcher@2.6.0": true,
-    "lmdb@3.5.9": true,
-    "msgpackr-extract@3.0.7": true
+    "@analogjs/vite-plugin-angular": "catalog:",
+    "@angular/build": "catalog:",
+    "@angular/compiler-cli": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:"
   }
 }

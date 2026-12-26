@@ -43,8 +43,15 @@ jobs:
             -   name: Checkout
                 uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
                 with:
-                    ref: ${{ inputs.tag_name }}
+                    ref: ${{ inputs.dry_run && github.sha || inputs.tag_name }}
                     fetch-depth: 1
+
+            -   name: Restore dry-run version
+                if: inputs.dry_run
+                uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+                with:
+                    name: dry-run-version
+                    path: src
 
             -   name: Read CI tool versions
                 id: versions
@@ -72,42 +79,12 @@ jobs:
                     artifact-type: release
                     target-root: src/InfiniFrame.NativeBridge/artifacts/native
 
-            -   name: Verify Artifacts
-                run: |
-                    echo "Checking native build artifacts..."
-                    NATIVE_ROOT="src/InfiniFrame.NativeBridge/artifacts/native"
-                    EXPECTED_ARTIFACTS=(
-                      "windows/x64/Release/InfiniFrame.Native.dll"
-                      "windows/x64/Release/WebView2Loader.dll"
-                      "windows/arm64/Release/InfiniFrame.Native.dll"
-                      "windows/arm64/Release/WebView2Loader.dll"
-                      "linux/x64/Release/InfiniFrame.Native.so"
-                      "linux/arm64/Release/InfiniFrame.Native.so"
-                      "osx/x64/Release/InfiniFrame.Native.dylib"
-                      "osx/arm64/Release/InfiniFrame.Native.dylib"
-                    )
-
-                    MISSING=0
-                    for file in "${EXPECTED_ARTIFACTS[@]}"; do
-                      if [ ! -f "$NATIVE_ROOT/$file" ]; then
-                        echo "❌ Missing artifact: $file"
-                        MISSING=$((MISSING+1))
-                      else
-                        echo "✅ Found: $file"
-                      fi
-                    done
-
-                    if [ $MISSING -gt 0 ]; then
-                      echo "❌ $MISSING artifact(s) missing! Aborting."
-                      exit 1
-                    fi
-
             -   name: Build Pack Solution
                 run: |
                     # NU1503 as error: a project skipped at restore silently disappears from
                     # the packed nuspec dependencies (NuGet PackTaskLogic drops unresolvable
                     # project references without a warning). Never suppress it on release paths.
-                    dotnet restore InfiniFrame.GitHubActions.Release.slnf /p:WarningsAsErrors=NU1503
+                    dotnet restore InfiniFrame.GitHubActions.Release.slnf --disable-parallel /p:WarningsAsErrors=NU1503
 
                     dotnet build InfiniFrame.GitHubActions.Release.slnf \
                       --configuration Release \
@@ -124,6 +101,14 @@ jobs:
                       /p:InfiniFrameSkipNativeBuild=true \
                       /p:InfiniFrameEnableTestExports=false \
                       -o ./release
+
+            -   name: Validate release packages against the bump and native builds
+                env:
+                    VERSION: ${{ inputs.new_version }}
+                    TAG: ${{ inputs.tag_name }}
+                run: |
+                    python -m scripts.validate_release --version "$VERSION" --tag "$TAG" \
+                      --packages ./release --native-root src/InfiniFrame.NativeBridge/artifacts/native
 
             -   name: Verify Meta Package Dependencies
                 shell: bash
@@ -155,48 +140,6 @@ jobs:
                     name: nuget-packages-${{ inputs.tag_name }}
                     path: ./release/*.nupkg
 
-            -   name: Verify Package Natives
-                shell: bash
-                run: |
-                    PACKAGE=""
-                    for candidate in ./release/InfiniLore.InfiniFrame.NativeBridge.*.nupkg; do
-                        if [[ -f "$candidate" && "$candidate" != *.symbols.nupkg ]]; then
-                            PACKAGE="$candidate"
-                            break
-                        fi
-                    done
-
-                    if [ -z "$PACKAGE" ]; then
-                        echo "❌ No NativeBridge package found in ./release !"
-                        exit 1
-                    fi
-
-                    EXPECTED=(
-                      "runtimes/win-x64/native/InfiniFrame.Native.dll"
-                      "runtimes/win-x64/native/WebView2Loader.dll"
-                      "runtimes/win-arm64/native/InfiniFrame.Native.dll"
-                      "runtimes/win-arm64/native/WebView2Loader.dll"
-                      "runtimes/linux-x64/native/InfiniFrame.Native.so"
-                      "runtimes/linux-arm64/native/InfiniFrame.Native.so"
-                      "runtimes/osx-x64/native/InfiniFrame.Native.dylib"
-                      "runtimes/osx-arm64/native/InfiniFrame.Native.dylib"
-                    )
-
-                    MISSING=0
-                    for f in "${EXPECTED[@]}"; do
-                      if ! unzip -l "$PACKAGE" | grep -q "$f"; then
-                        echo "❌ Missing $f in $PACKAGE"
-                        MISSING=$((MISSING+1))
-                      else
-                        echo "✅ Found $f"
-                      fi
-                    done
-
-                    if [ $MISSING -gt 0 ]; then
-                      echo "❌ $MISSING native file(s) missing in NativeBridge package! Aborting."
-                      exit 1
-                    fi
-
             -   name: Publish Release
                 if: ${{ !inputs.dry_run }}
                 uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3
@@ -211,6 +154,7 @@ jobs:
                 if: ${{ inputs.publish_to_nuget && !inputs.dry_run }}
                 shell: bash
                 env:
+                    VERSION: ${{ inputs.new_version }}
                     NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
                 run: |
                     set -euo pipefail
@@ -218,8 +162,8 @@ jobs:
                     for package in "${packages[@]}"; do
                       prefix="InfiniLore.InfiniFrame.$package"
                       [[ "$package" == "InfiniFrame" ]] && prefix="InfiniLore.InfiniFrame"
-                      file=$(find ./release -maxdepth 1 -name "$prefix.*.nupkg" ! -name '*.symbols.nupkg' -print -quit)
-                      [ -n "$file" ] || { echo "Missing package: $package"; exit 1; }
+                      file="./release/$prefix.$VERSION.nupkg"
+                      [ -f "$file" ] || { echo "Missing package: $package"; exit 1; }
                       dotnet nuget push "$file" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
                     done
 
@@ -227,6 +171,7 @@ jobs:
                 if: ${{ inputs.publish_to_nuget && !inputs.dry_run }}
                 shell: bash
                 env:
+                    VERSION: ${{ inputs.new_version }}
                     GITHUB_TOKEN: ${{ github.token }}
                 run: |
                     set -euo pipefail
@@ -234,7 +179,7 @@ jobs:
                     for package in "${packages[@]}"; do
                       prefix="InfiniLore.InfiniFrame.$package"
                       [[ "$package" == "InfiniFrame" ]] && prefix="InfiniLore.InfiniFrame"
-                      file=$(find ./release -maxdepth 1 -name "$prefix.*.nupkg" ! -name '*.symbols.nupkg' -print -quit)
-                      [ -n "$file" ] || { echo "Missing package: $package"; exit 1; }
+                      file="./release/$prefix.$VERSION.nupkg"
+                      [ -f "$file" ] || { echo "Missing package: $package"; exit 1; }
                       dotnet nuget push "$file" --api-key "$GITHUB_TOKEN" --source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json" --skip-duplicate
                     done

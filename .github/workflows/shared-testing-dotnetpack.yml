@@ -77,6 +77,11 @@ jobs:
                       /p:InfiniFrameEnableTestExports=${{ inputs.enable_test_exports }} \
                       -o ./release
 
+            -   name: Validate package versions and native builds
+                run: |
+                    python -m scripts.validate_release --packages ./release \
+                      --native-root src/InfiniFrame.NativeBridge/artifacts/native
+
             -   name: Verify Meta Package Dependencies
                 shell: bash
                 run: |
@@ -98,53 +103,6 @@ jobs:
                     done
                     if unzip -l "$PACKAGE" | grep -Eq 'lib/net[^/]*/InfiniFrame\.(Application|Security|StaticAssets|Window)\.dll'; then
                       echo "The meta-package contains duplicated implementation assemblies"
-                      exit 1
-                    fi
-
-            -   name: Verify NativeBridge Package Natives
-                shell: bash
-                run: |
-                    set -euo pipefail
-
-                    PACKAGE=""
-                    for candidate in ./release/InfiniLore.InfiniFrame.NativeBridge.*.nupkg; do
-                      if [[ -f "$candidate" && "$candidate" != *.symbols.nupkg ]]; then
-                        PACKAGE="$candidate"
-                        break
-                      fi
-                    done
-
-                    if [ -z "$PACKAGE" ]; then
-                        echo "❌ No InfiniFrame.NativeBridge package found in ./release"
-                        exit 1
-                    fi
-
-                    echo "Inspecting package: $PACKAGE"
-                    CONTENTS="$(unzip -Z1 "$PACKAGE")"
-
-                    EXPECTED=(
-                      "runtimes/win-x64/native/InfiniFrame.Native.dll"
-                      "runtimes/win-x64/native/WebView2Loader.dll"
-                      "runtimes/win-arm64/native/InfiniFrame.Native.dll"
-                      "runtimes/win-arm64/native/WebView2Loader.dll"
-                      "runtimes/linux-x64/native/InfiniFrame.Native.so"
-                      "runtimes/linux-arm64/native/InfiniFrame.Native.so"
-                      "runtimes/osx-x64/native/InfiniFrame.Native.dylib"
-                      "runtimes/osx-arm64/native/InfiniFrame.Native.dylib"
-                    )
-
-                    MISSING=0
-                    for f in "${EXPECTED[@]}"; do
-                      if ! grep -Fqx -- "$f" <<< "$CONTENTS"; then
-                        echo "❌ Missing $f in $PACKAGE"
-                        MISSING=$((MISSING+1))
-                      else
-                        echo "✅ Found $f"
-                      fi
-                    done
-
-                    if [ $MISSING -gt 0 ]; then
-                      echo "❌ $MISSING native file(s) missing in NativeBridge package"
                       exit 1
                     fi
 

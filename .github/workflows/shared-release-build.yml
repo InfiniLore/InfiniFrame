@@ -6,6 +6,9 @@ on:
             tag_name:
                 type: string
                 required: true
+            dry_run:
+                type: boolean
+                default: false
             linux_image_x64:
                 type: string
                 required: false
@@ -43,8 +46,15 @@ jobs:
         steps:
             -   uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
                 with:
-                    ref: ${{ inputs.tag_name }}
+                    ref: ${{ inputs.dry_run && github.sha || inputs.tag_name }}
                     fetch-depth: 1
+            -   &restore-version
+                name: Restore dry-run version
+                if: inputs.dry_run
+                uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+                with:
+                    name: dry-run-version
+                    path: src
             -   name: Build Native
                 shell: pwsh
                 run: ./src/InfiniFrame.NativeBridge/native-build.ps1 "Release" "${{ matrix.arch }}" "false"
@@ -76,8 +86,9 @@ jobs:
             -   name: Checkout
                 uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
                 with:
-                    ref: ${{ inputs.tag_name }}
+                    ref: ${{ inputs.dry_run && github.sha || inputs.tag_name }}
                     fetch-depth: 1
+            -   *restore-version
             -   name: Setup dependencies
                 uses: ./.github/actions/setup-dependencies
                 with:

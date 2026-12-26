@@ -6,22 +6,18 @@
   "scripts": {
     "vue.dev": "vite",
     "vue.build": "vue-tsc -b && vite build",
-    "vue.preview": "vite preview"
+    "vue.preview": "vite preview",
+    "build": "pnpm run vue.build"
   },
   "dependencies": {
-    "vue": "^3.5.43"
+    "vue": "catalog:"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
-    "@vitejs/plugin-vue": "^6.1.1",
-    "@vue/tsconfig": "^0.9.1",
-    "typescript": "^6.0.3",
-    "vite": "^8.4.2",
-    "vue-tsc": "^3.3.11"
-  },
-  "ncu": {
-    "reject": [
-      "typescript"
-    ]
+    "@types/node": "catalog:",
+    "@vitejs/plugin-vue": "catalog:",
+    "@vue/tsconfig": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vue-tsc": "catalog:"
   }
 }

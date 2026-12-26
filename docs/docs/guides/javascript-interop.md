@@ -222,7 +222,7 @@ through `SendWebMessageText`. WebSocket tunnel binary frames remain on their
 existing documented `postText`/base64 path.
 
 To compare legacy nested-envelope framing with raw-text framing, run
-`npm run bench:raw-messaging` from `src/InfiniFrame.Js`. It reports frame count,
+`pnpm run bench:raw-messaging` from `src/InfiniFrame.Js`. It reports frame count,
 UTF-8 wire bytes, and average JavaScript create/reassemble time for representative
 64 KiB, 1 MiB, and 8 MiB request payloads. The .NET host-side counterpart runs as
 `RawMessageFramingBenchmarkTests` in the `InfiniTests.InfiniFrame.Js` suite and
@@ -231,7 +231,7 @@ are diagnostic and machine-dependent; the benchmark also verifies byte-for-byte
 reassembly and reports the transport size difference.
 
 To measure the envelope router's non-envelope fast path, run
-`npm run bench:envelope-router` from `src/InfiniFrame.Js`. It compares per-message
+`pnpm run bench:envelope-router` from `src/InfiniFrame.Js`. It compares per-message
 routing time and the UTF-8 byte-array allocation avoided for 1 MiB and 8 MiB raw
 messages. The routed result is checked to remain unchanged; benchmark timings are
 informational rather than pass/fail thresholds.

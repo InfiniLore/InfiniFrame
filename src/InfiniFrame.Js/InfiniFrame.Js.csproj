@@ -27,11 +27,6 @@
                  CopyToOutputDirectory="Never"
                  CopyToPublishDirectory="Never"/>
 
-        <Content Update="package-lock.json"
-                 Pack="false"
-                 CopyToOutputDirectory="Never"
-                 CopyToPublishDirectory="Never"/>
-
         <Content Update="tsconfig.json"
                  Pack="false"
                  CopyToOutputDirectory="Never"

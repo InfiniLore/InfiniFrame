@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile, unlink, writeFile } from 'node:fs/promises'
 
 const files = [
   'node_modules/@builder.io/mitosis/dist/src/helpers/babel-transform.js',
@@ -38,5 +38,9 @@ for (const file of files) {
     )
   }
 
-  await writeFile(file, patched)
+  if (patched !== source) {
+    // Break the hard link before writing so the pnpm store keeps the original file.
+    await unlink(file)
+    await writeFile(file, patched)
+  }
 }
