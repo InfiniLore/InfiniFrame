@@ -95,7 +95,7 @@ builder
 
 On Windows, enabling chromeless mode automatically disables `UseOsDefaultLocation`, `UseOsDefaultSize`, and `Resizable` since they are incompatible. Set them explicitly if needed after calling `SetChromeless`.
 
-See the [Custom Window Chrome guide](custom-window-chrome.md) for Blazor components and JavaScript APIs for building your own title bar.
+See the [Custom Window Chrome guide](custom-window-chrome.md) for Razor markup and JavaScript APIs for building your own title bar.
 
 ## Transparency
 
@@ -148,6 +148,6 @@ string? currentColor = window.Features.Decorations.BackgroundColor;
 
 ## See Also
 
-- [Custom Window Chrome](custom-window-chrome.md) Blazor components and JS API for chromeless windows
+- [Custom Window Chrome](custom-window-chrome.md) Razor markup and JS API for chromeless windows
 - [Window Features Architecture](window-features-architecture.md) How the feature system works
 - [Core Window Guide](core-window.md) Builder API and feature overview

@@ -190,7 +190,7 @@ Each window feature has a dedicated guide covering both builder configuration an
 | Feature | Description | Guide |
 |---------|-------------|-------|
 | [Instance Arbitration](instance-arbitration.md) | Single-instance enforcement, elevation detection | Builder |
-| [Custom Window Chrome](custom-window-chrome.md) | Blazor components and JS API for chromeless windows | Builder + Runtime |
+| [Custom Window Chrome](custom-window-chrome.md) | Razor markup and JS API for chromeless windows | Builder + Runtime |
 
 ## Taskbar Progress and Flash
 

@@ -8,7 +8,6 @@
     <PackageVersion Include="Microsoft.AspNetCore.Components.WebView" Version="10.0.16" />
     <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
-    <PackageVersion Include="Microsoft.Extensions.Validation" Version="10.0.16" />
   </ItemGroup>
   <!-- .NET 11 -->
   <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
@@ -33,6 +32,5 @@
     <PackageVersion Include="TUnit.Core" Version="1.92.1" />
     <PackageVersion Include="TUnit.Mocks" Version="1.92.1" />
     <PackageVersion Include="TUnit.Playwright" Version="1.92.1" />
-    <PackageVersion Include="bUnit" Version="2.15.2" />
   </ItemGroup>
 </Project>

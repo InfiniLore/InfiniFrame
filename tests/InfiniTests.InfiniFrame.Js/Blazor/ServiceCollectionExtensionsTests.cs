@@ -4,7 +4,7 @@
 using InfiniFrame.Blazor;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace InfiniTests.InfiniFrame.Blazor;
+namespace InfiniTests.InfiniFrame.Js.Blazor;
 // ---------------------------------------------------------------------------------------------------------------------
 // Code
 // ---------------------------------------------------------------------------------------------------------------------
