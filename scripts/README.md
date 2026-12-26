@@ -7,8 +7,8 @@ Build, CI/CD, and developer tooling scripts for the InfiniFrame repository.
 | Script                       | Description                                                                                                                                                  |
 |------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `clean.ps1`                  | Cleans all `bin/` and `obj/` directories plus native build artifacts. Use `-KillProcesses` to stop dotnet/MSBuild/node processes first.                      |
-| `js-buildfrontend.mjs`       | Node.js build orchestrator for JS frontends. Handles file locking, stale build detection, `npm ci`/`npm install`, and stamp files.                           |
-| `js-updatedependencies.ps1`  | Updates all `package.json` projects runs `npm update`, optionally `npm-check-updates` for major bumps, and `npm audit fix`. Supports `-WhatIf` for dry runs. |
+| `js-buildfrontend.mjs`       | Node.js build orchestrator for JS frontends. Serializes pnpm installs, tracks build inputs and reuses up-to-date bundles.                           |
+| `js-updatedependencies.ps1`  | Updates the pnpm catalog and shared lockfile. Supports `-WhatIf`, `-IncludeMajor` and `-AuditFix`. |
 | `clion-linux-environment.sh` | Provisions a full Linux dev environment for CLion: .NET SDKs 10/11, Node.js 26, CMake, GCC 13, Clang/libc++, GDB, and GTK/WebKit dependencies.              |
 | `nuget-install.sh`           | Cross-platform NuGet CLI installer. Uses PowerShell on Windows/WSL, mono on Linux/macOS.                                                                     |
 
@@ -25,6 +25,32 @@ Build, CI/CD, and developer tooling scripts for the InfiniFrame repository.
 | `coverage_report.py`           | Aggregates TypeScript, C#, and Python coverage data, generates badge JSON, posts PR comments with coverage tables.                           |
 | `update_native_vendor_deps.py` | Updates vendored native (C/C++) dependencies from GitHub releases. Reads `native-vendor-deps.json` manifest. Supports `--check-only` for CI. |
 
+## JavaScript dependencies
+
+Use Node.js 26 for the full workspace. The root `package.json` pins pnpm. From the repository root, install the pinned version if needed and restore the workspace with
+
+```sh
+npm install --global "$(node -p "require('./package.json').packageManager")"
+pnpm install --frozen-lockfile
+```
+
+All eight projects reference the default catalog in `pnpm-workspace.yaml` through `"catalog:"`.
+To change a version, edit the catalog and run `pnpm install` from the root. Commit the workspace file and `pnpm-lock.yaml` together.
+Keep transitive overrides and version-specific build script permissions in the workspace file.
+Check new install scripts before changing `onlyBuiltDependencies`.
+
+Run `./scripts/js-updatedependencies.ps1 -WhatIf` to preview bulk updates. Remove `-WhatIf` to update within the declared ranges.
+Use `-IncludeMajor` to include major releases, keeping TypeScript on 6.0 until Angular and vue-tsc support the next version.
+Use `-AuditFix` to apply pnpm audit overrides and refresh the lockfile.
+
+CI validates the catalog references and performs a frozen install. To build the automation apps locally, generate the shared components first.
+
+```sh
+pnpm --filter infiniframe.automationtesting.webapp run build
+pnpm --filter './tests/InfiniAutomationTests.WebApp.*' run build
+pnpm --filter 'infiniframe.example.*' run build
+```
+
 ## Release versions
 
 The release workflow bumps only `<Version>` in `src/Directory.Build.props`. The tag is `v<Version>`.
@@ -33,7 +59,7 @@ The release workflow bumps only `<Version>` in `src/Directory.Build.props`. The 
 |-----------|----------------|
 | NuGet packages | All projects in `InfiniFrame.GitHubActions.Release.slnf` use the release version for package filenames, nuspec versions and dependencies on other packages in the solution filter. |
 | Native bridge | CMake reads the numeric part from the props file. Each native build writes the full version, including any prerelease suffix, to `InfiniFrame.Native.version` alongside its binaries. The ABI and messaging protocol have separate compatibility versions. |
-| npm projects | The docs, JS build tooling, examples and automation apps keep independent versions. Each project's name and version must match both the top level and `packages[""]` in its lockfile. The generated JS ships through the versioned NuGet package. |
+| JS projects | The docs, build tooling, examples and automation apps keep independent project versions. The generated JS ships through the versioned NuGet package. |
 
 Run `python3 -m scripts.validate_release` from the repository root to check the source metadata without writing files.
 

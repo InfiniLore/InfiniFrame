@@ -3,14 +3,15 @@ function(infiniframe_setup_embed_js target_name)
     get_filename_component(native_bridge_dir "${native_dir}/.." ABSOLUTE)
     get_filename_component(src_dir "${native_bridge_dir}/.." ABSOLUTE)
 
+    get_filename_component(repository_root "${src_dir}/.." ABSOLUTE)
     set(default_js_project_dir "${src_dir}/InfiniFrame.Js")
     set(INFINIFRAME_JS_PROJECT_DIR "${default_js_project_dir}" CACHE PATH "Path to InfiniFrame JS project")
     set(js_project_dir "${INFINIFRAME_JS_PROJECT_DIR}")
 
-    if (NOT EXISTS "${js_project_dir}/package.json" OR NOT EXISTS "${js_project_dir}/package-lock.json")
+    if (NOT EXISTS "${js_project_dir}/package.json")
         message(FATAL_ERROR
                 "INFINIFRAME_JS_PROJECT_DIR must point to the InfiniFrame.Js project directory "
-                "containing package.json and package-lock.json. Current value: ${js_project_dir}. "
+                "containing package.json. Current value: ${js_project_dir}. "
                 "Default value: ${default_js_project_dir}. If this was cached incorrectly, clear the "
                 "CMake build directory or reconfigure with -DINFINIFRAME_JS_PROJECT_DIR=${default_js_project_dir}."
         )
@@ -30,7 +31,6 @@ function(infiniframe_setup_embed_js target_name)
     # Locate node (used by scripts/js-buildfrontend.mjs)
     find_program(NODE_EXECUTABLE NAMES node REQUIRED)
 
-    get_filename_component(repository_root "${src_dir}/.." ABSOLUTE)
     set(frontend_build_script "${repository_root}/scripts/js-buildfrontend.mjs")
     set(js_stamp_file "${js_project_dir}/obj/frontend-build.stamp")
 
@@ -52,7 +52,9 @@ function(infiniframe_setup_embed_js target_name)
             DEPENDS
             ${js_sources}
             "${js_project_dir}/package.json"
-            "${js_project_dir}/package-lock.json"
+            "${repository_root}/package.json"
+            "${repository_root}/pnpm-workspace.yaml"
+            "${repository_root}/pnpm-lock.yaml"
             "${js_project_dir}/tsconfig.json"
             "${js_project_dir}/vite.config.dev.ts"
             "${js_project_dir}/vite.config.prod.ts"

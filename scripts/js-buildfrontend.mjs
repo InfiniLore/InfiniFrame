@@ -44,7 +44,13 @@ const outputFiles = outputFileArgs.map(outputFileArg => path.resolve(outputFileA
 const additionalSourceDirectories = additionalSourceDirectoryArgs.map(sourceDirectoryArg => path.resolve(sourceDirectoryArg));
 const lockDirectory = `${stampFile}.lock`;
 const nodeModulesDirectory = path.join(appDirectory, 'node_modules');
-const packageLockFile = path.join(appDirectory, 'package-lock.json');
+const workspace = path.resolve(import.meta.dirname, '..');
+const dependencyInputs = [
+    path.join(workspace, 'package.json'),
+    path.join(workspace, 'pnpm-workspace.yaml'),
+    path.join(workspace, 'pnpm-lock.yaml'),
+    path.join(appDirectory, 'package.json'),
+];
 const sourceExclusions = new Set(['node_modules', '.git', 'obj', 'bin', 'wwwroot']);
 const defaultLockWaitTimeoutMilliseconds = process.env.CI === 'true' ? 15 * 60 * 1000 : 5 * 60 * 1000;
 const staleLockThresholdMilliseconds = parseDurationMilliseconds(
@@ -98,11 +104,11 @@ function isProcessRunning(processId) {
     }
 }
 
-function shouldRemoveExistingLock() {
-    const ownerFile = path.join(lockDirectory, 'owner.txt');
+function shouldRemoveExistingLock(directory) {
+    const ownerFile = path.join(directory, 'owner.txt');
     const lockAgeMilliseconds = (() => {
         try {
-            return Date.now() - statSync(lockDirectory).mtimeMs;
+            return Date.now() - statSync(directory).mtimeMs;
         } catch (error) {
             if (error?.code === 'ENOENT') {
                 return null;
@@ -130,21 +136,21 @@ function shouldRemoveExistingLock() {
     return false;
 }
 
-function acquireLock() {
-    mkdirSync(path.dirname(stampFile), {recursive: true});
-    const ownerFile = path.join(lockDirectory, 'owner.txt');
+function acquireLock(directory) {
+    mkdirSync(path.dirname(directory), {recursive: true});
+    const ownerFile = path.join(directory, 'owner.txt');
 
     const startedAt = Date.now();
     while (true) {
         try {
-            mkdirSync(lockDirectory);
+            mkdirSync(directory);
         } catch (error) {
             if (error?.code !== 'EEXIST') {
                 throw error;
             }
 
-            if (shouldRemoveExistingLock()) {
-                rmSync(lockDirectory, {
+            if (shouldRemoveExistingLock(directory)) {
+                rmSync(directory, {
                     recursive: true,
                     force: true,
                     maxRetries: 5,
@@ -155,7 +161,7 @@ function acquireLock() {
 
             if (Date.now() - startedAt > lockWaitTimeoutMilliseconds) {
                 throw new Error(
-                    `Timed out waiting for frontend build lock after ${lockWaitTimeoutMilliseconds}ms: ${lockDirectory}`);
+                    `Timed out waiting for frontend build lock after ${lockWaitTimeoutMilliseconds}ms: ${directory}`);
             }
 
             sleep(250);
@@ -206,7 +212,7 @@ function isBuildCurrent() {
         }
     }
 
-    if (!existsSync(packageLockFile) || !existsSync(nodeModulesDirectory)) {
+    if (!dependenciesInstalled()) {
         return false;
     }
 
@@ -216,44 +222,55 @@ function isBuildCurrent() {
     return statSync(stampFile).mtimeMs >= latestSourceWriteTime;
 }
 
-function runNpm(args) {
-    const npmCommand = process.platform === 'win32' ? 'cmd.exe' : 'npm';
-    const npmArgs = process.platform === 'win32'
-        ? ['/d', '/s', '/c', 'npm', ...args]
-        : args;
+function dependenciesInstalled() {
+    return existsSync(nodeModulesDirectory) &&
+        existsSync(path.join(workspace, 'node_modules', '.modules.yaml')) &&
+        existsSync(stampFile) &&
+        dependencyInputs.every(file => statSync(file).mtimeMs <= statSync(stampFile).mtimeMs);
+}
 
-    const result = spawnSync(npmCommand, npmArgs, {
-        cwd: appDirectory,
-        stdio: 'inherit',
-    });
+function runPnpm(args) {
+    const options = {cwd: appDirectory, stdio: 'inherit'};
+    // Existing Linux build images ship Node and npm but may predate pnpm.
+    let result = process.platform === 'win32'
+        ? spawnSync('cmd.exe', ['/d', '/s', '/c', 'pnpm', ...args], options)
+        : spawnSync('pnpm', args, options);
+    if (result.error?.code === 'ENOENT') {
+        const {packageManager} = JSON.parse(readFileSync(path.join(workspace, 'package.json'), 'utf8'));
+        result = spawnSync('npx', ['--yes', packageManager, ...args], options);
+    }
 
     if (result.error) {
         throw result.error;
     }
 
     if (result.status !== 0) {
-        throw new Error(`npm ${args.join(' ')} exited with code ${result.status ?? 1}.`);
+        throw new Error(`pnpm ${args.join(' ')} exited with code ${result.status ?? 1}.`);
     }
 }
 
 function installDependencies() {
-    const hasLockFile = existsSync(packageLockFile);
-    runNpm(hasLockFile ? ['ci'] : ['install']);
+    // All projects update the same pnpm virtual store, even with separate build stamps.
+    const installLock = path.join(workspace, 'obj', 'pnpm-install.lock');
+    acquireLock(installLock);
+    try {
+        runPnpm(['--filter', '.', 'install', '--frozen-lockfile']);
+    } finally {
+        rmSync(installLock, {recursive: true, force: true});
+    }
 }
 
-acquireLock();
+acquireLock(lockDirectory);
 
 try {
     if (isBuildCurrent()) {
         console.log('Frontend build output is current.');
     } else {
-        if (!existsSync(nodeModulesDirectory)) {
+        if (!dependenciesInstalled()) {
             installDependencies();
-        } else if (process.env.CI === 'true') {
-            runNpm(['ci']);
         }
 
-        runNpm(['run', 'build']);
+        runPnpm(['run', 'build']);
         writeFileSync(stampFile, `${new Date().toISOString()}\n`, 'utf8');
     }
 } finally {

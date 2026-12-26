@@ -40,19 +40,19 @@ TypeScript/
 
 ### Prerequisites
 
-- Node.js 24+
-- npm
+- Node.js 24.15+
+- [pnpm](../../scripts/README.md#javascript-dependencies)
 
 ### Install
 
 ```bash
-npm ci
+pnpm --filter . install --frozen-lockfile
 ```
 
 ### Build
 
 ```bash
-npm run build
+pnpm run build
 ```
 
 Produces two bundles:
@@ -63,15 +63,15 @@ Produces two bundles:
 ### Test
 
 ```bash
-npm test              # Run once
-npm run test:watch    # Watch mode
-npm run test:coverage # With coverage
+pnpm test              # Run once
+pnpm run test:watch    # Watch mode
+pnpm run test:coverage # With coverage
 ```
 
 ### Type Check
 
 ```bash
-npm run typecheck
+pnpm run typecheck
 ```
 
 ## Integration

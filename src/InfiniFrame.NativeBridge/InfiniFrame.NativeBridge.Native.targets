@@ -81,7 +81,9 @@
                           Exclude="Native/build/**/*;Native/packages/**/*"/>
         <NativeBuildInput Include="../InfiniFrame.Js/TypeScript/**/*.ts"/>
         <NativeBuildInput Include="../InfiniFrame.Js/package.json"/>
-        <NativeBuildInput Include="../InfiniFrame.Js/package-lock.json"/>
+        <NativeBuildInput Include="../../package.json"/>
+        <NativeBuildInput Include="../../pnpm-workspace.yaml"/>
+        <NativeBuildInput Include="../../pnpm-lock.yaml"/>
         <NativeBuildInput Include="../InfiniFrame.Js/tsconfig.json"/>
         <NativeBuildInput Include="../InfiniFrame.Js/vite.config.dev.ts"/>
         <NativeBuildInput Include="../InfiniFrame.Js/vite.config.prod.ts"/>

@@ -39,24 +39,32 @@ jobs:
                 with:
                     node-version: ${{ steps.versions.outputs.node }}
 
-            -   name: Install dependencies
-                shell: bash
-                working-directory: src/InfiniFrame.Js
-                run: npm ci
+            -   name: Setup pnpm
+                uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
+                with:
+                    cache: true
+
+            -   name: Validate the workspace lockfile and install dependencies
+                run: pnpm install --frozen-lockfile
+
+            -   name: Build automation frontends and examples
+                run: |
+                    pnpm --filter infiniframe.automationtesting.webapp run build
+                    pnpm --filter './tests/InfiniAutomationTests.WebApp.*' --filter 'infiniframe.example.*' run build
 
             -   name: Build bundle
                 shell: bash
                 working-directory: src/InfiniFrame.Js
-                run: npm run build
+                run: pnpm run build
 
             -   name: Run unit tests
                 shell: bash
                 working-directory: src/InfiniFrame.Js
                 run: |
                     if [ "${{ inputs.enable_coverage }}" = "true" ]; then
-                      npm run test:coverage
+                      pnpm run test:coverage
                     else
-                      npm run test
+                      pnpm run test
                     fi
 
             -   name: Upload TS Coverage

@@ -20,9 +20,10 @@ def test_validate_release_inputs(tmp_path, monkeypatch, version):
     for project in ("docs", "src/InfiniFrame.Js", "examples/WebApp/App/Source/App", "tests/InfiniAutomationTests.WebApp"):
         directory = tmp_path / project
         directory.mkdir(parents=True)
-        package = {"name": "build", "version": "1.2.3"}
+        package = {"name": "build", "version": "1.2.3", "devDependencies": {"typescript": "catalog:"}}
         (directory / "package.json").write_text(json.dumps(package))
-        (directory / "package-lock.json").write_text(json.dumps({**package, "packages": {"": package}}))
+    (tmp_path / "pnpm-workspace.yaml").touch()
+    (tmp_path / "pnpm-lock.yaml").touch()
 
     monkeypatch.setattr(sys, "argv", ["validate_release", "--version", version, "--tag", f"v{version}"])
     assert release.main() == 0
@@ -33,18 +34,28 @@ def test_validate_release_inputs(tmp_path, monkeypatch, version):
     assert release.main() == 1
 
 
-@pytest.mark.parametrize("field", ["name", "version"])
-@pytest.mark.parametrize("nested", [False, True])
-def test_reject_stale_npm_lock(tmp_path, field, nested):
+@pytest.mark.parametrize("section", ["dependencies", "devDependencies", "optionalDependencies"])
+def test_reject_dependency_outside_catalog(tmp_path, section):
     manifest = tmp_path / "package.json"
-    package = {"name": "build", "version": "1.2.3"}
-    manifest.write_text(json.dumps(package))
-    lock = {**package, "packages": {"": package.copy()}}
-    target = lock["packages"][""] if nested else lock
-    target[field] = "stale"
-    (tmp_path / "package-lock.json").write_text(json.dumps(lock))
+    manifest.write_text(json.dumps({"name": "build", "version": "1.2.3", section: {"vite": "^8.4.1"}}))
+    with pytest.raises(ValueError, match="vite"):
+        release.validate_js_manifest(manifest)
+
+
+@pytest.mark.parametrize("field", ["overrides", "allowScripts", "ncu"])
+def test_reject_local_dependency_policy(tmp_path, field):
+    manifest = tmp_path / "package.json"
+    manifest.write_text(json.dumps({"name": "build", "version": "1.2.3", field: {}}))
     with pytest.raises(ValueError, match=field):
-        release.validate_npm(manifest)
+        release.validate_js_manifest(manifest)
+
+
+def test_reject_per_project_lockfile(tmp_path):
+    manifest = tmp_path / "package.json"
+    manifest.write_text(json.dumps({"name": "build", "version": "1.2.3"}))
+    (tmp_path / "package-lock.json").touch()
+    with pytest.raises(ValueError, match="lockfile"):
+        release.validate_js_manifest(manifest)
 
 
 def test_validate_nuget_packages(tmp_path, monkeypatch):

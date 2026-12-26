@@ -28,16 +28,21 @@ def release_version(props: Path) -> str:
     return version
 
 
-def validate_npm(manifest: Path) -> None:
+def validate_js_manifest(manifest: Path) -> None:
+    # pnpm verifies the resolved catalog and lockfile during the frozen install in CI.
     package = json.loads(manifest.read_text(encoding="utf-8-sig"))
-    lock_path = manifest.with_name("package-lock.json")
-    lock = json.loads(lock_path.read_text(encoding="utf-8-sig"))
     for field in ("name", "version"):
         value = package.get(field)
         if not isinstance(value, str) or not value:
             raise ValueError(f"{manifest}: missing {field}")
-        check(f"{lock_path} {field}", lock.get(field), value)
-        check(f'{lock_path} packages[""].{field}', lock.get("packages", {}).get("", {}).get(field), value)
+    if manifest.with_name("package-lock.json").exists():
+        raise ValueError(f"{manifest}: remove the per-project npm lockfile")
+    for section in ("dependencies", "devDependencies", "optionalDependencies"):
+        for name, specifier in package.get(section, {}).items():
+            check(f"{manifest} {section}.{name}", specifier, "catalog:")
+    for field in ("overrides", "allowScripts", "ncu"):
+        if field in package:
+            raise ValueError(f"{manifest}: configure {field} centrally in pnpm-workspace.yaml")
 
 
 def release_package_ids() -> set[str]:
@@ -111,13 +116,16 @@ def main() -> int:
             check("Release version", version, args.version)
         if args.tag is not None:
             check("Release tag", args.tag, f"v{version}")
+        for filename in ("pnpm-workspace.yaml", "pnpm-lock.yaml"):
+            if not (REPO_ROOT / filename).is_file():
+                raise ValueError(f"Missing workspace file: {filename}")
         for manifest in (
             REPO_ROOT / "docs/package.json",
             REPO_ROOT / "src/InfiniFrame.Js/package.json",
             *REPO_ROOT.glob("examples/WebApp/*/Source/*/package.json"),
             *REPO_ROOT.glob("tests/InfiniAutomationTests.WebApp*/package.json"),
         ):
-            validate_npm(manifest)
+            validate_js_manifest(manifest)
         if args.packages:
             validate_packages(args.packages, version, args.native_root)
     except (OSError, ValueError, ET.ParseError, BadZipFile) as error:
