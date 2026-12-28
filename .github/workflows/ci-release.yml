@@ -45,6 +45,7 @@ jobs:
             head_sha: ${{ github.sha }}
             publish: true
         permissions:
+            actions: read
             contents: read
             packages: write
 
