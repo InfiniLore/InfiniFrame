@@ -29,6 +29,7 @@ jobs:
             head_sha: ${{ github.event.pull_request.head.sha }}
             publish: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
         permissions:
+            actions: read
             contents: read
             packages: write
 
