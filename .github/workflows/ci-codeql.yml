@@ -129,6 +129,7 @@ jobs:
             head_sha: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
             publish: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
         permissions:
+            actions: read
             contents: read
             packages: write
     
