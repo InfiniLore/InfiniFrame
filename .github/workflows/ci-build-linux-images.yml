@@ -252,12 +252,17 @@ jobs:
         if: ${{ always() && needs.detect-linux-image-changes.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') && (needs.manifest.result == 'success' || needs.manifest.result == 'skipped') }}
         runs-on: ubuntu-26.04
         permissions:
+            actions: read
             contents: read
             packages: read
         outputs:
             image_x64: ${{ steps.resolve.outputs.image_x64 }}
             image_arm64: ${{ steps.resolve.outputs.image_arm64 }}
         steps:
+            -   uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+                with:
+                    persist-credentials: false
+                    sparse-checkout: .github/ci
             -   name: Resolve image
                 id: resolve
                 shell: bash
@@ -266,42 +271,8 @@ jobs:
                     PR_NUMBER: ${{ inputs.pr_number }}
                     PR_SHA: ${{ inputs.pr_sha }}
                     BUILT_IMAGE: ${{ needs.manifest.outputs.image }}
-                    CORE_IMAGE_X64: ghcr.io/infinilore/infiniframe-ci:x64-${{ vars.LINUX_CI_IMAGE_VERSION }}@${{ vars.LINUX_CI_IMAGE_DIGEST_X64 }}
-                    CORE_IMAGE_ARM64: ghcr.io/infinilore/infiniframe-ci:arm64-${{ vars.LINUX_CI_IMAGE_VERSION }}@${{ vars.LINUX_CI_IMAGE_DIGEST_ARM64 }}
-                run: |
-                    set -euo pipefail
-
-                    registry="ghcr.io"
-                    image="infinilore/infiniframe-ci"
-                    source="core"
-                    image_x64="$CORE_IMAGE_X64"
-                    image_arm64="$CORE_IMAGE_ARM64"
-
-                    if [ -n "$BUILT_IMAGE" ]; then
-                      image_x64="$BUILT_IMAGE"
-                      image_arm64="$BUILT_IMAGE"
-                      source="built"
-                    elif [ -n "$PR_NUMBER" ] && [ -n "$PR_SHA" ]; then
-                      pr_image="${registry}/${image}:pr-${PR_NUMBER}-${PR_SHA}"
-                      if printf '%s' "$GH_TOKEN" | docker login "$registry" --username "$GITHUB_ACTOR" --password-stdin >/dev/null 2>&1 &&
-                         digest="$(docker buildx imagetools inspect "$pr_image" 2>/dev/null | awk '$1 == "Digest:" { print $2; exit }')" &&
-                         [ -n "$digest" ]; then
-                        image_x64="${pr_image}@${digest}"
-                        image_arm64="${pr_image}@${digest}"
-                        source="pr"
-                      fi
-                    fi
-
-                    {
-                      echo "image_x64=$image_x64"
-                      echo "image_arm64=$image_arm64"
-                      echo "source=$source"
-                    } >> "$GITHUB_OUTPUT"
-
-                    {
-                      echo "### Linux CI image"
-                      echo
-                      echo "- Source: **$source**"
-                      echo "- x64: \`$image_x64\`"
-                      echo "- arm64: \`$image_arm64\`"
-                    } >> "$GITHUB_STEP_SUMMARY"
+                    FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+                    LINUX_CI_IMAGE_VERSION: ${{ vars.LINUX_CI_IMAGE_VERSION }}
+                    LINUX_CI_IMAGE_DIGEST_X64: ${{ vars.LINUX_CI_IMAGE_DIGEST_X64 }}
+                    LINUX_CI_IMAGE_DIGEST_ARM64: ${{ vars.LINUX_CI_IMAGE_DIGEST_ARM64 }}
+                run: bash .github/ci/resolve-linux-image.sh
