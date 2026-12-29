@@ -1,9 +1,22 @@
 cmake_minimum_required(VERSION 4.0)
+
+# CMake project versions are numeric. Keep the prerelease suffix for the artifact manifest.
+set(version_props "${CMAKE_CURRENT_SOURCE_DIR}/../../Directory.Build.props")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${version_props}")
+file(READ "${version_props}" props_xml)
+if (NOT props_xml MATCHES "<Version>([0-9]+[.][0-9]+[.][0-9]+)(-[0-9A-Za-z.-]+)?</Version>")
+    message(FATAL_ERROR "Missing or invalid release version in ${version_props}")
+endif ()
+set(release_version "${CMAKE_MATCH_1}")
+set(release_suffix "${CMAKE_MATCH_2}")
+
 project(InfiniFrame.Native
-        VERSION 1.1.1
+        VERSION "${release_version}"
         LANGUAGES CXX
         DESCRIPTION "InfiniFrame.Native webview-wrapper library"
 )
+file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/InfiniFrame.Native.version"
+        CONTENT "${PROJECT_VERSION}${release_suffix}\n")
 
 if (APPLE)
     enable_language(OBJCXX)

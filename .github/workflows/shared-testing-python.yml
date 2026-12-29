@@ -61,6 +61,7 @@ jobs:
 
             -   name: Run Validations
                 run: |
+                    python -m scripts.validate_release
                     python scripts/validate_package_id_prefix.py \
                       --slnf InfiniFrame.GitHubActions.Release.slnf \
                       --prefix InfiniLore

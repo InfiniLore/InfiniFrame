@@ -9,7 +9,6 @@
         <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
         <ApplicationIcon>../../../assets/favicon.ico</ApplicationIcon>
         <FrontendDirectory>$(MSBuildProjectDirectory)/Source/InfiniFrame.Vue</FrontendDirectory>
-        <FrontendLockFile>$(FrontendDirectory)/package-lock.json</FrontendLockFile>
     </PropertyGroup>
 
     <ItemGroup>
@@ -28,15 +27,7 @@
     </ItemGroup>
 
     <Target Name="BuildFrontend" BeforeTargets="Build">
-        <Message Text="Installing npm packages" Importance="high" />
-        <Exec Condition="Exists('$(FrontendLockFile)')"
-              Command="npm ci --include=dev"
-              WorkingDirectory="$(FrontendDirectory)" />
-        <Exec Condition="!Exists('$(FrontendLockFile)')"
-              Command="npm install --include=dev"
-              WorkingDirectory="$(FrontendDirectory)" />
-        <Message Text="Building frontend with npm..." Importance="high" />
-        <Exec Command="npm run vue.build" WorkingDirectory="$(FrontendDirectory)" />
+        <Exec Command="node &quot;$(MSBuildProjectDirectory)/../../../scripts/js-buildfrontend.mjs&quot; &quot;$(FrontendDirectory)&quot; &quot;$(MSBuildProjectDirectory)/obj/frontend-build.stamp&quot; &quot;$(MSBuildProjectDirectory)/wwwroot/index.html&quot;" />
     </Target>
 
     <Import Project="../../../InfiniFrame.NativeCopy.targets" />

@@ -8,28 +8,8 @@
     "postinstall": "node patch-mitosis.mjs"
   },
   "devDependencies": {
-    "@builder.io/mitosis": "^0.14.4",
-    "@builder.io/mitosis-cli": "^0.14.4",
-    "typescript": "^7.0.2"
-  },
-  "overrides": {
-    "@angular/compiler": "22.2.6",
-    "@babel/core": "8.1.2",
-    "@babel/generator": "8.1.2",
-    "@babel/plugin-syntax-decorators": "8.0.1",
-    "@babel/plugin-syntax-typescript": "8.0.3",
-    "@babel/plugin-transform-react-jsx": "8.0.1",
-    "@babel/preset-typescript": "8.0.7",
-    "brace-expansion": "5.0.13",
-    "cross-spawn": "7.1.2",
-    "esbuild": "0.28.2",
-    "fs-jetpack": "5.1.0",
-    "minimatch": "11.0.11",
-    "svelte": "5.57.3",
-    "svelte-preprocess": "6.0.5"
-  },
-  "allowScripts": {
-    "esbuild@0.28.2": true,
-    "svelte-preprocess@6.0.5": true
+    "@builder.io/mitosis": "catalog:",
+    "@builder.io/mitosis-cli": "catalog:",
+    "typescript": "catalog:"
   }
 }

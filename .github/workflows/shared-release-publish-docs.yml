@@ -38,13 +38,18 @@ jobs:
                 with:
                     node-version: ${{ steps.versions.outputs.node }}
 
+            -   name: Setup pnpm
+                uses: pnpm/action-setup@9bbca1e9dc2902adb87e8780fe5c98796985a62d # v6.1.1
+                with:
+                    cache: true
+
             -   name: Install Docusaurus Dependencies
                 shell: bash
-                run: npm install --prefix docs
+                run: pnpm --filter ./docs install --frozen-lockfile
 
             -   name: Build Docusaurus Site
                 shell: bash
-                run: npm --prefix docs run build
+                run: pnpm --dir docs run build
 
             -   name: Setup Pages
                 uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6

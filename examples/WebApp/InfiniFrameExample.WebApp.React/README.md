@@ -11,7 +11,7 @@ Demonstrates a React frontend served by ASP.NET Core inside an InfiniFrame windo
 
 ## Run
 
-> Requires the React frontend to be built first see `Source/` for the npm project
+> Requires the React frontend to be built first see `Source/` for the pnpm project
 
 ```bash
 dotnet run --project examples/InfiniFrameExample.WebApp.React

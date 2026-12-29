@@ -1,0 +1,80 @@
+packages:
+  - src/InfiniFrame.Js
+  - docs
+  - tests/InfiniAutomationTests.WebApp
+  - tests/InfiniAutomationTests.WebApp.*
+  - examples/WebApp/*/Source/*
+
+catalogMode: strict
+catalog:
+  "@analogjs/vite-plugin-angular": "^3.0.1"
+  "@angular/build": "^22.3.0"
+  "@angular/common": "^22.3.2"
+  "@angular/compiler": "^22.3.2"
+  "@angular/compiler-cli": "^22.3.2"
+  "@angular/core": "^22.3.2"
+  "@angular/platform-browser": "^22.3.2"
+  "@biomejs/biome": "^2.6.11"
+  "@builder.io/mitosis": "^0.14.4"
+  "@builder.io/mitosis-cli": "^0.14.4"
+  "@docusaurus/core": "^3.10.2"
+  "@docusaurus/module-type-aliases": "^3.10.2"
+  "@docusaurus/plugin-client-redirects": "^3.10.2"
+  "@docusaurus/preset-classic": "^3.10.2"
+  "@docusaurus/types": "^3.10.2"
+  "@types/node": "^26.6.12"
+  "@types/react": "^19.3.3"
+  "@types/react-dom": "^19.3.0"
+  "@vitejs/plugin-react": "^6.3.1"
+  "@vitejs/plugin-vue": "^6.1.1"
+  "@vitest/coverage-v8": "^5.1.2"
+  "@vue/tsconfig": "^0.9.1"
+  "clsx": "^2.1.1"
+  "concurrently": "^10.1.0"
+  "jsdom": "^31.2.0"
+  "prism-react-renderer": "^2.4.1"
+  "react": "^19.3.0"
+  "react-dom": "^19.3.0"
+  "rxjs": "^7.8.2"
+  "terser": "^5.51.4"
+  # Angular 22 requires >=6.0 <6.1 and vue-tsc requires <7
+  "typescript": "6.0.3"
+  "vite": "^8.4.2"
+  "vitest": "^5.1.2"
+  "vue": "^3.5.43"
+  "vue-tsc": "^3.3.11"
+  "zone.js": "^0.16.3"
+
+overrides:
+  # Mitosis needs its patched Babel 8 stack while Docusaurus still loads Babel 7
+  "@builder.io/mitosis>@angular/compiler": "22.2.6"
+  "@builder.io/mitosis>@babel/core": "8.1.2"
+  "@builder.io/mitosis>@babel/generator": "8.1.2"
+  "@builder.io/mitosis>@babel/plugin-syntax-decorators": "8.0.1"
+  "@builder.io/mitosis>@babel/plugin-syntax-typescript": "8.0.3"
+  "@builder.io/mitosis>@babel/plugin-transform-react-jsx": "8.0.1"
+  "@builder.io/mitosis>@babel/preset-typescript": "8.0.7"
+  "brace-expansion": "5.0.13"
+  "core-js": "3.51.0"
+  "cross-spawn": "7.1.2"
+  "css-what": "^8.1.0"
+  "esbuild": "0.28.2"
+  "fs-jetpack": "5.1.0"
+  "image-size": "npm:image-size-next@^2.1.1"
+  "minimatch": "11.0.11"
+  "serialize-javascript": "^7.1.5"
+  "svelte": "5.57.3"
+  "svelte-preprocess": "6.0.5"
+  "tinypool": "^2.2.0"
+  "uuid": "^14.0.1"
+  "webpack": "^5.109.2"
+  "websocket-driver": "^0.8.3"
+
+onlyBuiltDependencies:
+  - "@parcel/watcher@2.6.0"
+  - "core-js@3.51.0"
+  - "esbuild@0.28.2"
+  - "fsevents@2.3.3"
+  - "lmdb@3.5.9"
+  - "msgpackr-extract@3.0.7"
+  - "svelte-preprocess@6.0.5"

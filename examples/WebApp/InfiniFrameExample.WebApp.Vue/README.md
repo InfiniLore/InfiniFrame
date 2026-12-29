@@ -13,12 +13,12 @@ Demonstrates a Vue.js frontend served by ASP.NET Core inside an InfiniFrame wind
 
 ## Run
 
-> Requires the Vue frontend to be built first see `Source/InfiniFrame.Vue/` for the npm project
+> Requires the Vue frontend to be built first see `Source/InfiniFrame.Vue/` for the pnpm project
 
 ```bash
 # Build the frontend
 cd examples/InfiniFrameExample.WebApp.Vue/Source/InfiniFrame.Vue
-npm install && npm run vue.build
+pnpm --filter . install --frozen-lockfile && pnpm run vue.build
 
 # Run the app
 dotnet run --project examples/InfiniFrameExample.WebApp.Vue

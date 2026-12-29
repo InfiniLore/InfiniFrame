@@ -175,18 +175,19 @@ dotnet publish src/MyApp/MyApp.csproj -t:InfiniFrameSingleFile -r win-x64 -c Rel
 
 Requirements:
 
-- `Node.js` 24.15+ and `npm`
+- `Node.js` 26+ and [the pinned pnpm version](scripts/README.md#javascript-dependencies)
 
 Run:
 
 ```powershell
-npm --prefix docs run dev
+pnpm --filter ./docs install --frozen-lockfile
+pnpm --dir docs run dev
 ```
 
 Build static site:
 
 ```powershell
-npm --prefix docs run build
+pnpm --dir docs run build
 ```
 
 ## Platform Requirements

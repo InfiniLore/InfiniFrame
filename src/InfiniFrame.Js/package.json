@@ -15,13 +15,10 @@
     "engines": {
         "node": ">=24.15.0"
     },
-    "allowScripts": {
-        "fsevents@2.3.3": true
-    },
     "scripts": {
         "lint": "biome check --write .",
         "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
-        "build": "npm run typecheck && vite build --config vite.config.prod.ts && vite build --config vite.config.dev.ts",
+        "build": "pnpm run typecheck && vite build --config vite.config.prod.ts && vite build --config vite.config.dev.ts",
         "watch": "concurrently \"vite build --watch --config vite.config.prod.ts\" \"vite build --watch --config vite.config.dev.ts\"",
         "test": "vitest run",
         "bench:envelope-router": "vitest run TypeScript/Interop/EnvelopeProtocol/InteropEnvelopeProtocol.benchmark.test.ts --disableConsoleIntercept",
@@ -30,14 +27,14 @@
         "test:coverage": "vitest run --coverage"
     },
     "devDependencies": {
-        "@biomejs/biome": "^2.6.11",
-        "@types/node": "^26.6.12",
-        "@vitest/coverage-v8": "^5.1.2",
-        "concurrently": "^10.1.0",
-        "jsdom": "^31.2.0",
-        "terser": "^5.51.4",
-        "typescript": "^7.0.2",
-        "vite": "^8.4.2",
-        "vitest": "^5.1.2"
+        "@biomejs/biome": "catalog:",
+        "@types/node": "catalog:",
+        "@vitest/coverage-v8": "catalog:",
+        "concurrently": "catalog:",
+        "jsdom": "catalog:",
+        "terser": "catalog:",
+        "typescript": "catalog:",
+        "vite": "catalog:",
+        "vitest": "catalog:"
     }
 }

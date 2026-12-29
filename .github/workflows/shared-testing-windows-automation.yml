@@ -69,25 +69,10 @@ jobs:
                 with:
                     artifact-type: testing
 
-            -   name: NPM Install
+            -   name: Install automation dependencies
                 if: ${{ matrix.project.sourceFolder != '' }}
                 shell: pwsh
-                run: |
-                    $dir = "${{ matrix.project.sourceFolder }}"
-
-                    if ([string]::IsNullOrWhiteSpace($dir)) {
-                        throw "sourceFolder is empty for ${{ matrix.project.name }}"
-                    }
-
-                    Write-Host "Installing npm dependencies in $dir"
-
-                    if (!(Test-Path $dir)) {
-                        throw "Directory not found: $dir"
-                    }
-
-                    Push-Location $dir
-                    npm ci
-                    Pop-Location
+                run: pnpm --filter ./tests/InfiniAutomationTests.WebApp --filter "./${{ matrix.project.sourceFolder }}" install --frozen-lockfile
 
             -   name: Restore
                 run: |
