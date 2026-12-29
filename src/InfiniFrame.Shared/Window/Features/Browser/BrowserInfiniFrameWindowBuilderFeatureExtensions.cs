@@ -154,7 +154,8 @@ public static class BrowserInfiniFrameWindowBuilderFeatureExtensions {
         }
 
         /// <summary>
-        ///     Sets the temporary files path for the builder.
+        ///     Sets the browser profile directory on Windows and Linux.
+        ///     On Linux, WebKitGTK stores website data under <c>data</c> and the cache under <c>cache</c>.
         /// </summary>
         /// <param name="parameters">The temporary files path.</param>
         /// <returns>The builder instance for chaining.</returns>
