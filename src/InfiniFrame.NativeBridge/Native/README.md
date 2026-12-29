@@ -60,7 +60,7 @@ Last error messages can be retrieved with `InfiniFrameNative_GetLastErrorMessage
 
 ## Building
 
-See [BUILDING.md](BUILDING.md) for build performance tips.
+See [BUILDING.md](BUILDING.md) for build performance tips and [native unit tests](BUILDING.md#native-unit-tests).
 
 ### Prerequisites
 
