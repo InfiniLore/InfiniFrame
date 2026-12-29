@@ -214,7 +214,7 @@ jobs:
                     NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
                 run: |
                     set -euo pipefail
-                    packages=(NativeBridge Shared Js Security StaticAssets Window Application Blazor BlazorWebView WebServer SingleFile InfiniFrame)
+                    packages=(NativeBridge Shared Js Security StaticAssets Window Application BlazorWebView WebServer SingleFile InfiniFrame)
                     for package in "${packages[@]}"; do
                       prefix="InfiniLore.InfiniFrame.$package"
                       [[ "$package" == "InfiniFrame" ]] && prefix="InfiniLore.InfiniFrame"
@@ -230,7 +230,7 @@ jobs:
                     GITHUB_TOKEN: ${{ github.token }}
                 run: |
                     set -euo pipefail
-                    packages=(NativeBridge Shared Js Security StaticAssets Window Application Blazor BlazorWebView WebServer SingleFile InfiniFrame)
+                    packages=(NativeBridge Shared Js Security StaticAssets Window Application BlazorWebView WebServer SingleFile InfiniFrame)
                     for package in "${packages[@]}"; do
                       prefix="InfiniLore.InfiniFrame.$package"
                       [[ "$package" == "InfiniFrame" ]] && prefix="InfiniLore.InfiniFrame"

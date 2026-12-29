@@ -15,7 +15,7 @@ Demonstrates hosting a full ASP.NET Core Blazor Server application inside a nati
 ## Run
 
 ```bash
-dotnet run --project examples/InfiniFrameExample.WebApp.Blazor
+dotnet run --project examples/WebApp/InfiniFrameExample.WebApp.Blazor
 ```
 
 ## Key code
@@ -40,7 +40,6 @@ app.Run();
 ## Packages used
 
 - `InfiniLore.InfiniFrame.WebServer`
-- `InfiniLore.InfiniFrame.Blazor`
 - `InfiniLore.InfiniFrame.Js`
 
 ## Related documentation

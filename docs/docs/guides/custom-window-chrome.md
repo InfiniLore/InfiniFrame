@@ -1,194 +1,40 @@
 # Custom Window Chrome Guide
 
-`InfiniLore.InfiniFrame.Blazor` provides pre-built Razor components for building custom window title bars and resize handles, typically used together with a chromeless window. Chromeless mode is a [Decorations feature](decorations-feature.md) setting. For non-Blazor apps (React, Vue, plain HTML), a JavaScript API is also available see [JavaScript Window Chrome API](#javascript-window-chrome-api).
-
-## Contents
-
-- [Installation](#installation)
-- [Enable Chromeless Mode](#enable-chromeless-mode)
-- [Components](#components)
-- [Full Layout Example](#full-layout-example)
-- [JavaScript Interop for Drag Areas](#javascript-interop-for-drag-areas)
-- [JavaScript Window Chrome API](#javascript-window-chrome-api)
-- [Styling Tips](#styling-tips)
-
-## Installation
-
-```bash
-dotnet add package InfiniLore.InfiniFrame.Blazor
-```
-
-This package is a companion to `InfiniLore.InfiniFrame.BlazorWebView` or `InfiniLore.InfiniFrame.WebServer`.
+InfiniFrame uses the operating system's title bar and resize handles by default.
+Keep the defaults if your application only needs standard window controls.
+To draw your own title bar, enable [chromeless mode](decorations-feature.md) and supply the controls in your application.
 
 ## Enable Chromeless Mode
 
-Remove the native OS title bar so your Blazor UI is the entire window:
-
 ```csharp
-builder.WithInfiniFrameWindowBuilder(w => w
-    .SetChromeless(true)
-    .SetTransparent(true)  // Optional: for rounded corners or glassmorphism effects
-    .SetSize(1280, 720)
-    .Center()
-);
+builder.WithWindow(window => window.SetChromeless());
 ```
 
-On Windows, enabling chromeless mode automatically disables `UseOsDefaultLocation`, `UseOsDefaultSize`, and `Resizable`. Set them explicitly if needed after calling `SetChromeless`.
+On Windows, call `SetResizable(true)` after `SetChromeless()` if your window needs resizing.
 
-## Components
+## Blazor window controls
 
-### InfiniFrameWindowDragArea
-
-Makes any area of the page draggable, acting as the window's title bar.
+In a [Blazor WebView](blazor-webview.md), inject the window into your Razor layout.
+Use ordinary buttons so the controls are also accessible from the keyboard.
 
 ```razor
-<InfiniFrameWindowDragArea>
-    <span>My Application</span>
-</InfiniFrameWindowDragArea>
+@using InfiniFrame
+@inject IInfiniFrameWindow Window
+
+<header>
+    <button type="button" @onclick="() => Window.SetMinimized()">Minimize</button>
+    <button type="button" @onclick="() => Window.ToggleMaximized()">Maximize or restore</button>
+    <button type="button" @onclick="() => Window.Close()">Close</button>
+</header>
 ```
 
-Place this at the top of your layout to create a custom drag region.
-The component handles pointer capture automatically so drag operations remain stable even when the cursor moves fast.
-
-### InfiniFrameWindowButton
-
-A button that performs a window action (minimize, maximize, or close):
-
-```razor
-<InfiniFrameWindowButton Action="WindowAction.Minimize" />
-<InfiniFrameWindowButton Action="WindowAction.Maximize" />
-<InfiniFrameWindowButton Action="WindowAction.Close" />
-```
-
-| `WindowAction` | Description                                 |
-|----------------|---------------------------------------------|
-| `Minimize`     | Minimizes the window to the taskbar         |
-| `Maximize`     | Maximizes or restores the window            |
-| `Close`        | Closes the window and exits the application |
-
-Each button is styled via its `.razor.css` scoped stylesheet. Override the styles in your own CSS by targeting the component's generated class or wrapping it in a styled container.
-
-### InfiniFrameWindowResizeThumb
-
-A drag handle for resizing the window from a specific edge or corner:
-
-```razor
-<InfiniFrameWindowResizeThumb Origin="ResizeOrigin.BottomRight" />
-```
-
-### InfiniFrameWindowResizeThumbContainer
-
-Renders resize thumbs for all edges and corners in a single declaration:
-
-```razor
-<InfiniFrameWindowResizeThumbContainer />
-```
-
-Place this at the root level of your layout so it covers the entire window perimeter.
-
-## Full Layout Example
-
-A complete custom window chrome in a Blazor layout:
-
-```razor
-@* MainLayout.razor *@
-@inherits LayoutComponentBase
-
-<div class="window-root">
-
-    <!-- Resize handles on all edges -->
-    <InfiniFrameWindowResizeThumbContainer />
-
-    <!-- Custom title bar -->
-    <div class="titlebar">
-        <InfiniFrameWindowDragArea class="drag-region">
-            <img src="icon.png" alt="App icon" width="16" />
-            <span class="title">My Application</span>
-        </InfiniFrameWindowDragArea>
-
-        <div class="window-buttons">
-            <InfiniFrameWindowButton Action="WindowAction.Minimize" />
-            <InfiniFrameWindowButton Action="WindowAction.Maximize" />
-            <InfiniFrameWindowButton Action="WindowAction.Close" />
-        </div>
-    </div>
-
-    <!-- Page content -->
-    <main class="content">
-        @Body
-    </main>
-
-</div>
-```
-
-```css
-/* MainLayout.razor.css */
-.window-root {
-    display: flex;
-    flex-direction: column;
-    height: 100vh;
-    overflow: hidden;
-}
-
-.titlebar {
-    display: flex;
-    align-items: center;
-    height: 32px;
-    background: #1e1e2e;
-    user-select: none;
-}
-
-.drag-region {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 0 12px;
-    height: 100%;
-}
-
-.window-buttons {
-    display: flex;
-    height: 100%;
-}
-
-.content {
-    flex: 1;
-    overflow: auto;
-}
-```
-
-## JavaScript Interop for Drag Areas
-
-`InfiniLore.InfiniFrame.Js` is used internally by the drag and resize components to call `setPointerCapture` on the underlying DOM element. This ensures drag operations continue even when the pointer leaves the element boundary.
-
-If you are building your own drag components, you can use `IInfiniFrameJs` directly:
-
-```csharp
-@inject IInfiniFrameJs InfiniJs
-
-<div @ref="dragRef" @onpointerdown="OnPointerDown">...</div>
-
-@code {
-    ElementReference dragRef;
-
-    async Task OnPointerDown(PointerEventArgs e) {
-        await InfiniJs.SetPointerCaptureAsync(dragRef, e.PointerId, CancellationToken.None);
-    }
-}
-```
-
-See the [JavaScript Interop Guide](javascript-interop.md) for full details.
-
-## Styling Tips
-
-- The resize thumbs are transparent by default; they only respond to pointer events at the window edge.
-- On Windows with `SetTransparent(true)`, your CSS `background: transparent` will show through to the desktop, enabling acrylic or mica-style effects via the CSS backdrop.
-- Double-clicking on a `InfiniFrameWindowDragArea` automatically toggles maximize/restore. The component handles this internally.
+For custom drag and resize handles, see the [data attributes](#data-attribute-convention) below.
+If you handle pointer events in Razor, [IInfiniFrameJs](javascript-interop.md#iinfiniframejs)
+provides pointer capture and release. The application supplies the markup and styles.
 
 ## JavaScript Window Chrome API
 
-For non-Blazor apps (React, Vue, plain HTML), InfiniFrame provides a JavaScript API at `window.infiniframe.windowChrome` that enables custom window chrome with native window behavior.
+Use `window.infiniframe.windowChrome` to bind controls to elements in your page.
 
 ### API: `window.infiniframe.windowChrome.register()`
 
@@ -225,11 +71,12 @@ window.infiniframe.windowChrome.register({
 **Resize zones:**
 - Pointer-drag on edges/corners resizes the window
 - Works with all 8 directions (4 edges + 4 corners)
-- Resize thumbs are hidden when maximized (matching Blazor component behavior)
+- Hide your resize handles while the window is maximized.
 
 ### Data Attribute Convention
 
-Instead of the JS API, you can use data attributes directly on HTML elements:
+Add attributes to your markup and call `window.infiniframe.windowChrome.register({})`
+once the InfiniFrame bridge is available. You can also pass selectors in the same call.
 
 ```html
 <!-- Drag region -->
@@ -253,7 +100,7 @@ Instead of the JS API, you can use data attributes directly on HTML elements:
 <div data-infiniframe-resize="bottom-right"></div>
 ```
 
-The API and data attributes can be used together both are scanned on initialization.
+Give each resize zone a visible hit area with CSS. Use separate elements for the drag region and the buttons.
 
 ### Plain HTML Example
 
@@ -418,13 +265,6 @@ Call `unregister()` to remove all event listeners and clean up:
 ```typescript
 window.infiniframe.windowChrome.unregister();
 ```
-
-### Platform Notes
-
-- **Windows**: Window controls use Segoe MDL2 Assets icons. The close button turns red on hover.
-- **macOS**: Traffic light-style buttons are supported via CSS (see Blazor component styles for reference).
-- **Linux**: Uses Unicode symbols. Title length may be limited by the window manager.
-- **All platforms**: The JS API uses the same native window management APIs as the Blazor components, ensuring consistent behavior across platforms.
 
 ## See Also
 

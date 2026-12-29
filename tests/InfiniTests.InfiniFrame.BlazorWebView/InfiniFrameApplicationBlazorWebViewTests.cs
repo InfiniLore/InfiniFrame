@@ -3,6 +3,7 @@
 // ---------------------------------------------------------------------------------------------------------------------
 using InfiniFrame;
 using InfiniFrame.Application;
+using InfiniFrame.Blazor;
 using InfiniFrame.BlazorWebView;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -258,6 +259,10 @@ public sealed class InfiniFrameApplicationBlazorWebViewTests {
         await Assert.That(application.RootServiceProvider.GetRequiredService<HttpClient>()).IsNotNull();
         await Assert.That(application.RootServiceProvider.GetRequiredService<IInfiniFrameRootComponentList>()).IsNotNull();
         await Assert.That(application.RootServiceProvider.GetRequiredService<IInfiniFrameJsComponentConfiguration>()).IsNotNull();
+
+        await using AsyncServiceScope scope = application.RootServiceProvider.CreateAsyncScope();
+        IInfiniFrameJs interop = scope.ServiceProvider.GetRequiredService<IInfiniFrameJs>();
+        await Assert.That(interop).IsTypeOf<InfiniFrameJs>();
     }
 
     [Test]

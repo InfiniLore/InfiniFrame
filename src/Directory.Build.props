@@ -40,7 +40,6 @@
     <ItemGroup>
         <InternalsVisibleTo Include="InfiniFrame"/>
         <InternalsVisibleTo Include="InfiniFrame.Application"/>
-        <InternalsVisibleTo Include="InfiniFrame.Blazor"/>
         <InternalsVisibleTo Include="InfiniFrame.BlazorWebView"/>
         <InternalsVisibleTo Include="InfiniFrame.Js"/>
         <InternalsVisibleTo Include="InfiniFrame.NativeBridge"/>
@@ -54,7 +53,6 @@
         <InternalsVisibleTo Include="InfiniTests"/>
         <InternalsVisibleTo Include="InfiniTests.InfiniFrame.Application"/>
         <InternalsVisibleTo Include="InfiniTests.InfiniFrame.Window"/>
-        <InternalsVisibleTo Include="InfiniTests.InfiniFrame.Blazor"/>
         <InternalsVisibleTo Include="InfiniTests.InfiniFrame.BlazorWebView"/>
         <InternalsVisibleTo Include="InfiniTests.InfiniFrame.Js"/>
         <InternalsVisibleTo Include="InfiniTests.InfiniFrame.NativeBridge"/>

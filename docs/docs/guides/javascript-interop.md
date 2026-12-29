@@ -299,7 +299,7 @@ This package is automatically included by `InfiniLore.InfiniFrame.BlazorWebView`
 
 ### DI Registration
 
-When using the core package directly (not BlazorWebView), register the service manually:
+The Blazor WebView integration registers this service automatically. For a standalone Blazor host, register it in the application service collection.
 
 ```csharp
 services.AddInfiniFrameJs();
@@ -319,6 +319,7 @@ public interface IInfiniFrameJs {
 These wrap the browser's `element.setPointerCapture(pointerId)` / `element.releasePointerCapture(pointerId)` APIs, which are necessary for reliable drag interactions. The pointer capture keeps events flowing to the element even after the pointer leaves it.
 
 ```razor
+@using InfiniFrame.Blazor
 @inject IInfiniFrameJs InfiniJs
 
 <div @ref="handle"
@@ -362,7 +363,7 @@ These wrap the browser's `element.setPointerCapture(pointerId)` / `element.relea
 | `__infiniframe:title:change`     | `InfiniFrame.js` | Update the native window title                           |
 | `__infiniframe:open:external`    | `InfiniFrame.js` | Open links with `target="_blank"` in the default browser |
 
-These are used internally by `InfiniFrameWindowDragArea`, `InfiniFrameWindowButton`, and related components. You do not need to call them manually unless you are building custom components.
+See [Custom Window Chrome](custom-window-chrome.md) for examples of application-defined window controls.
 
 ### Sending a window management message from custom JavaScript
 

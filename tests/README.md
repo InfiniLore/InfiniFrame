@@ -11,9 +11,8 @@ This directory contains the unit, integration, and automation test suites for In
 | `InfiniTests/`               | Shared fixtures, platform helpers, mocks, and test-host infrastructure                                                                                   |
 | `InfiniTests.InfiniFrame.Application/`  | Application lifecycle, registration, and run-loop tests                                                                                                  |
 | `InfiniTests.InfiniFrame.Window/`       | Native window, feature, event, and lifecycle tests                                                                                                       |
-| `InfiniTests.InfiniFrame.Blazor/`        | Blazor component tests                                                                                                                                   |
 | `InfiniTests.InfiniFrame.BlazorWebView/` | BlazorWebView integration tests                                                                                                                          |
-| `InfiniTests.InfiniFrame.Js/`            | JavaScript interop tests                                                                                                                                 |
+| `InfiniTests.InfiniFrame.Js/`            | JS interop and pointer capture tests                                                                                                                     |
 | `InfiniTests.InfiniFrame.NativeBridge/`  | Native bridge layer tests                                                                                                                                |
 | `InfiniTests.InfiniFrame.Shared/`        | Shared types and interfaces tests                                                                                                                        |
 | `InfiniTests.InfiniFrame.SingleFile/`    | Single-file packaging tests                                                                                                                              |

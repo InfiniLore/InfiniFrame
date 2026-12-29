@@ -22,11 +22,13 @@ Supports **Windows** (WebView2), **Linux** (WebKitGTK), and **macOS** (WKWebView
 |------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Core window builder and runtime                      | [![NuGet](https://img.shields.io/nuget/v/InfiniLore.InfiniFrame?label=InfiniLore.InfiniFrame)](https://www.nuget.org/packages/InfiniLore.InfiniFrame)                                           |
 | Shared interfaces, types, enums, and delegates       | [![NuGet](https://img.shields.io/nuget/v/InfiniLore.InfiniFrame.Shared?label=InfiniLore.InfiniFrame.Shared)](https://www.nuget.org/packages/InfiniLore.InfiniFrame.Shared)                      |
-| Pre-built Blazor components for custom window chrome | [![NuGet](https://img.shields.io/nuget/v/InfiniLore.InfiniFrame.Blazor?label=InfiniLore.InfiniFrame.Blazor)](https://www.nuget.org/packages/InfiniLore.InfiniFrame.Blazor)                      |
 | Full Blazor app integration inside a native window   | [![NuGet](https://img.shields.io/nuget/v/InfiniLore.InfiniFrame.BlazorWebView?label=InfiniLore.InfiniFrame.BlazorWebView)](https://www.nuget.org/packages/InfiniLore.InfiniFrame.BlazorWebView) |
 | ASP.NET Core web app running inside a native window  | [![NuGet](https://img.shields.io/nuget/v/InfiniLore.InfiniFrame.WebServer?label=InfiniLore.InfiniFrame.WebServer)](https://www.nuget.org/packages/InfiniLore.InfiniFrame.WebServer)             |
 | JavaScript and Blazor interop utilities              | [![NuGet](https://img.shields.io/nuget/v/InfiniLore.InfiniFrame.Js?label=InfiniLore.InfiniFrame.Js)](https://www.nuget.org/packages/InfiniLore.InfiniFrame.Js)                                  |
 | Single-file executable packaging                     | [![NuGet](https://img.shields.io/nuget/v/InfiniLore.InfiniFrame.SingleFile?label=InfiniLore.InfiniFrame.SingleFile)](https://www.nuget.org/packages/InfiniLore.InfiniFrame.SingleFile)          |
+
+The standalone `InfiniLore.InfiniFrame.Blazor` component package is retired in 0.100.0
+See the [migration guide](docs/docs/migration/application-0100.md#migrate-blazor-window-controls) for window controls and JS interop
 
 ## Quick Start
 
@@ -112,7 +114,6 @@ Your Application
 ├── InfiniLore.InfiniFrame.BlazorWebView  ← Blazor app lifecycle
 ├── InfiniLore.InfiniFrame.WebServer      ← ASP.NET Core integration
 │
-├── InfiniLore.InfiniFrame.Blazor         ← Window chrome Razor components
 ├── InfiniLore.InfiniFrame.Js             ← JS/Blazor interop
 │
 └── InfiniLore.InfiniFrame.Shared         ← Interfaces, types, native interop
